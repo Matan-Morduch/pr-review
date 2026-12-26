@@ -43,7 +43,7 @@ export const projectSettings = async (): Promise<ProjectsView> => {
     stored.projects.map(async ({ ticket }): Promise<ProjectRow> => {
       const { settings } = await automationState(ticket)
       const known = hub.projects.find((project) => project.ticket === ticket)
-      return { ticket, title: known?.title ?? '', openPrs: (known?.prs ?? []).filter((pr) => pr.state === 'open').length, machine: machines.projects[ticket] ?? null, slackChannel: settings.slackChannel, fullstack: settings.fullstack, area: areas[ticket] ?? null }
+      return { ticket, title: known?.title ?? '', openPrs: (known?.prs ?? []).filter((pr) => pr.state === 'open').length, machine: machines.projects[ticket] ?? null, slackChannel: settings.slackChannel, readChannels: settings.readChannels, fullstack: settings.fullstack, area: areas[ticket] ?? null }
     }),
   )
   const here = new Set(projects.map((project) => project.ticket))
@@ -60,9 +60,9 @@ const requireKnown = async (value: unknown): Promise<string> => {
 export const saveProjectSettings = async (value: unknown, body: Record<string, unknown>): Promise<ProjectsView> => {
   const ticket = await requireKnown(value)
   if (body.machine !== undefined) await setProjectMachine({ ticket, machine: body.machine })
-  if (body.slackChannel !== undefined || body.fullstack !== undefined) {
+  if (body.slackChannel !== undefined || body.readChannels !== undefined || body.fullstack !== undefined) {
     const { settings } = await automationState(ticket)
-    await saveAutomationSettings(ticket, { ...settings, ...(body.slackChannel !== undefined ? { slackChannel: body.slackChannel } : {}), ...(body.fullstack !== undefined ? { fullstack: body.fullstack } : {}) })
+    await saveAutomationSettings(ticket, { ...settings, ...(body.slackChannel !== undefined ? { slackChannel: body.slackChannel } : {}), ...(body.readChannels !== undefined ? { readChannels: body.readChannels } : {}), ...(body.fullstack !== undefined ? { fullstack: body.fullstack } : {}) })
   }
   if (body.area !== undefined) await tagProjectArea({ project: ticket, area: body.area })
   return projectSettings()

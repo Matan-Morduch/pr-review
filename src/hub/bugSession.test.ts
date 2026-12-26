@@ -32,7 +32,7 @@ describe('a side question in a bug chat', () => {
 })
 
 describe('what Claude is told in a bug chat', () => {
-  const settings = { fullstack: null, slackChannel: null, auto: true }
+  const settings = { fullstack: null, slackChannel: null, readChannels: [], auto: true }
   it('knows whether this session is about one bug or holds every bug question', () => {
     const ask = (subject: string) => jobPrompt({ ticket: 'SHOP-1', kind: 'chat', subject, input: { bug: 'SHOP-2', message: 'why?' } }, settings)
     expect(ask('SHOP-2')).not.toContain('any bug of this project')

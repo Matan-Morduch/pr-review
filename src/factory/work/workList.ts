@@ -34,7 +34,7 @@ export const toggleFilter = (on: readonly Filter[], filter: Filter): Filter[] =>
 const IN_SLACK = /^from Slack ?/
 const isAlert = (item: WorkItemView) => item.kind === 'bug' && IN_SLACK.test(item.source ?? '')
 // Escalations come from people, so they go before what a monitor posted.
-const alertRank = (item: WorkItemView) => Number(isAlert(item) && !/escalation/.test(item.source ?? ''))
+const alertRank = (item: WorkItemView) => Number(isAlert(item) && !item.escalation)
 
 // Until somebody looks at it, the channel and the age are all that tells one alert from the next.
 export const alertLine = (item: WorkItemView, now: number): string => (isAlert(item) ? [item.source?.replace(IN_SLACK, ''), !item.workId && item.updatedAt && timeAgo(item.updatedAt, now)].filter(Boolean).join(' · ') : '')

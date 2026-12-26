@@ -1,3 +1,4 @@
+import { isWatching } from '../hub/alertChannels'
 import { plainAnswer, plainTool } from '../lib/plainRun'
 import { QUIET_X } from './quietClose'
 import { RunAsYouPanel } from './CommandForYou'
@@ -227,10 +228,6 @@ export const StartPage = () => {
     window.history.replaceState(window.history.state, '', `?${params.toString()}`)
   }
   const counts: Record<StartTab, number | null> = { progress: items?.length ?? null, tickets: tickets?.tickets?.length ?? null, alerts: alerts?.alerts.length ?? null, investigations: investigations?.filter((item) => !item.archived).length ?? null }
-  const channelOf = (item: WorkView) => {
-    const link = item.links.find((entry) => entry.kind === 'slack')?.url ?? ''
-    return alerts?.alerts.find((alert) => alert.link === link)?.channel ?? CHANNEL_BY_ID[/archives\/([A-Z0-9]+)/.exec(link)?.[1] ?? ''] ?? 'Slack'
-  }
   return (
     <Page title="Start work" crumbs={[{ label: 'Start work' }]}>
       <div className="hub-head">
@@ -312,11 +309,10 @@ export const StartPage = () => {
                     .sort((left, right) => Number(left.archived) - Number(right.archived) || right.updatedAt.localeCompare(left.updatedAt))
                     .map((item) => {
                       const state = investigationState(item)
-                      const channel = channelOf(item)
                       return (
                         <tr key={item.id} className={item.archived ? 'wk-row-done' : ''}>
                           <td className="wk-alert-channel">
-                            <span className={channel === '#rnd-escalations' ? 'wk-channel wk-channel-escalation' : 'wk-channel'}>{channel}</span>
+                            <span className={item.alertFrom?.escalation ? 'wk-channel wk-channel-escalation' : 'wk-channel'}>{item.alertFrom?.channel ?? 'Slack'}</span>
                           </td>
                           <td className="wk-alert-title">{item.title}</td>
                           <td className="wk-alert-state">
@@ -349,11 +345,11 @@ export const StartPage = () => {
         <section className="wk-table" aria-label="Alerts">
           <div className="wk-table-head">
             <span className="muted">
-              #rnd-escalations first, then #production. Read every hour: the last day, plus a check of each older one by its link. Ones marked done or declined leave the list. Read on {alerts?.machineName ?? '…'}
+              {alerts && !isWatching(alerts.channels) ? 'Off: no Slack channel is chosen in Settings. ' : `${[...(alerts?.channels.escalations ?? []), ...(alerts?.channels.alerts ?? [])].join(', ')}. `}Read every hour: the last day, plus a check of each older one by its link. Ones marked done or declined leave the list. Read on {alerts?.machineName ?? '…'}
               {alerts?.loadedAt ? ` · ${timeAgo(alerts.loadedAt)}` : ''}. Nothing is investigated until you press Investigate.
             </span>
             <span className="file-spacer" />
-            <ActionButton className="btn" disabled={readingAlerts || alerts?.loading} onClick={readChannels}>
+            <ActionButton className="btn" disabled={readingAlerts || alerts?.loading || (alerts !== null && !isWatching(alerts.channels))} onClick={readChannels}>
               {(readingAlerts || alerts?.loading) && <span className="mini-spinner" aria-hidden="true" />}
               {readingAlerts ? 'Starting…' : alerts?.loading ? 'Reading the channels…' : 'Read the channels'}
             </ActionButton>
@@ -387,7 +383,7 @@ export const StartPage = () => {
                   {alerts.alerts.map((alert) => (
                     <tr key={alert.link} className={`${alert.handled ? 'wk-row-done' : ''}${seenAlerts && !seenAlerts.includes(alert.link) ? ' wk-row-new' : ''}`}>
                       <td className="wk-alert-channel">
-                        <span className={alert.channel === '#rnd-escalations' ? 'wk-channel wk-channel-escalation' : 'wk-channel'}>{alert.channel}</span>
+                        <span className={alert.escalation ? 'wk-channel wk-channel-escalation' : 'wk-channel'}>{alert.channel}</span>
                       </td>
                       <td className="wk-alert-title">{alert.title}</td>
                       <td className="muted wk-alert-when">{alert.at ? timeAgo(alert.at) : ''}</td>
@@ -433,8 +429,6 @@ export const StartPage = () => {
 }
 
 type StartTab = 'progress' | 'tickets' | 'alerts' | 'investigations'
-
-const CHANNEL_BY_ID: Record<string, string> = { C0601301CJV: '#rnd-escalations', C02GWV1PHM0: '#production' }
 
 const TREE_CLOSED = 'pr-review.ticket-tree-closed'
 const ALERTS_SEEN = 'pr-review.alerts-seen'

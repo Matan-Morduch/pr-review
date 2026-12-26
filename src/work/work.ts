@@ -701,9 +701,9 @@ export interface AlertEntry {
   title: string
   source: 'sentry' | 'aquaman' | 'person' | 'other'
   handled: boolean
+  // From a channel you watch for escalations. Set when the list is shown, never saved.
+  escalation?: boolean
 }
-
-export const ALERT_CHANNELS = ['#production', '#rnd-escalations']
 
 export const parseAlerts = (answer: string): AlertEntry[] | null => {
   const parsed = parseJobResult(answer)
@@ -741,14 +741,8 @@ export const mergeAlerts = (previous: readonly AlertEntry[], fresh: readonly Ale
   return [...fresh, ...kept].sort((left, right) => right.at.localeCompare(left.at))
 }
 
-const CHANNEL_ORDER = ['#rnd-escalations', '#production']
-const channelRank = (channel: string) => {
-  const rank = CHANNEL_ORDER.indexOf(channel)
-  return rank < 0 ? CHANNEL_ORDER.length : rank
-}
-
-export const orderAlerts = <T extends Pick<AlertEntry, 'channel' | 'at'>>(alerts: readonly T[]): T[] =>
-  [...alerts].sort((left, right) => channelRank(left.channel) - channelRank(right.channel) || right.at.localeCompare(left.at))
+export const orderAlerts = <T extends Pick<AlertEntry, 'escalation' | 'at'>>(alerts: readonly T[]): T[] =>
+  [...alerts].sort((left, right) => Number(right.escalation === true) - Number(left.escalation === true) || right.at.localeCompare(left.at))
 
 export const visibleAlerts = (alerts: readonly AlertEntry[], removed: readonly string[]): AlertEntry[] => {
   const hidden = new Set(removed)
