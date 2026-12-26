@@ -108,7 +108,8 @@ await scene('It has logic takes one step out of the fold, and Claude learns it f
   assert.match((await api('/skill')).text, /Tags the reviewer corrected/)
 })
 await scene('This week: how much you read by tag, next to bugs found later and the fold checks', async () => {
-  await go('/?at=activity&view=week')
+  await go('/?at=activity&view=history')
+  await page.getByRole('button', { name: 'All numbers' }).click()
   await see('You read 34% of changed lines')
   await see('Down from 61% 4 weeks ago')
   for (const [tag, share] of [['logic', 92], ['plumbing', 40], ['mechanical', 3]]) await see(`you read ${share}%`, page.locator('.sf-row', { hasText: new RegExp(`^.?${tag}`) }).first())

@@ -58,7 +58,7 @@ await scene('a big stack stays short: each ticket folds its own PRs, done ones s
   await done.getByRole('button', { name: 'Show' }).waitFor()
   await stack.locator('.sf-ticket-head', { hasText: 'ANCR-8064' }).getByRole('button', { name: 'Hide' }).waitFor()
   await see(/46 merged/, next)
-  await go('/?at=activity&view=log&history=feature:ANCR-8052')
+  await go('/?at=activity&view=history&history=feature:ANCR-8052')
   await see(/Tracked from 48 PRs/)
   await see(/no Understand run/)
 })

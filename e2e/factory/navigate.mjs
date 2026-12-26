@@ -64,7 +64,7 @@ await scene('Show › Bugs and alerts: only those', async () => {
   await page.getByRole('button', { name: /^Show: / }).click()
   await page.getByRole('button', { name: 'Bugs and alerts', exact: true }).click()
   await page.waitForURL(/filter=bug/)
-  await see(/Late fee rounding/, page.locator('main'))
+  await see('Invoices do not sync to QBO', page.locator('main'))
   await gone(/Bulk create: pricing from history/, page.locator('main'))
 })
 await scene('Dragging a pinned item to the top', async () => {
@@ -169,7 +169,8 @@ await scene('A muted subject is brought back on Work', async () => {
   await api('/inbox/mark', { key: row.key, action: 'mute' })
   await go('/?at=settings&section=inbox')
   await page.getByRole('button', { name: 'Show later' }).click()
-  await page.getByRole('button', { name: 'Unmute' }).click()
+  // One subject can have several rows, and they come back together.
+  await page.getByRole('button', { name: 'Unmute' }).first().click()
   await until('the muted count', async () => (await api('/inbox')).later.muted.length, 0)
 })
 await scene('The old address of the projects in Settings opens them in Work', async () => {

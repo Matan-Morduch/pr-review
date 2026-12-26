@@ -37,7 +37,7 @@ await scene('The feature is at Close, and Verify reads as skipped, not passed', 
   if ((await page.locator('.sf-track li.passed', { hasText: 'Verify' }).count()) !== 0) throw new Error('Verify shows as passed')
 })
 await scene('The history keeps the skip and why', async () => {
-  await go('/?at=activity&view=log&history=feature:ANCR-5737')
+  await go('/?at=activity&view=history&history=feature:ANCR-5737')
   await see('Skipped the demo check of the whole feature: Backend refactor, no behavior change', page.getByRole('list', { name: 'Timeline' }))
 })
 await finish()

@@ -20,9 +20,9 @@
   .sf .act-filter input { width: auto; flex: 1 1 0; min-width: 0; }
   .sf .act-message textarea { min-height: 44px; }
   /* The buttons of a machine and of a merge are long: they go under the text, which keeps the width of the row, and the mark stays beside the first line. */
-  .sf-group:is([aria-label='Machines'], [aria-label='Merge queue']) > .sf-row.sf-row { grid-template-columns: auto minmax(0, 1fr); align-items: start; }
-  .sf-group:is([aria-label='Machines'], [aria-label='Merge queue']) .sf-row-actions.sf-row-actions { flex-wrap: wrap; margin-block: 0; }
-  .sf-group[aria-label='Merge queue'] .sf-row-actions > .sf-btn:only-child { margin-block: 0; }
+  .sf-group:is([aria-label='Machines'], [aria-label='Merging']) > .sf-row.sf-row { grid-template-columns: auto minmax(0, 1fr); align-items: start; }
+  .sf-group:is([aria-label='Machines'], [aria-label='Merging']) .sf-row-actions.sf-row-actions { flex-wrap: wrap; margin-block: 0; }
+  .sf-group[aria-label='Merging'] .sf-row-actions > .sf-btn:only-child { margin-block: 0; }
   .sf-group[aria-label='Machines'] .sf-row-actions > .sf-btn.ghost:first-child { margin-left: calc(-1 * var(--sp-8)); }
 }
 /* A number at the end of a row: one column, right-aligned, digits of one width. */

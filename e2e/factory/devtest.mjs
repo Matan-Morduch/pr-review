@@ -37,7 +37,7 @@ await scene('All PRs are on demo: the Next line offers Run…, and so does ⋯',
   await see('Next: you, check the whole feature on demo', next)
   await next.getByRole('button', { name: 'Run…' }).waitFor()
   await page.getByRole('button', { name: 'More for this item' }).click()
-  for (const name of ['Wait for an answer…', 'Hold…', 'Start a fresh lead', 'Close…', 'Archive']) await page.getByRole('button', { name }).waitFor()
+  for (const name of ['Wait for an answer…', 'Hold…', 'Start a fresh lead', 'Close…', 'Archive']) await page.getByRole('button', { name, exact: true }).waitFor()
   await page.getByRole('button', { name: 'Run…' }).first().click()
 })
 await scene('Run… lists the jobs you start by hand', async () => {
@@ -86,7 +86,7 @@ await scene('Questions for product wait on you too, and are posted when you conf
 await scene('The posted questions become a Wait by themselves', async () => {
   await see(/Waiting: Product answers 2 questions/, next)
   await next.getByRole('link', { name: 'Open the thread' }).waitFor()
-  await go('/?at=activity&view=log&history=feature:ANCR-5737')
+  await go('/?at=activity&view=history&history=feature:ANCR-5737')
   await see('Waiting: Product answers 2 questions', timeline)
   await go('/?item=feature:ANCR-5737')
 })
