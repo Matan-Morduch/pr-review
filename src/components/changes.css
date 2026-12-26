@@ -402,7 +402,6 @@
 
   .composer-key { display: none; }
   .composer .sf-menu-list { min-width: 0; width: max-content; }
-  .app:has(.composer textarea:focus) > .toast { top: calc(var(--bar) + 8px); bottom: auto; }
   .menu { max-width: calc(100vw - 16px); }
   .menu button { min-height: 44px; }
   .menu .menu-code { white-space: pre-wrap; overflow-wrap: anywhere; }

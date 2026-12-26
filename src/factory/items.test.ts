@@ -24,13 +24,17 @@ const project = (prs: HubPr[], tickets: HubTicket[] = [], id = 'AB-1'): HubProje
 const work = (over: Partial<WorkFacts>): WorkFacts => ({ ...emptyWork('w-aaaaaaaa', 'ticket', 'vm', ago(50)), ticket: 'AB-1', running: false, teamRunning: false, machineName: 'vm', sessionsOpening: [], started: true, updatedAt: ago(1), ...over })
 const job = (over: Partial<Job>): Job => ({ id: 'j1', ticket: 'AB-1', kind: 'investigate', subject: 'AB-9', input: {}, state: 'done', by: 'app', createdAt: ago(3), startedAt: ago(3), finishedAt: ago(2), result: null, answer: '', seen: false, ...over })
 const world = (over: Partial<World>): World => ({ ...EMPTY_WORLD, now: NOW, viewer: 'me', ...over })
-const facts = (over = {}) => ({ settings: { fullstack: 'Dana Front', slackChannel: null, auto: true }, bugs: [], known: {}, holds: {}, ...over })
+const facts = (over = {}) => ({ settings: { fullstack: 'Dana Front', slackChannel: null, readChannels: [], auto: true }, bugs: [], known: {}, holds: {}, ...over })
 const item = (over: Partial<World>, id = 'feature:AB-1') => {
   const found = readItems(world(over)).detail(id)
   if (!found) throw new Error(`no ${id}`)
   return found
 }
-const counts = (found: ReturnType<typeof item>) => Object.fromEntries(found.track.filter((step) => step.count > 0).map((step) => [step.stage, step.count]))
+const openRows = (found: ReturnType<typeof item>) => {
+  const counts: Record<string, number> = {}
+  for (const row of found.rows) if (row.stage !== 'done') counts[row.stage] = (counts[row.stage] ?? 0) + 1
+  return counts
+}
 
 const seven = [
   merged(1, 5),
@@ -45,10 +49,15 @@ const seven = [
 describe('a stack of 7', () => {
   const found = item({ projects: [project(seven)] })
 
-  test('the track counts where each PR is, and the feature sits at its earliest unfinished stage', () => {
-    expect(counts(found)).toEqual({ review: 5, ship: 1, verify: 1 })
+  test('the list says where each PR is, and the feature sits at its earliest unfinished stage', () => {
+    expect(openRows(found)).toEqual({ review: 5, ship: 1, verify: 1 })
     expect(found.stage).toBe('review')
-    expect(found.track.map((step) => step.state)).toEqual(['passed', 'passed', 'passed', 'passed', 'current', 'some', 'some', 'todo'])
+  })
+
+  test('the bar shows eight phases without numbers, and a phase ahead looks untouched', () => {
+    expect(found.track.map((step) => step.label)).toEqual(['Understand', 'Decide', 'Plan', 'Build', 'Review', 'Ship', 'Verify', 'Close'])
+    expect(found.track.map((step) => step.state)).toEqual(['passed', 'passed', 'passed', 'passed', 'current', 'todo', 'todo', 'todo'])
+    expect(found.track.some((step) => 'count' in step)).toBe(false)
   })
 
   test('Next is the most blocking child', () => {
@@ -115,7 +124,7 @@ describe('a stack of 7', () => {
 
   test('with Autopilot set to restack by itself, Next says the app does it', () => {
     const squashed = [merged(1, 1), pr(2, { parent: 1, status: 'review', onMergedParent: true })]
-    const by = (auto: boolean, level: 'self' | 'ask') => item({ projects: [project(squashed)], automation: { 'AB-1': facts({ settings: { fullstack: null, slackChannel: null, auto } }) }, restack: { 'AB-1': level } }).next
+    const by = (auto: boolean, level: 'self' | 'ask') => item({ projects: [project(squashed)], automation: { 'AB-1': facts({ settings: { fullstack: null, slackChannel: null, readChannels: [], auto } }) }, restack: { 'AB-1': level } }).next
     expect(by(true, 'self')).toMatchObject({ who: 'app', text: 'Next by itself: restack S2 #2 on master (S1 #1 merged)' })
     expect(by(true, 'self').sub).toContain("S2 still contains S1's commits")
     expect(by(true, 'ask').text).toBe('Next: you, restack S2 #2 on master (S1 #1 merged)')
@@ -145,16 +154,16 @@ describe('a stack of 7', () => {
   test('a stopped merge beats everything that is later in the stack', () => {
     const stopped = item({ projects: [project([pr(1, { status: 'approved' }), pr(2, { parent: 1, status: 'review' })])], queue: [{ key: `${REPO}#1`, number: 1, state: 'stopped', needsYou: true, note: 'needs a decision' }] })
     expect(stopped.next).toMatchObject({ who: 'you', tone: 'stopped', text: 'Next: you, resolve the merge of S1 #1 · blocks 1', action: { label: 'Resolve' } })
-    expect(counts(stopped)).toEqual({ review: 1, ship: 1 })
+    expect(openRows(stopped)).toEqual({ review: 1, ship: 1 })
   })
 })
 
 describe('a stack of 48', () => {
   const big = Array.from({ length: 48 }, (_, at) => (at < 46 ? merged(at + 1, 60 + at, { title: `Part ${at + 1}` }) : pr(at + 1, { title: `Part ${at + 1}`, status: at === 46 ? 'queued' : 'waiting', parent: at === 46 ? null : 47 })))
 
-  test('old merges are finished, so the track stays short', () => {
+  test('old merges are finished, so only the open PRs have a phase', () => {
     const found = item({ projects: [project(big)] })
-    expect(counts(found)).toEqual({ review: 1, ship: 1 })
+    expect(openRows(found)).toEqual({ review: 1, ship: 1 })
     expect(found.next.text).toBe('Next by itself: merge #47')
     expect(found.next.sub).toBe('46 merged · 1 merging')
     expect(found.rows).toHaveLength(48)
@@ -311,13 +320,13 @@ describe('a feature before it has PRs', () => {
     const found = item({ work: [approvePlan(REVIEW_PARTS.reduce((current, part) => markPart(current, part, ago(1)), work({ slices })), ago(1))], projects: [other] })
     expect(found.next).toMatchObject({ text: 'Next: you, start the build', sub: '2 slices planned · 2 PRs already wait for your review', action: { label: 'Build 2 slices', do: 'build' } })
     expect(found.rows.map((row) => row.detail)).toEqual(['no dependencies', 'needs S1'])
-    expect(counts(found)).toEqual({ plan: 2 })
+    expect(openRows(found)).toEqual({ plan: 2 })
   })
 
   test('while it builds, a slice with a PR moves to Review', () => {
     const launch = { mode: 'herdr' as const, parallel: 9, started: ['S1'], at: ago(1) }
     const found = item({ work: [work({ slices, launch, guided: true })], projects: [project([pr(1, { title: 'S1 Model [AB-1]' })])] })
-    expect(counts(found)).toEqual({ build: 1, review: 1 })
+    expect(openRows(found)).toEqual({ build: 1, review: 1 })
     expect(found.rows.map((row) => row.id)).toEqual([`pr:${REPO}#1`, 'slice:w-aaaaaaaa:S2'])
     expect(found.next.text).toBe('Next: you, review S1 #1')
   })

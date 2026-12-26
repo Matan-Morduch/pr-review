@@ -47,10 +47,6 @@ const load = (id: string): Promise<BugDetail | null> => {
   return started
 }
 
-export const prefetchBug = (id: string) => {
-  if (!readKept()[id]) void load(id).catch(() => undefined)
-}
-
 export type BugLoad = { state: 'loading' } | { state: 'failed'; reason: string } | { state: 'ready'; bug: BugDetail | null; refreshing: boolean }
 
 export const useBugDetail = (id: string): BugLoad => {

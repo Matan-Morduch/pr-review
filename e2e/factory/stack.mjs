@@ -14,7 +14,6 @@ const stack = page.getByRole('region', { name: 'Stack' })
 const dialog = page.getByRole('dialog')
 const timeline = page.getByRole('list', { name: 'Timeline' })
 const row = (number) => stack.locator(`[data-row$="#${number}"]`)
-const track = (stage) => page.locator('.sf-track li', { hasText: stage })
 const until = async (what, check) => {
   for (let tries = 0; tries < 80; tries += 1) {
     if (await check()) return
@@ -24,12 +23,11 @@ const until = async (what, check) => {
 }
 await api('/hub?fresh=1')
 
-await scene('7 PRs: the track counts where they are, the feature sits at its earliest open stage', async () => {
+await scene('7 PRs: the bar has no numbers, the feature sits at its earliest open stage', async () => {
   await go('/?item=feature:ANCR-5737')
   await see('Stack · 7 PRs')
-  await track('Review').getByText('5').waitFor()
-  await track('Ship').getByText('1').waitFor()
   await page.locator('.sf-track li[aria-current]').getByText('Review').waitFor()
+  if (/\d/.test(await page.locator('.sf-track').innerText())) throw new Error('The progress bar shows a number')
 })
 await scene('S4 is behind its parent, and Next says so', async () => {
   await row(14738).getByText('Behind', { exact: true }).waitFor()
@@ -95,13 +93,12 @@ await scene('The queue merges #14736, then #14737', async () => {
     })
   }
 })
-await scene('Back on the item: Ship is empty, Verify has both, and the timeline tells each merge', async () => {
+await scene('Back on the item: both wait for their check on demo, and the timeline tells each merge', async () => {
   await api('/hub?fresh=1')
   await go('/?item=feature:ANCR-5737')
-  await track('Verify').getByText('2').waitFor()
-  if (/\d/.test(await track('Ship').innerText())) throw new Error('Ship still counts a PR')
   await stack.getByRole('button', { name: /^\d+ merged.*: show every PR$/ }).click()
   await see(/checked on demo/, row(14734))
+  for (const number of [14736, 14737]) await see(/check on demo|on its way to demo/, row(number))
   await go('/?at=activity&view=log&history=feature:ANCR-5737')
   for (const number of [14736, 14737]) await timeline.getByText(new RegExp(`#${number}.*merged|Merged #${number}`)).first().waitFor()
 })

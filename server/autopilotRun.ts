@@ -7,7 +7,7 @@ import { prepareNow, preparesOf } from './prepareNext.ts'
 import { restackBusy, startStackUpdate } from './restack.ts'
 import { restackCandidates } from '../src/factory/restackWork.ts'
 import { slicesAsk, buildProjectOf } from '../src/factory/nextSlicesAsk.ts'
-import { type AutopilotStore, trackedTickets, changeAutopilot, changedPolicy, cleanHours, cleanLimits, dropToAsk, isPaused, limitNews, missedNow, noteRun, policyOfProject, readAutopilot, saveSetup, todaysCount } from './autopilot.ts'
+import { askAgain, type AutopilotStore, trackedTickets, changeAutopilot, changedPolicy, cleanHours, cleanLimits, dropToAsk, isPaused, limitNews, missedNow, noteRun, policyOfProject, readAutopilot, saveSetup, setAlways, todaysCount } from './autopilot.ts'
 import { unanswered } from '../src/factory/autopilotSetup.ts'
 import { events } from './events.ts'
 import { loadHub, postTicketComment, readProjects, setTicketState } from './hub.ts'
@@ -19,7 +19,7 @@ import { type BugTicket, WITH_QA_STATE } from '../src/hub/automation.ts'
 import { TICKET_ID } from '../src/hub/hub.ts'
 import type { Job } from '../src/hub/jobs.ts'
 import { alertToReuse } from '../src/work/work.ts'
-import { type ActionId, ACTIONS, cleanLevels, headerText, type Levels, type Policy, rowOf } from '../src/factory/autopilot.ts'
+import { type ActionId, ACTIONS, cleanLevels, headerText, isAction, type Levels, type Policy, rowOf } from '../src/factory/autopilot.ts'
 import { AUTOPILOT_BAD, AUTOPILOT_RUN, type BadNews, PROPOSAL_ACCEPTED, PROPOSAL_DISMISSED, recordOf } from '../src/factory/autopilotRecord.ts'
 import { type Candidate, candidatesOf, checkComment, featureCheckBusy, planOf, previewText, STANDALONE } from '../src/factory/autopilotWork.ts'
 import { featureLeftAlone, wholeFeatureDone } from '../src/factory/itemFeature.ts'
@@ -29,6 +29,7 @@ import { activeWaits } from './waits.ts'
 import { budgetFact, proposalFacts } from '../src/factory/inboxAutopilot.ts'
 import type { InboxFacts } from '../src/factory/inboxTypes.ts'
 import { type ActsDone, isWaiting, type Proposal, proposalCards, reconcileProposals, withAct } from '../src/factory/proposals.ts'
+import { askAgainRequest, canAlways } from '../src/factory/alwaysDo.ts'
 import { isDue, keptItems, sendAtOf, type SendItem, sendItemOf, waitsToSend } from '../src/factory/sendQueue.ts'
 
 const PROPOSALS_FILE = path.join(DATA_DIR, 'proposals.json')
@@ -343,17 +344,20 @@ export const listProposals = async (project: string | null) => {
   return { cards: proposalCards(proposals.filter((proposal) => !project || proposal.project === project), now()) }
 }
 
-const ACTS = new Set(['accept', 'later', 'dismiss'])
+const ACTS = new Set(['accept', 'always', 'later', 'dismiss'])
 
 const actOnProposals = async (body: Record<string, unknown>) => {
   const ids = Array.isArray(body.ids) ? body.ids.filter((id): id is string => typeof id === 'string') : []
-  const act = typeof body.act === 'string' && ACTS.has(body.act) ? (body.act as 'accept' | 'later' | 'dismiss') : null
+  const act = typeof body.act === 'string' && ACTS.has(body.act) ? (body.act as 'accept' | 'always' | 'later' | 'dismiss') : null
   const key = typeof body.key === 'string' && /^[\w:-]{8,200}$/.test(body.key) ? body.key : null
   if (ids.length === 0 || !act || !key) throw new HttpError(400, 'Which proposal, and what to do with it?')
   return inTurn(async () => {
     const stored = await readProposals()
     const done = stored.acts[key]
-    if (done) return { text: done.text, ...(await listProposals(null)) }
+    const asked = act === 'always' ? stored.proposals.find((proposal) => ids.includes(proposal.id)) : undefined
+    if (asked && !canAlways(asked)) throw new HttpError(400, 'The app cannot do this by itself')
+    const undo = asked ? { undo: askAgainRequest(asked.project, asked.action) } : {}
+    if (done) return { text: done.text, ...undo, ...(await listProposals(null)) }
     const chosen = stored.proposals.filter((proposal) => ids.includes(proposal.id) && (proposal.state === 'open' || proposal.state === 'later'))
     const set = async (proposals: Proposal[], state: Proposal['state'], over: Partial<Proposal> = {}) => {
       const changed = new Set(proposals.map((proposal) => proposal.id))
@@ -365,7 +369,16 @@ const actOnProposals = async (body: Record<string, unknown>) => {
       await writeJson(PROPOSALS_FILE, { ...current, acts: withAct(current.acts, key, text, now()) })
       return { text, ...(await listProposals(null)) }
     }
-    if (chosen.length === 0) return finish('It was answered already')
+    const finishYes = async (text: string) => {
+      if (!asked) return finish(text)
+      const { project, action } = asked
+      if (!(await setAlways(project, action))) return finish(`${text}. It stays as it is, because this action is set to Never`)
+      events.note({ type: 'autopilot.saved', by: 'you', ticket: project, text: `Always for this project: "${rowOf(action).name}" now runs by itself`, data: { project, action } })
+      // The answer must not wait for what else this starts.
+      void Promise.resolve().then(() => passNow(project)).then(() => pump(project)).catch((error: unknown) => console.error('[pr-review] Autopilot pass failed', error))
+      return { ...(await finish(`${text}. From now on "${rowOf(action).name}" runs by itself in this project`)), ...undo }
+    }
+    if (chosen.length === 0) return finishYes('It was answered already')
     const { project, action } = chosen[0]
     const about = (count: number) => ({ project, action, count })
     if (act === 'later') {
@@ -400,8 +413,24 @@ const actOnProposals = async (body: Record<string, unknown>) => {
     if (started > 0) events.note({ type: PROPOSAL_ACCEPTED, by: 'you', ticket: project, text: `You said yes: ${chosen.map((proposal) => proposal.title).join(', ')}`.slice(0, 400), data: about(started) })
     for (const changed of new Set(chosen.map((proposal) => proposal.project))) if (changed !== STANDALONE) await pump(changed)
     if (failed.length > 0) throw new HttpError(502, failed.join(' · '))
-    return finish(started > 0 ? `Started ${started === 1 ? chosen[0].title : `${started} of ${chosen.length}`}` : 'Not needed any more')
+    return finishYes(started > 0 ? `Started ${started === 1 ? chosen[0].title : `${started} of ${chosen.length}`}` : 'Not needed any more')
   })
+}
+
+// Undo of "Always do this": it asks again, and a message that still waits to be sent becomes a question again. What already runs goes on.
+const askAgainFor = async (body: Record<string, unknown>) => {
+  const project = await requireProject(body.project)
+  const { action } = body
+  if (!isAction(action)) throw new HttpError(400, 'Which action?')
+  await inTurn(async () => {
+    await askAgain(project, action)
+    const items = await readQueue()
+    const back = (item: SendItem) => item.project === project && item.action === action && item.state === 'waiting'
+    if (items.some(back)) await saveQueue(items.map((item) => (back(item) ? { ...item, state: 'gone', settledAt: now() } : item)))
+  })
+  events.note({ type: 'autopilot.saved', by: 'you', ticket: project, text: `"${rowOf(action).name}" asks you first again`, data: { project, action } })
+  void passNow(project).catch((error: unknown) => console.error('[pr-review] Autopilot pass failed', error))
+  return { text: `"${rowOf(action).name}" asks you first again. What already started goes on` }
 }
 
 export const autopilotFacts = async (): Promise<Pick<InboxFacts, 'proposals' | 'budget'>> => ({
@@ -434,6 +463,7 @@ export const autopilotRoute = async (method: string, url: URL, body: () => Promi
   if (route === 'PUT /autopilot') return saveAutopilot(await body())
   if (route === 'POST /autopilot/pause') return pauseAll(await body())
   if (route === 'POST /autopilot/setup') return saveSetup(await body()).then(() => ({ ok: true }))
+  if (route === 'POST /autopilot/ask-again') return askAgainFor(await body())
   if (route === 'POST /autopilot/preview') {
     const draft = await body()
     const project = draft.project === undefined ? STANDALONE : await requireProject(draft.project)

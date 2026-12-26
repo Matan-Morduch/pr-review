@@ -202,7 +202,7 @@ export const sayLogic = async (ref: PrRef, body: Record<string, unknown>): Promi
 
 export const loadPrForSteps = (ref: PrRef): Promise<LoadedPr> => needed().loadPr(ref)
 export const correctionsOf = async (ref: PrRef): Promise<Record<string, Correction>> => (await read()).corrections[prKeyOf(ref)] ?? {}
-export const correctionsForSkill = async (): Promise<Correction[]> => Object.values((await read()).corrections).flatMap((entries) => Object.values(entries))
+export const listedCorrections = async (): Promise<(Correction & { key: string })[]> => Object.entries((await read()).corrections).flatMap(([pr, entries]) => Object.entries(entries).map(([step, correction]) => ({ ...correction, key: `${pr}|${step}` })))
 
 export const stopFold = (kind: FoldKind, because: { pr: string; step: string }): Promise<StepTagStore> => change((store) => ({ ...store, stopped: { ...store.stopped, [kind]: { at: new Date().toISOString(), ...because } } }))
 export const startFold = (kind: FoldKind): Promise<StepTagStore> => change((store) => ({ ...store, stopped: Object.fromEntries(Object.entries(store.stopped).filter(([stopped]) => stopped !== kind)) }))
