@@ -18,7 +18,7 @@ const NeverFold = ({ rules, onClose }: { rules: NeverFoldRule[]; onClose: () => 
   const filled = rulesOf(draft).filter(({ name, paths }) => name !== '' || paths.length > 0)
   return (
     <FormSheet
-      title="Paths that never fold"
+      title="Files that always stay open"
       wide
       canSave={filled.every(({ name, paths }) => name !== '' && paths.length > 0)}
       onSave={() => requireSaved(changeShared((values) => ({ ...values, review: { ...values.review, neverFold: filled } })))}
@@ -39,7 +39,7 @@ const NeverFold = ({ rules, onClose }: { rules: NeverFoldRule[]; onClose: () => 
           Add a path
         </Btn>
         <Btn look="ghost" onClick={() => setDraft(draftOf(START_REVIEW.neverFold))}>
-          Back to the start list
+          Back to the first list
         </Btn>
       </div>
     </FormSheet>
@@ -47,8 +47,8 @@ const NeverFold = ({ rules, onClose }: { rules: NeverFoldRule[]; onClose: () => 
 }
 
 const SKIP: { key: keyof SkipReviewSettings; title: string; on: string; off: string }[] = [
-  { key: 'imports', title: 'Imports', on: 'Never shown as a step: changed import lines are marked viewed when a PR loads', off: 'Off: you read import lines. Lines already marked viewed stay so.' },
-  { key: 'builders', title: 'Builder files', on: 'Files that only build test data or objects for other code (*_builder.go, *-builder.ts, files in a builder folder) are marked viewed', off: 'Off: you read files that only build test data or objects for other code (*_builder.go, *-builder.ts)' },
+  { key: 'imports', title: 'Imports', on: 'On: changed import lines are marked viewed when a PR opens, and no step shows them', off: 'Off: you read import lines. Lines already marked viewed stay so.' },
+  { key: 'builders', title: 'Files that build test data', on: 'On: files that only build test data (*_builder.go, *-builder.ts, files in a builder folder) are marked viewed when a PR opens', off: 'Off: you read files that only build test data (*_builder.go, *-builder.ts)' },
 ]
 
 export const Review = ({ values }: { values: SharedSettings }) => {
@@ -57,25 +57,25 @@ export const Review = ({ values }: { values: SharedSettings }) => {
   const setSkip = (key: keyof SkipReviewSettings, on: boolean) => skip.data && saveOr(saveSkipReview({ ...skip.data, [key]: on }).then(skip.setData))
   return (
     <>
-      <Label>Fold by tag</Label>
+      <Label>What folds away in a review</Label>
       <Group>
         <Row
-          title="Fold changes with no logic"
-          detail="Renames identical apart from names, moved code, generated code that regenerates the same"
-          actions={<Switch on={values.review.foldProven} label="Fold changes with no logic" onChange={(foldProven) => changeShared((before) => ({ ...before, review: { ...before.review, foldProven } }))} />}
+          title="Fold steps where no logic changed"
+          detail="Only a new name, moved code, or generated code that comes out the same"
+          actions={<Switch on={values.review.foldProven} label="Fold steps where no logic changed" onChange={(foldProven) => changeShared((before) => ({ ...before, review: { ...before.review, foldProven } }))} />}
         />
         <StoppedFolds />
         <Row
-          title="Never fold"
-          detail={values.review.neverFold.map((rule) => rule.name).join(', ') || 'Nothing: every change with no logic folds'}
+          title="Always open"
+          detail={values.review.neverFold.map((rule) => rule.name).join(', ') || 'Nothing: every step where no logic changed folds'}
           actions={
-            <Btn look="ghost" onClick={() => setEditing(true)} aria-label="Edit the paths that never fold">
-              Edit
+            <Btn look="ghost" onClick={() => setEditing(true)} aria-label="Change the files that always stay open">
+              Change
             </Btn>
           }
         />
       </Group>
-      <Label>Skip rules</Label>
+      <Label>What you do not have to read</Label>
       <Group>
         {SKIP.map((rule) => {
           const on = skip.data?.[rule.key] === true
@@ -85,8 +85,8 @@ export const Review = ({ values }: { values: SharedSettings }) => {
               title={rule.title}
               detail={skip.error ?? (skip.data ? (on ? rule.on : rule.off) : 'Reading…')}
               actions={
-                <Btn look="ghost" disabled={!skip.data} onClick={() => setSkip(rule.key, !on)} aria-label={`${on ? 'Remove' : 'Add'} the rule for ${rule.title.toLowerCase()}`}>
-                  {on ? 'Remove' : 'Add'}
+                <Btn look="ghost" disabled={!skip.data} onClick={() => setSkip(rule.key, !on)} aria-label={`${on ? 'Turn off' : 'Turn on'}: ${rule.title}`}>
+                  {on ? 'Turn off' : 'Turn on'}
                 </Btn>
               }
             />

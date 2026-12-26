@@ -179,7 +179,7 @@ finish({
 
 export const CREATE_SCRIPT = String.raw`${COMMON}
 const root = roots.find(matchesRepo)
-if (!root) { finish({ error: 'No clone of ' + INPUT.repo + ' found on this machine.' }); process.exit(0) }
+if (!root) { finish({ error: 'The code of ' + INPUT.repo + ' is not on this machine. Clone it there first.' }); process.exit(0) }
 const existing = worktrees().find((tree) => tree.branch === INPUT.branch)
 if (existing) { finish({ path: existing.path }); process.exit(0) }
 const target = path.join(home, 'pr-review-worktrees', INPUT.repo.split('/')[1] + '-' + INPUT.number)
@@ -597,11 +597,11 @@ const sh = (command, timeout = 20000) => {
 ${SESSIONS_PART}
 const problems = []
 if (os.platform() !== 'linux' && os.platform() !== 'darwin') problems.push('It runs ' + os.platform() + '. Following a Claude run needs Linux or macOS.')
-if (!roots.some(matchesRepo)) problems.push('No clone of ' + INPUT.repo + ' found in the home folder.')
+if (!roots.some(matchesRepo)) problems.push('The code of ' + INPUT.repo + ' is not in the home folder. Clone it there first.')
 if (sh('command -v claude') === null) problems.push('Claude Code (claude) is not installed.')
 else if (/"loggedIn":\s*false/.test(sh('claude auth status 2>/dev/null; true') || '')) problems.push('Claude Code is not signed in. Run claude on that machine and sign in.')
 if (sh('command -v gh') === null) problems.push('The GitHub CLI (gh) is not installed.')
-else if (sh(${JSON.stringify(GH_LOGGED_IN)}, 10000) === null) problems.push('gh is not logged in to GitHub.')
+else if (sh(${JSON.stringify(GH_LOGGED_IN)}, 10000) === null) problems.push('The GitHub CLI (gh) is not signed in. Run gh auth login on that machine.')
 let freeMem = os.freemem()
 try {
   const available = (fs.readFileSync('/proc/meminfo', 'utf8').match(/^MemAvailable:\s+(\d+) kB/m) || [])[1]

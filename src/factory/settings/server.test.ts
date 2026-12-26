@@ -29,7 +29,7 @@ describe('settings on the server', () => {
     const both = await Promise.allSettled([server.saveSettings({ revision: 0, values: {} }), server.saveSettings({ revision: 0, values: {} })])
     expect(both.map((one) => one.status)).toEqual(['fulfilled', 'rejected'])
     await expect(server.saveSettings({ revision: 1, values: { drillKey: 'meta', usesKey: 'meta' } })).rejects.toThrow('clicks')
-    await expect(server.saveSettings({ revision: 1, values: { review: { foldProven: true, neverFold: [{ name: 'x', paths: [] }] } } })).rejects.toThrow('never-fold')
+    await expect(server.saveSettings({ revision: 1, values: { review: { foldProven: true, neverFold: [{ name: 'x', paths: [] }] } } })).rejects.toThrow('always stays open')
     expect((await server.loadSettings()).revision).toBe(1)
   })
   it('ignores quiet hours, saved before they were removed or sent by an old tab', async () => {

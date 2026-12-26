@@ -36,15 +36,15 @@ await scene('The request waits in the open review of that PR', async () => {
   await bar.getByText('1 request').waitFor()
   await button('Send review (1)', bar).waitFor()
 })
-await scene('Builder files can be marked viewed from the strip', async () => {
+await scene('Files that build test data can be marked viewed from the strip', async () => {
   changeWorld((world) => {
     const pr = world.prs.find((candidate) => candidate.number === 14737)
     pr.files.push({ path: 'services/billing/price_builder.go', status: 'added', patch: '@@ -0,0 +1,2 @@\n+package billing\n+type PriceBuilder struct{}', content: 'package billing\ntype PriceBuilder struct{}' })
     pr.updatedAt = new Date().toISOString()
   })
   await go('/?at=settings&section=review')
-  await page.getByRole('button', { name: 'Add the rule for builder files' }).click()
-  await page.getByRole('button', { name: 'Remove the rule for builder files' }).waitFor()
+  await page.getByRole('button', { name: 'Turn on: Files that build test data' }).click()
+  await page.getByRole('button', { name: 'Turn off: Files that build test data' }).waitFor()
   // The app keeps what GitHub said about a PR for a few seconds, so the new file shows once that has passed.
   const pending = async () => (await api(`/pr?ref=${encodeURIComponent('anchor-g/mono#14737')}`)).skipPending.some((file) => file.path === 'services/billing/price_builder.go')
   for (let tries = 0; tries < 40 && !(await pending()); tries += 1) await page.waitForTimeout(250)

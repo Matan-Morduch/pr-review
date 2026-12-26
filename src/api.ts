@@ -1,3 +1,4 @@
+import { ask } from './lib/ask'
 import type { PluginState, WalkthroughKind } from './review/walkthroughKind'
 import type { BtwEntry, BtwTarget } from './lib/btw'
 import type { Wait } from './hub/waits'
@@ -74,7 +75,7 @@ export interface PrData {
 }
 
 const request = async <T>(url: string, init?: RequestInit): Promise<T> => {
-  const response = await fetch(url, init)
+  const response = await ask(url, init)
   const payload = await response.json().catch(() => ({ error: `Server answered ${response.status}` }))
   if (!response.ok) throw new Error(payload.error ?? `Server answered ${response.status}`)
   return payload as T
@@ -249,7 +250,7 @@ export const fetchSkill = () => request<{ text: string; typesFirst: string; repl
 export const fetchReview = (ref: string) => request<{ review: unknown }>(withRef('/review', ref))
 
 export const saveReview = async (ref: string, review: unknown, revision: number): Promise<{ revision: number } | 'conflict'> => {
-  const response = await fetch(`${withRef('/review', ref)}&revision=${revision}`, { method: 'PUT', ...json(review) })
+  const response = await ask(`${withRef('/review', ref)}&revision=${revision}`, { method: 'PUT', ...json(review) })
   if (response.status === 409) return 'conflict'
   const payload = await response.json().catch(() => ({}))
   if (!response.ok) throw new Error(payload.error ?? `Server answered ${response.status}`)

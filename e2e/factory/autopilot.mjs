@@ -103,7 +103,7 @@ await scene('Pause all: nothing new starts', async () => {
   if ((await api('/jobs?ticket=ANCR-5737')).jobs.length !== before) throw new Error('Something started while paused')
 })
 
-await scene('Settings says it is paused, and Resume in the sidebar turns it back on', async () => {
+await scene('Settings says it is paused, and Continue in the sidebar turns it back on', async () => {
   await go('/?at=settings')
   await see('Autopilot paused.')
   if (await page.getByRole('main').getByRole('button', { name: /^(Pause all|Continue)$/ }).count()) throw new Error('Pause all belongs in the sidebar only')

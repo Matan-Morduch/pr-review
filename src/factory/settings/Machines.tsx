@@ -33,12 +33,12 @@ const VpnCheck = ({ settings, change }: { settings: MachineSettings; change: (ne
       <label>
         <input type="checkbox" checked={settings.vpnCheck !== undefined} onChange={(event) => change(event.target.checked ? { ...settings, vpnCheck: DEFAULT_VPN_ADDRESS } : withoutKey(settings, 'vpnCheck'))} />
         <b>Check VPN</b>
-        <span className="sf-muted">Every minute this machine tries to reach an address only its VPN reaches. While it cannot, work that needs the database goes to another machine.</span>
+        <span className="sf-muted">Every minute the app checks from this machine an address that only the VPN reaches. While it does not answer, work that needs the database goes to another machine.</span>
       </label>
     </div>
     {settings.vpnCheck !== undefined && (
-      <Field label="host:port to test" note={vpnAddressOf(settings.vpnCheck) ? undefined : 'Write it as host:port, like 10.105.0.50:5432'}>
-        <input aria-label="host:port to test" spellCheck={false} value={settings.vpnCheck} placeholder={DEFAULT_VPN_ADDRESS} onChange={(event) => change({ ...settings, vpnCheck: event.target.value })} />
+      <Field label="Address and port to check" note={vpnAddressOf(settings.vpnCheck) ? undefined : 'Address, colon, port, like 10.105.0.50:5432'}>
+        <input aria-label="Address and port to check" spellCheck={false} value={settings.vpnCheck} placeholder={DEFAULT_VPN_ADDRESS} onChange={(event) => change({ ...settings, vpnCheck: event.target.value })} />
       </Field>
     )}
   </>
@@ -65,13 +65,13 @@ const AddMachine = ({ add, onClose }: { add: (name: string, host: string, team: 
       <Field label="Name">
         <input autoFocus spellCheck={false} value={name} placeholder="homebox" onChange={(event) => setName(event.target.value)} />
       </Field>
-      <Field label="ssh host" note={'What you type after "ssh". It needs a clone of the repo, Claude Code and a logged-in gh.'}>
+      <Field label="Address for ssh" note={'What you type after "ssh". The machine needs the code of the repository, Claude Code, and gh signed in to GitHub.'}>
         <input spellCheck={false} value={host} placeholder="user@host" onChange={(event) => setHost(event.target.value)} />
       </Field>
       <Field label="Claude account">
         <select value={team ? 'team' : 'mine'} onChange={(event) => setTeam(event.target.value === 'team')}>
           <option value="mine">Mine</option>
-          <option value="team">The team account: reads team designs, investigates alerts</option>
+          <option value="team">The team account: reads team designs, looks into alerts</option>
         </select>
       </Field>
       <OrderAndLimit settings={settings} change={setSettings} />
@@ -170,14 +170,14 @@ export const Machines = () => {
       <p className="sf-muted">When a machine does not answer, its work waits until it is back, and new work goes to the others. You can also move the work: another machine takes what is on GitHub, and what was not pushed is done again.</p>
       {machines.machines.length > 1 && (
         <>
-          <Label>Investigations</Label>
+          <Label>Alerts</Label>
           <Group>
             <Row
-              title="Where alerts are investigated"
-              detail="Investigations already started stay on their machine"
+              title="Where Claude looks into alerts"
+              detail="Work that already started stays on its machine"
               actions={
-                <select aria-label="Machine for investigations" value={machines.investigations ?? ''} onChange={(event) => void saveOr(machines.chooseInvestigations(event.target.value || null))}>
-                  <option value="">The team-account machine</option>
+                <select aria-label="Machine for alerts" value={machines.investigations ?? ''} onChange={(event) => void saveOr(machines.chooseInvestigations(event.target.value || null))}>
+                  <option value="">The machine with the team account</option>
                   {machines.machines.map((machine) => (
                     <option key={machine.id} value={machine.id}>
                       {machine.name}

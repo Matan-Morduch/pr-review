@@ -8,7 +8,7 @@ export const MacMenuBar = ({ values }: { values: SharedSettings }) => (
     <Group>
       <Row
         title="Mac menu bar"
-        detail={values.macNotifications ? 'Only when something enters Blocked on you, bundled, once per subject in 10 min' : 'Off. The menu bar still shows how many are blocked on you.'}
+        detail={values.macNotifications ? 'On: you hear when something new needs you, at most once in 10 minutes for the same thing' : 'Off. The menu bar still shows how many things need you.'}
         actions={<Switch on={values.macNotifications} label="Mac menu bar notifications" onChange={(macNotifications) => changeShared((before) => ({ ...before, macNotifications }))} />}
       />
     </Group>

@@ -17,7 +17,7 @@ const autopilot = async (page) => {
 const at = (from, name, act, checks = sheet) => ({ name: `settings-${name}`, page: `settings-${from}`, act, checks })
 export const states = [
   at('autopilot', 'work-hours', click('Change when messages may go out')),
-  at('review', 'never-fold', click('Edit the paths that never fold'), { edges: [{ of: '.sf-sheet > h2, .sf-sheet-body > *, .sf-rule' }] }),
+  at('review', 'never-fold', click('Change the files that always stay open'), { edges: [{ of: '.sf-sheet > h2, .sf-sheet-body > *, .sf-rule' }] }),
   at('connections', 'add-machine', click('Add a machine')),
   at('connections', 'linear-key', click(/^(Change the Linear key|Connect Linear)$/)),
   at('display', 'recording', async (page) => page.locator('.sf-key').first().click(), {}),

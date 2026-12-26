@@ -1,10 +1,11 @@
+import { ask } from '../../lib/ask'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTopic } from '../../lib/stream/useTopic'
 import { topicsOfPath } from '../../lib/topics'
 import { type Held, resourceCache, shownFor } from './resourceCache'
 
 export const call = async <T>(path: string, body?: unknown, method = body === undefined ? 'GET' : 'POST'): Promise<T> => {
-  const response = await fetch(`/api${path}`, body === undefined ? { method } : { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  const response = await ask(`/api${path}`, body === undefined ? { method } : { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
   const payload = (await response.json().catch(() => ({ error: `Server answered ${response.status}` }))) as T & { error?: string }
   if (!response.ok) throw new Error(payload.error ?? `Server answered ${response.status}`)
   return payload

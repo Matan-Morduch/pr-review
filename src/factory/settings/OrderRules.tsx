@@ -6,6 +6,7 @@ import { orderPrompt } from '../../review/prompts'
 import { call, useResource } from '../shell/api'
 import { Btn, Group, Label, Problem, Row, Sheet, Switch } from '../ui/kit'
 import type { SharedSettings } from './model'
+import { TAG_WORD } from '../review/steps'
 import { OrderTry } from './OrderTry'
 import { FormSheet } from './parts'
 import './orderRules.css'
@@ -55,7 +56,7 @@ const Editor = ({ part, view, typesFirst, reload, onClose }: { part: RulePart; v
   }
   return (
     <FormSheet title={NAMES[part]} wide canSave={text.trim() !== '' && text !== view.text} onSave={save} onClose={close}>
-      <p className="sf-muted">{view.mine ? `Your version, saved ${saved(view.at)}.` : 'The original. You have not changed it.'} Your version is kept with your data, so an app update never overwrites it. It is used from the next order.</p>
+      <p className="sf-muted">{view.mine ? `Your version, saved ${saved(view.at)}.` : 'The original. You have not changed it.'} An update of the app never changes your version. Claude uses it from the next review it prepares.</p>
       {view.originalChanged && <p className="sf-order-rules-warn">The original changed after you saved your version. Read it below.</p>}
       <textarea className="sf-order-rules-text" aria-label={NAMES[part]} spellCheck={false} value={text} onChange={(event) => type(event.target.value)} />
       <div className="sf-line">
@@ -75,15 +76,15 @@ const Editor = ({ part, view, typesFirst, reload, onClose }: { part: RulePart; v
 }
 
 const Corrections = ({ view, reload, onClose }: { view: OrderRulesView; reload: () => Promise<void>; onClose: () => void }) => (
-  <Sheet title="Your tag corrections" wide onClose={onClose} actions={<Btn onClick={onClose}>Close</Btn>}>
-    <p className="sf-muted">When you say a step is logic, the app adds that to the rules, so Claude tags such steps as logic next time. The newest 10 are added.</p>
+  <Sheet title="Steps you said have logic" wide onClose={onClose} actions={<Btn onClick={onClose}>Close</Btn>}>
+    <p className="sf-muted">When you say that a step has logic, the app adds that to the rules, so Claude marks such steps the same way next time. The newest 10 are added.</p>
     <ul className="sf-order-rules-corrections">
       {view.corrections.map((one) => (
         <li key={one.key}>
           <div>
             <span>{one.title}</span>
             <span className="sf-muted sf-small">
-              {one.path} · Claude said {one.was} · {one.used ? 'added to the rules' : 'left out'}
+              {one.path} · Claude said “{TAG_WORD[one.was]}” · {one.used ? 'added to the rules' : 'left out'}
             </span>
           </div>
           <Btn
@@ -116,7 +117,7 @@ const SAMPLE = {
 
 const Added = ({ typesFirst, onClose }: { typesFirst: boolean; onClose: () => void }) => (
   <Sheet title="Added by the app every time" wide onClose={onClose} actions={<Btn onClick={onClose}>Close</Btn>}>
-    <p className="sf-muted">The app writes this around the rules for each order. It fills in the pull request and the lines to cover. The answer format at the end cannot be changed, because the app needs it to read the order.</p>
+    <p className="sf-muted">The app writes this around the rules each time Claude prepares a review. It fills in the pull request and the changed lines. The last part, how Claude must answer, cannot be changed: the app needs it to read the answer.</p>
     <pre className="sf-order-rules-added">{orderPrompt(SAMPLE, [{ path: 'path/of/a/changed/file.ts', ranges: [[10, 42]] }], 1, '… the rules …', typesFirst ? '… the extra rule …' : null)}</pre>
   </Sheet>
 )
@@ -136,7 +137,7 @@ export const OrderRules = ({ values }: { values: SharedSettings }) => {
   const used = view?.corrections.filter((one) => one.used).length ?? 0
   return (
     <>
-      <Label>How Claude orders a review</Label>
+      <Label>How Claude prepares a review</Label>
       {view && <Changed part="rules" view={view.rules} reload={loaded.reload} />}
       {view && values.typesFirst && <Changed part="typesFirst" view={view.typesFirst} reload={loaded.reload} />}
       <Group>
@@ -151,22 +152,22 @@ export const OrderRules = ({ values }: { values: SharedSettings }) => {
         />
         <Row
           title="Extra rule: approve types last"
-          detail={detail('typesFirst', 'Added to the rules while this is on. Type-only steps go to the end.')}
+          detail={detail('typesFirst', 'Added to the rules while this is on. Steps that only change types come last.')}
           actions={
             <>
               <Btn look="ghost" disabled={!view} onClick={() => setOpen('typesFirst')} aria-label="See and edit the extra rule">
                 See and edit
               </Btn>
-              <Switch on={values.typesFirst} label="Types: approve last" onChange={(on) => setFlag('typesFirst', on)} />
+              <Switch on={values.typesFirst} label="Approve types last" onChange={(on) => setFlag('typesFirst', on)} />
             </>
           }
         />
         {view && view.corrections.length > 0 && (
           <Row
-            title="Your tag corrections"
-            detail={`${used} step${used === 1 ? '' : 's'} you said are logic. The app adds them to the rules.`}
+            title="Steps you said have logic"
+            detail={`${used} step${used === 1 ? '' : 's'} you said have logic. The app adds them to the rules.`}
             actions={
-              <Btn look="ghost" onClick={() => setOpen('corrections')} aria-label="See your tag corrections">
+              <Btn look="ghost" onClick={() => setOpen('corrections')} aria-label="See the steps you said have logic">
                 See
               </Btn>
             }
@@ -174,7 +175,7 @@ export const OrderRules = ({ values }: { values: SharedSettings }) => {
         )}
         <Row
           title="Added by the app every time"
-          detail="The pull request, the lines to cover, the answer format"
+          detail="The pull request, its changed lines, and how Claude must answer"
           actions={
             <Btn look="ghost" onClick={() => setOpen('added')} aria-label="See what the app adds">
               See

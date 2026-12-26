@@ -28,7 +28,7 @@ await scene('Work: j and k walk, e clears, s snoozes', async () => {
   await press('KeyS')
   await see('Snoozed: 1 hour.')
 })
-await scene('⌘J opens the next thing blocked on you from any place, ⌥↓ and ⌥↑ the ones beside it', async () => {
+await scene('⌘J opens the next thing that needs you from any place, ⌥↓ and ⌥↑ the ones beside it', async () => {
   await goWork()
   const top = await page.locator('.sf-inbox [data-row]:not([data-row^="project:"])').first().getAttribute('data-row')
   await go('/?at=activity')
@@ -146,7 +146,7 @@ await scene('Every shortcut can be changed, and the new keys work at once', asyn
   await go('/?at=settings&section=keyboard')
   await see('Click a key to record a new one')
   await page.getByRole('button', { name: 'Show all keys' }).click()
-  for (const name of ['Next step', 'Previous step', 'Full screen', 'Leave full screen', 'Next step in full screen', 'Previous step in full screen', 'Reload the PR', 'Step history: back', 'Step history: forward', 'Undo viewed', 'Comment on the line under the mouse', 'Ask Claude about the line under the mouse', 'Collapse or show all conversations', 'Sidebar', 'Files and steps side panel', 'Open anything', 'New…', 'Page back', 'Page forward', 'Work: next row', 'Work: previous row', 'Next thing that needs you', 'Next thing for you', 'Previous thing for you', 'Done with this item', 'Snooze this item for an hour', 'Find on the page', 'Next match', 'Previous match', 'Request a change, save or send', 'Ask now'])
+  for (const name of ['Next step', 'Previous step', 'Full screen', 'Leave full screen', 'Next step in full screen', 'Previous step in full screen', 'Reload the PR', 'Back to the last step', 'Forward to the next step you saw', 'Undo viewed', 'Comment on the line under the mouse', 'Ask Claude about the line under the mouse', 'Hide or show all conversations', 'Sidebar', 'Files and steps panel', 'Open anything', 'New…', 'Page back', 'Page forward', 'Work: next row', 'Work: previous row', 'Next thing that needs you', 'Next thing for you', 'Previous thing for you', 'Done with this item', 'Snooze this item for an hour', 'Find on the page', 'Next match', 'Previous match', 'Request a change, save or send', 'Ask now'])
     ok((await page.locator(`button[aria-label^="Change ${name}, now "]`).count()) === 1, `"${name}" has no key button`)
   await page.locator('button[aria-label^="Change Sidebar, now "]').click()
   await press('Alt+KeyP')

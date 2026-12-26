@@ -26,7 +26,7 @@ const Steps = ({ steps }: { steps: TriedStep[] }) => (
 const Result = ({ tried }: { tried: OrderTryView }) => {
   if (tried.state === 'none') return null
   const head = `Last try: ${tried.pr}, started ${time(tried.startedAt)}.`
-  if (tried.state === 'running') return <p className="sf-muted">{head} Claude is making the order. This takes a few minutes; you can close this window and come back.</p>
+  if (tried.state === 'running') return <p className="sf-muted">{head} Claude prepares the steps. This takes a few minutes. You can close this window and come back.</p>
   if (tried.state === 'failed')
     return (
       <>
@@ -38,7 +38,7 @@ const Result = ({ tried }: { tried: OrderTryView }) => {
     <>
       <p className="sf-muted">
         {head} {tried.steps.length === 1 ? '1 step' : `${tried.steps.length} steps`}
-        {tried.current === null ? '.' : `; the current order of this pull request has ${tried.current}.`} Nothing was changed on the pull request.
+        {tried.current === null ? '.' : `. The review of this pull request now has ${tried.current}.`} Nothing was changed on the pull request.
       </p>
       <Steps steps={tried.steps} />
     </>
@@ -57,7 +57,7 @@ export const OrderTry = ({ part, text, typesFirst }: { part: RulePart; text: str
   return (
     <section className="sf-order-try" aria-label="Try on a pull request">
       <b>Try on a pull request</b>
-      <p className="sf-muted sf-small">Claude makes an order with the text above, in a copy of the pull request’s Claude session. The order of the pull request stays as it is.</p>
+      <p className="sf-muted sf-small">Claude prepares the review with the text above, in a copy of its conversation. The steps of the pull request itself do not change.</p>
       <div className="sf-order-try-ask">
         <input
           aria-label="Pull request number"

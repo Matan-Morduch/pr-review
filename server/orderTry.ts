@@ -42,7 +42,7 @@ const startTry = async (body: Record<string, unknown>): Promise<OrderTryView> =>
   if (text.trim() === '' || text.length > MAX_TEXT) throw new HttpError(400, 'The rules cannot be empty')
   const label = formatPrRef(ref)
   const key = `${TRY_KEY_PREFIX}${label}`
-  if (currentRun(key)?.status === 'running') throw new HttpError(409, 'A try is already running on this pull request')
+  if (currentRun(key)?.status === 'running') throw new HttpError(409, 'Claude already tries the rules on this pull request')
   const review = (await readJson(path.join(DATA_DIR, `${ref.owner}__${ref.repo}__${ref.number}.review.json`))) as Partial<ReviewState> | null
   const target = review?.target
   if (!target) throw new HttpError(409, `Claude has no folder for #${ref.number} yet. Open the pull request and prepare its review once.`)
@@ -52,7 +52,7 @@ const startTry = async (body: Record<string, unknown>): Promise<OrderTryView> =>
   // Lines not read yet, like a real order; a PR read to the end is ordered whole.
   const left = pendingFiles(parsed, viewed)
   const pending = left.length > 0 ? left : pendingFiles(parsed, {})
-  if (pending.length === 0) throw new HttpError(409, `#${ref.number} has no changed lines to order`)
+  if (pending.length === 0) throw new HttpError(409, `#${ref.number} has no changed lines`)
   const skill = await skillForOrder(part === 'rules' ? text : await rulesText())
   const extra = part === 'typesFirst' ? text : body.typesFirst === true ? await typesFirstText() : null
   const cycles = review.cycles ?? []

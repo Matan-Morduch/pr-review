@@ -511,7 +511,7 @@ export const readWorkFile = async (id: string, name: string, folder: 'files' | '
 
 const WORKTREE_SCRIPT = String.raw`${COMMON}
 const root = roots.find(matchesRepo)
-if (!root) { finish({ error: 'No clone of ' + INPUT.repo + ' on this machine' }); process.exit(0) }
+if (!root) { finish({ error: 'The code of ' + INPUT.repo + ' is not on this machine' }); process.exit(0) }
 const target = path.join(home, 'pr-review-work', INPUT.id)
 if (fs.existsSync(target)) { finish({ path: target, root }); process.exit(0) }
 fs.mkdirSync(path.dirname(target), { recursive: true })

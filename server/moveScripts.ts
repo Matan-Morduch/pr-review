@@ -11,7 +11,7 @@ const why = (error) => String((error && (error.stderr || error.message)) || erro
 export const RESTORE_SCRIPT = String.raw`${COMMON}${GIT}
 const stop = (error) => { finish({ error }); process.exit(0) }
 const root = roots.find(matchesRepo)
-if (!root) stop('No clone of ' + INPUT.repo + ' on this machine')
+if (!root) stop('The code of ' + INPUT.repo + ' is not on this machine')
 const isIn = (older, newer) => { try { run(root, ['merge-base', '--is-ancestor', older, newer]); return true } catch { return false } }
 try {
   // A worktree whose folder is gone still holds its branch.
@@ -39,7 +39,7 @@ try {
 
 export const PUSHED_SCRIPT = String.raw`${COMMON}${GIT}
 const root = roots.find(matchesRepo)
-if (!root) { finish({ error: 'No clone of ' + INPUT.repo + ' on this machine' }); process.exit(0) }
+if (!root) { finish({ error: 'The code of ' + INPUT.repo + ' is not on this machine' }); process.exit(0) }
 try {
   const names = run(root, ['ls-remote', '--heads', 'origin', ...INPUT.branches.map((branch) => 'refs/heads/' + branch)])
   finish({ pushed: names.split('\n').filter(Boolean).map((line) => line.split('\trefs/heads/')[1]) })
