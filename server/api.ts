@@ -17,7 +17,7 @@ import { turnIntoIdea } from './turnIntoIdea.ts'
 import { openStream } from './stream.ts'
 import { connections } from './topics.ts'
 import './watchers.ts'
-import './reopen.ts'
+import { answerReopen } from './reopen.ts'
 import './fixProgress.ts'
 import { movesRoute, readyToResume } from './moves.ts'
 import { afterUpdate, isUpdateFollowUp, readPrWith, updateFollowUp, updatesRoute } from './updates.ts'
@@ -741,6 +741,7 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   if (url.pathname === '/item/to-idea' && req.method === 'POST') return remote(turnIntoIdea(await requireJson(req)))
   if (url.pathname === '/item/build' && req.method === 'POST') return remote(buildSlices(await requireJson(req)))
   if (url.pathname === '/item/plan-review' && req.method === 'POST') return remote(changePlanReview(await requireJson(req)))
+  if (url.pathname === '/reopened/answer' && req.method === 'POST') return remote(answerReopen(await requireJson(req)))
   if (url.pathname === '/item/mark' && req.method === 'POST') return markItem(await requireJson(req))
   if (url.pathname === '/costs') return costsRoute(req.method ?? 'GET')
   if (url.pathname === '/events/measures') return withReviewNumbers(await eventsRoute(req.method ?? 'GET', url, () => requireJson(req)))

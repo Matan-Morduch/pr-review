@@ -189,6 +189,19 @@ describe('blocked on you', () => {
     expect(found.map((row) => [row.title, row.bucket])).toEqual([['Update stopped · #10', 'blocked'], ['Reopened · A feature', 'blocked']])
   })
 
+  it('something found on a closed feature is one row with Reopen and Ignore, and its bug has no row of its own', () => {
+    const asked = { ticket: 'ANCR-1', title: 'A feature', by: ['ANCR-9', 'job-1'], check: 'job-1', detail: '3 errors in the log · and 1 more', at: before(2) }
+    const bugs = [{ ticket: 'ANCR-9', project: 'ANCR-1', title: 'Late fee rounding', firstSeenAt: before(2), isNew: true, auto: false, held: false, prs: [] }]
+    const over = { projects: [project([])], bugs, doneItems: ['feature:ANCR-1'] }
+    const body = (answer: string) => ({ method: 'POST', path: '/api/reopened/answer', body: { ticket: 'ANCR-1', by: asked.by, answer } })
+    const found = rows({ ...over, reopenAsks: [asked] })
+    expect(found).toHaveLength(1)
+    expect(found[0]).toMatchObject({ title: 'Production check found something · A feature', bucket: 'blocked', detail: '3 errors in the log · and 1 more', primary: { label: 'Reopen', request: body('reopen') }, secondary: [{ label: 'Ignore', request: body('ignore') }, { label: 'Open', href: '?agent=job-1' }] })
+    expect(rows({ ...over, reopenAsks: [{ ...asked, by: ['ANCR-9'], check: null }] })).toMatchObject([{ what: 'New bug on a closed feature', secondary: [{}, { href: '?item=bug%3AANCR-9' }] }])
+    expect(rows({ ...over, ignoredBugs: ['ANCR-9'] })).toEqual([])
+    expect(rows(over)).toMatchObject([{ rule: 'new-bug' }])
+  })
+
   it('a run on a PR that a restart cut off can be resumed, and is quiet while Claude works again', () => {
     const failedRuns = [{ repo: REPO, number: 10, what: 'Your review', error: '', byRestart: true, at: before(3) }]
     const projects = [project([pr(10, 'waiting')])]

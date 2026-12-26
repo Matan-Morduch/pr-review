@@ -222,10 +222,11 @@ interface LinearIssue {
   assignee?: { name: string } | null
   creator?: { id?: string; name: string } | null
   createdAt?: string
+  completedAt?: string | null
   children?: { nodes: LinearIssue[] }
 }
 
-const ISSUE_FIELDS = 'identifier title url createdAt state { name type } labels { nodes { name } } assignee { name } creator { id name } attachments(first: 100) { nodes { url } }'
+const ISSUE_FIELDS = 'identifier title url createdAt completedAt state { name type } labels { nodes { name } } assignee { name } creator { id name } attachments(first: 100) { nodes { url } }'
 const ISSUE_QUERY = `query($id: String!) { issue(id: $id) { ${ISSUE_FIELDS} children(first: 100) { nodes { ${ISSUE_FIELDS} children(first: 50) { nodes { ${ISSUE_FIELDS} } } } } } }`
 
 interface TicketSource extends Omit<HubTicket, 'prs'> {
@@ -252,6 +253,7 @@ export const ticketsFromLinear = (issue: LinearIssue): TicketSource[] =>
       creator: entry.creator?.name ?? null,
       creatorId: entry.creator?.id ?? null,
       createdAt: entry.createdAt ?? null,
+      completedAt: entry.completedAt ?? null,
       parent,
       links: entry.attachments.nodes.flatMap((attachment) => {
         const link = prFromUrl(attachment.url)
