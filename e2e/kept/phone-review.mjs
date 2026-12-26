@@ -116,7 +116,7 @@ await scene('A pre-review you ask for says how it ended, also when it found noth
   await button('Changes').tap()
   await button('More about this PR').tap()
   await button('Run a pre-review').tap()
-  const note = page.getByRole('region', { name: 'Pre-review' })
+  const note = page.getByRole('region', { name: 'Everything else about this PR' }).getByRole('listitem').filter({ hasText: /reads it first|found nothing/ })
   await button('Stop', note).waitFor()
   await button('Stop', note).waitFor({ state: 'hidden' })
   await button('Hide', note).tap()

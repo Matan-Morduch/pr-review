@@ -30,11 +30,16 @@ answers([{ match: '^Review cycle \\d+ .*#14737', make: 'review', text: 'Committe
 
 const { page, scene, see, go, tick, finish } = await startFlow('send-own-changes')
 const bar = page.getByRole('region', { name: 'State of this PR' })
+const more = page.getByRole('region', { name: 'Everything else about this PR' })
+const openMore = async () => {
+  if (!(await more.isVisible())) await bar.getByRole('button', { name: /^\d+ more/ }).click()
+}
 const button = (name, where = page) => where.getByRole('button', { name, exact: true }).first()
 
 await scene('Send review goes ahead when the only uncommitted changes are what its own earlier review left', async () => {
   await go('/?pr=14737')
-  await button('Send review (1)', bar).click()
+  await openMore()
+  await button('Send review (1)', more).click()
   await bar.getByText(/Claude is working|Replies to read|Question from Claude/).first().waitFor({ timeout: 15_000 })
   for (let tries = 0; tries < 40 && reviewPrompts().length === 0; tries += 1) await page.waitForTimeout(250)
   const [sent] = reviewPrompts()
@@ -46,7 +51,9 @@ await scene('Send review goes ahead when the only uncommitted changes are what i
 
 await scene('Changes somebody else made hold the review, and the bar says why and offers Send anyway', async () => {
   await bar.getByText('Claude is working').waitFor({ state: 'hidden', timeout: 20_000 })
-  await bar.getByText('Replies to read').first().waitFor({ timeout: 20_000 })
+  await openMore()
+  await more.getByText('Replies to read').first().waitFor({ timeout: 20_000 })
+  await page.keyboard.press('Escape')
   await page.locator('.section-row').first().click()
   await page.locator('.diff-row.diff-add').first().hover()
   await page.keyboard.press('c')
@@ -57,10 +64,12 @@ await scene('Changes somebody else made hold the review, and the bar says why an
   await page.waitForTimeout(6000)
   writeFileSync(path.join(worktree, stranger), 'somebody works here\n')
   git('add', stranger)
-  await button('Send review (1)', bar).click()
-  await see('Waiting for the branch: 2 files have uncommitted changes', bar)
-  await button('Send anyway (1)', bar).waitFor()
-  await button('Send review (1)', bar).waitFor({ state: 'hidden', timeout: 2000 })
+  await openMore()
+  await button('Send review (1)', more).click()
+  await see('Waiting for the branch', more)
+  await see(/2 files have uncommitted changes/, more)
+  await button('Send anyway', more).waitFor()
+  await button('Send review (1)', more).waitFor({ state: 'hidden', timeout: 2000 })
   if (reviewPrompts().length !== 1) throw new Error('a held review was sent')
 })
 
@@ -70,6 +79,6 @@ await scene('Once the other changes are gone, the server sends the held review b
   for (let tries = 0; tries < 40 && reviewPrompts().length < 2; tries += 1) await page.waitForTimeout(250)
   const sent = reviewPrompts()[1]
   if (!sent?.prompt.includes(OWN_TEXT)) throw new Error('the held review was not sent with its own changes named')
-  await bar.getByText('Waiting for the branch').first().waitFor({ state: 'hidden', timeout: 15_000 })
+  await more.getByText('Waiting for the branch').first().waitFor({ state: 'hidden', timeout: 15_000 })
 })
 await finish()
