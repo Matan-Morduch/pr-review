@@ -783,7 +783,7 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   if (url.pathname === '/automation/bug' && req.method === 'GET') return remote(loadBugDetail(url.searchParams.get('id') ?? '').then((bug) => ({ bug })))
   if (url.pathname === '/automation/people' && req.method === 'GET') return remote(linearPeople().then((people) => ({ people: people ?? [] })))
   if (url.pathname === '/automation/slack-channels' && req.method === 'GET') return slackChannels()
-  if (url.pathname === '/automation/slack-channels' && req.method === 'POST') return remote(loadSlackChannels(requireTicket(url.searchParams.get('ticket'))))
+  if (url.pathname === '/automation/slack-channels' && req.method === 'POST') return remote(loadSlackChannels(url.searchParams.has('ticket') ? requireTicket(url.searchParams.get('ticket')) : null))
   if (url.pathname === '/agents/counts' && req.method === 'GET') return { counts: (await listAgents()).counts, devtests: await devtestStates() }
   if (url.pathname === '/agents/seen' && req.method === 'POST') {
     const body = await requireJson(req)
