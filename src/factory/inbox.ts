@@ -38,7 +38,6 @@ const WHY: Record<InboxRule, [here: string, leaves: string]> = {
   alert: ['Claude investigated it and what happens next is yours to pick', 'you pick a next step or close it'],
   session: ['a session in herdr stopped to ask you', 'you answer it there'],
   proposal: ['this action is set to Ask me', 'you say yes or not now'],
-  budget: ['Autopilot reached its daily limit and paused', 'you raise the limit or the day ends'],
   review: ['it is ready for your review', 'you approve it, send a review, or it merges'],
   'failed-check': ['the check on demo did not pass', 'a new fix passes the check, or you mark the result as seen'],
   'update-stopped': ['updating the stack stopped on a conflict', 'the conflict is resolved'],
@@ -741,7 +740,6 @@ const laterSteps = (context: Context): InboxRow[] => {
     ...(facts.proposals ?? []).filter((proposal) => !proposal.afterCheck).map((proposal) =>
       rowOf({ key: `ask:${proposal.id}`, item: proposal.item, project: proposal.project, rule: 'proposal', bucket: 'blocked', what: 'Autopilot asks', subject: namedTitle(proposal.title, context.places.nameOf), name: namedTitle(proposal.title, context.places.nameOf), detail: proposal.detail, since: proposal.at, blocks: proposal.blocks, why: `"${proposal.policy}" is set to Ask me`, effort: '~1 min', primary: proposal.yes, secondary: [proposal.no, proposal.always].filter((action) => action !== undefined), signature: proposal.id }),
     ),
-    ...(facts.budget ? [rowOf({ key: 'budget', item: 'budget', rule: 'budget', bucket: 'blocked', what: 'Budget reached', subject: 'Autopilot paused', name: 'Daily limit', detail: facts.budget.text, since: facts.budget.at, blocks: facts.budget.waiting, blocksText: facts.budget.waiting > 0 ? `blocks ${plural(facts.budget.waiting, 'run')}` : null, tone: 'stopped', primary: facts.budget.raise })] : []),
     ...(facts.foldAudit
       ? [rowOf({ key: `fold:${prId(facts.foldAudit.repo, facts.foldAudit.number)}`, item: prId(facts.foldAudit.repo, facts.foldAudit.number), pr: facts.foldAudit, rule: 'fold-audit', bucket: 'new', what: 'Check one folded step', detail: `Picked at random from today's folded steps · "${facts.foldAudit.step}"`, since: facts.foldAudit.at, effort: '~1 min', primary: facts.foldAudit.check })]
       : []),
@@ -759,11 +757,11 @@ const laterSteps = (context: Context): InboxRow[] => {
 /* ---------- all of it ---------- */
 
 // Work you parked with a Wait is quiet until the answer comes, except what has already stopped.
-const SPEAKS_WHILE_WAITING = new Set<InboxRule>(['merge-stopped', 'session', 'wait-over', 'machine', 'timer', 'unreachable', 'budget', 'reopened', 'reopen-ask'])
+const SPEAKS_WHILE_WAITING = new Set<InboxRule>(['merge-stopped', 'session', 'wait-over', 'machine', 'timer', 'unreachable', 'reopened', 'reopen-ask'])
 
 const age = (row: InboxRow) => (row.since ? Date.parse(row.since) : Number.MAX_SAFE_INTEGER)
 // Rows that hold up as much as each other go in the order the rule lists them, so a week-old failed run never sits above a question from today.
-const RULE_ORDER: readonly InboxRule[] = ['machine', 'timer', 'unreachable', 'merge-stopped', 'merge-waits', 'changed', 'question', 'replies', 'update-stopped', 'decision', 'session', 'proposal', 'budget', 'alert', 'review', 'changes-requested', 'wait-over', 'failed-check', 'reopen-ask', 'reopened', 'failed-step']
+const RULE_ORDER: readonly InboxRule[] = ['machine', 'timer', 'unreachable', 'merge-stopped', 'merge-waits', 'changed', 'question', 'replies', 'update-stopped', 'decision', 'session', 'proposal', 'alert', 'review', 'changes-requested', 'wait-over', 'failed-check', 'reopen-ask', 'reopened', 'failed-step']
 const rank = (row: InboxRow) => (RULE_ORDER.includes(row.rule) ? RULE_ORDER.indexOf(row.rule) : RULE_ORDER.length)
 const mostBlockingFirst = (left: InboxRow, right: InboxRow) => right.blocks - left.blocks || rank(left) - rank(right) || age(left) - age(right) || left.key.localeCompare(right.key)
 

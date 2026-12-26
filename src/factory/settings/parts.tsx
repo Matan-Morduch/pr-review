@@ -1,8 +1,5 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
-import { changeShared } from '../../lib/settings'
-import { quietText, type QuietHours } from '../quietHours'
-import { Btn, Problem, Row, Sheet, showToast, Switch } from '../ui/kit'
-import type { SharedSettings } from './model'
+import { Btn, Problem, Sheet, showToast } from '../ui/kit'
 
 export const messageOf = (failure: unknown) => (failure instanceof Error ? failure.message : String(failure))
 
@@ -69,47 +66,6 @@ export const FormSheet = ({ title, saveText = 'Save', canSave = true, onSave, on
 
 export const requireSaved = async (work: Promise<boolean>) => {
   if (!(await work)) throw new Error('The server did not save it. Try again.')
-}
-
-const deviceZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone
-
-const QuietSheet = ({ hours, onClose }: { hours: QuietHours; onClose: () => void }) => {
-  const [draft, setDraft] = useState(hours)
-  const zone = deviceZone()
-  return (
-    <FormSheet title="Quiet hours" canSave={draft.from !== '' && draft.to !== ''} onSave={() => requireSaved(changeShared((values) => ({ ...values, quietHours: draft })))} onClose={onClose}>
-      <div className="sf-line">
-        <span>Quiet hours</span>
-        <Switch on={draft.on} label="Quiet hours" onChange={(on) => setDraft({ ...draft, on })} />
-      </div>
-      <div className="sf-two">
-        <Field label="From">
-          <input type="time" value={draft.from} disabled={!draft.on} onChange={(event) => setDraft({ ...draft, from: event.target.value })} />
-        </Field>
-        <Field label="To">
-          <input type="time" value={draft.to} disabled={!draft.on} onChange={(event) => setDraft({ ...draft, to: event.target.value })} />
-        </Field>
-      </div>
-      <div className="sf-line sf-muted">
-        <span>Times are in {draft.zone}.</span>
-        {zone !== draft.zone && (
-          <Btn look="ghost" onClick={() => setDraft({ ...draft, zone })}>
-            Use {zone}
-          </Btn>
-        )}
-      </div>
-    </FormSheet>
-  )
-}
-
-export const QuietRow = ({ values }: { values: SharedSettings }) => {
-  const [open, setOpen] = useState(false)
-  return (
-    <>
-      <Row title="Quiet hours" detail={`${quietText(values.quietHours)} · everything still lands in the Activity log`} actions={<Btn onClick={() => setOpen(true)}>Change</Btn>} />
-      {open && <QuietSheet hours={values.quietHours} onClose={() => setOpen(false)} />}
-    </>
-  )
 }
 
 export const useLoaded = <T,>(load: () => Promise<T>) => {

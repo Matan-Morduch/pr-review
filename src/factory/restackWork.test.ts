@@ -9,7 +9,7 @@ const pr = (number: number, over: Partial<HubPr> = {}): HubPr => ({ repo: REPO, 
 const project = (prs: HubPr[]): HubProject => ({ ticket: 'AB-1', title: 'Feature', url: '', tickets: [], prs, teamPrs: [], error: null })
 const squashed = project([pr(1, { state: 'merged', status: 'merged', headSha: 'last1' }), pr(2, { parent: 1, onMergedParent: true }), pr(3, { parent: 2, baseRef: 'b2' })])
 const policy = (level: Level, on = true) => ({ on, levels: { ...newLevels(), restack: level } as Record<ActionId, Level> })
-const context = (level: Level, on = true) => ({ policy: policy(level, on), paused: false, today: { runs: 0, cost: 0 }, limits: { runsPerDay: null, budgetPerDay: null } })
+const context = (level: Level, on = true) => ({ policy: policy(level, on), paused: false })
 
 describe('restacking after a parent merged', () => {
   it('is one candidate for the stack, keyed by the heads, when Autopilot restacks by itself', () => {

@@ -57,6 +57,7 @@ const RUN_WHAT: Record<string, string> = {
   'work-alerts': 'Read the alert channels',
   'slack-channels': 'List the Slack channels',
   btw: 'Ask',
+  evidence: 'Walkthrough from the tests',
   improve: 'Feedback review',
   herdr: 'Session',
   'job:devtest': 'Dev test',
@@ -486,11 +487,7 @@ export const measureLines = ({ thisWeek, lastWeek }: WeekAnswer): MeasureLine[] 
   ]
 }
 
-export const pauseText = (autopilot: { paused: string | null; limit: { reached: 'cap' | 'budget' } | null } | null): string => {
-  if (!autopilot) return ''
-  if (autopilot.paused !== null) return 'Autopilot paused'
-  return autopilot.limit ? `Autopilot paused: ${autopilot.limit.reached === 'cap' ? 'daily cap' : 'budget'} reached` : 'Autopilot on'
-}
+export const pauseText = (autopilot: { paused: string | null } | null): string => (!autopilot ? '' : autopilot.paused !== null ? 'Autopilot paused' : 'Autopilot on')
 
 export interface CiToday {
   waiting: number

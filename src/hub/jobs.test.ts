@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { askSteps, BUG_TALK, DAILY, dueAtHours, failureLine, followUps, type Job, jobPrompt, jobSummary, laterSteps, needsYou, parseJobResult, chatOf, chatSize, keepsSession, readableAnswer, laneOf, monitorDue, nextToStart, keepStateOf, devtestBranchRule, moveTargetOf, devtestEnvFile } from './jobs'
+import { askSteps, BUG_TALK, DAILY, dueAtHours, failureLine, followUps, type Job, jobPrompt, jobSummary, laterSteps, needsYou, parseJobResult, chatOf, chatSize, keepsSession, readableAnswer, laneOf, monitorDue, nextToStart, keepStateOf, devtestBranchRule, moveTargetOf } from './jobs'
 
 const settings = { fullstack: 'Dana Levi', slackChannel: '#shop-checkout', readChannels: ['#shop-checkout'], auto: true }
 
@@ -422,11 +422,11 @@ describe('dev tests that do not loop in CI', () => {
     expect(prompt).toContain('green on this machine first')
   })
 
-  it('reads sign-in codes and email content from the demo testing routes, the mailbox only as a fallback', () => {
+  it('reads sign-in codes and email content from the demo testing routes, never from a mailbox', () => {
     expect(prompt).toContain('login-otp')
     expect(prompt).toContain('/testing-notification/login-otp/')
     expect(prompt).toContain('/testing-notification/ng-notification/latest/')
-    expect(prompt).toContain('~/.pr-review/devtest.env')
+    expect(prompt).not.toMatch(/devtest\.env|GMAIL/)
   })
 
   it('sets up through the API and reuses the helpers already in the repo', () => {
@@ -441,10 +441,6 @@ describe('dev tests that do not loop in CI', () => {
 
   it('cleans up what it created on demo', () => {
     expect(prompt).toContain('Cancel the invoices')
-  })
-
-  it('writes the mailbox file the specs read, quoting each value', () => {
-    expect(devtestEnvFile({ user: 'agent@x.com', appPassword: "ab'c d" })).toBe("GMAIL_USER='agent@x.com'\nGMAIL_APP_PASSWORD='ab'\\''c d'\n")
   })
 })
 

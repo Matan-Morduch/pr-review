@@ -22,12 +22,12 @@ await tick('jobs')
 
 await scene('The header says what runs by itself and what asks', async () => {
   await go('/?at=settings&section=projects')
-  await page.getByRole('button', { name: 'Autopilot of ANCR-5737: 3 by itself, 8 ask' }).waitFor()
+  await page.getByRole('button', { name: 'Autopilot of ANCR-5737: 4 by itself, 8 ask' }).waitFor()
 })
 
 await scene('The switch, and what it lets Autopilot do', async () => {
   await page.getByRole('button', { name: /^Autopilot of ANCR-5737:/ }).click()
-  await see('3 by itself, 8 ask', table)
+  await see('4 by itself, 8 ask', table)
   if ((await table.getByRole('switch').getAttribute('aria-checked')) !== 'true') throw new Error('The switch is off')
 })
 
@@ -53,20 +53,29 @@ await scene('Promote draft fix PRs; a preview says what that starts', async () =
 
 await scene('Save does exactly that', async () => {
   await table.getByRole('button', { name: 'Save', exact: true }).click()
-  await see('4 by itself, 7 ask', table)
+  await see('5 by itself, 7 ask', table)
   await until('the fix PR', async () => (await jobs('fix')).some((job) => job.state === 'done' && job.by === 'app'))
 })
 
-await scene('Daily limits and work hours, for all projects', async () => {
-  await see('No daily limit', table)
-  await table.getByRole('button', { name: 'Change' }).click()
-  await page.getByRole('switch', { name: 'Limit Autopilot per day' }).click()
-  await page.getByLabel('Runs per day').fill('80')
+await scene('When messages may go out, for all projects', async () => {
+  await see(/Sun to Thu. Claude keeps working at night/, table)
+  await table.getByRole('button', { name: 'Change when messages may go out' }).click()
+  await page.getByRole('button', { name: 'Thu', exact: true }).click()
+  await page.getByRole('dialog', { name: 'When may messages go out?' }).getByRole('button', { name: 'Save' }).click()
+  await see(/Sun to Wed. Claude keeps working at night/, table)
 })
 
-await scene('The new limit shows in the table', async () => {
-  await page.getByRole('dialog', { name: /Daily limits/ }).getByRole('button', { name: 'Save' }).click()
-  await see('Daily limits · 80 runs, $40', table)
+await scene('Whose bugs go to QA stands under the action that moves the tickets', async () => {
+  await table.getByRole('button', { name: 'Change whose bugs go to Ready for QA' }).click()
+  const people = page.getByRole('dialog', { name: 'Whose bugs go to Ready for QA?' })
+  const box = people.getByLabel('Find a Linear user')
+  await box.fill('a')
+  const first = people.getByRole('button', { name: /^\+ / }).first()
+  const name = (await first.innerText()).slice(2)
+  await first.click()
+  await people.getByRole('button', { name: `Remove ${name}` }).waitFor()
+  await people.getByRole('button', { name: 'Done' }).click()
+  await see(new RegExp(`Bugs opened by .*${name}.* go to Ready for QA. Others go to Done.`), table)
 })
 
 await scene('Ask me arrives in the Inbox as one click, batched: Create 3 tickets', async () => {
@@ -99,13 +108,6 @@ await scene('Bugs without a feature follow their own policy, with Pause all besi
 await scene('Resume turns it back on', async () => {
   await page.getByRole('list', { name: 'Autopilot' }).getByRole('button', { name: 'Resume' }).click()
   await page.getByRole('switch', { name: 'Pause all' }).waitFor()
-})
-
-await scene('Reaching the cap pauses it and puts one item in the Inbox', async () => {
-  await api('/autopilot', { limits: { runsPerDay: 1 } }, 'PUT')
-  await until('the Inbox knows', async () => (await api('/inbox')).blocked.some((entry) => entry.rule === 'budget'))
-  await go('/?at=inbox')
-  await see(/Budget reached · Autopilot paused/)
 })
 
 await finish()

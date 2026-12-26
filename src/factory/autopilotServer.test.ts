@@ -182,9 +182,10 @@ describe('Autopilot on the server', { timeout: 30_000 }, () => {
     await run.passNow(FEATURE)
     expect(checks()).toEqual([])
     expect((await call<{ cards: ProposalCard[] }>('GET', `/proposals?project=${FEATURE}`)).cards.map((card) => card.action)).toContain('feature-check')
-    expect((await call<{ project: { unanswered: string[] } }>('GET', `/autopilot?project=${FEATURE}`)).project.unanswered).toEqual(['feature-check'])
+    const levelsOf = async () => (await call<{ project: { levels: Record<string, string> } }>('GET', `/autopilot?project=${FEATURE}`)).project.levels
+    expect((await levelsOf())['feature-check'], 'a project that never chose is asked').toBe('ask')
     await call('POST', '/autopilot/setup', { ticket: FEATURE, answers: { 'feature-check': 'self' } })
-    expect((await call<{ project: { unanswered: string[]; levels: Record<string, string> } }>('GET', `/autopilot?project=${FEATURE}`)).project).toMatchObject({ unanswered: [], levels: { 'feature-check': 'self' } })
+    expect((await levelsOf())['feature-check']).toBe('self')
     expect(checks()).toEqual([])
     write('items.json', { archived: {}, featureChecks: { [`feature:${FEATURE}`]: { on: false, at: new Date().toISOString(), why: 'backend refactor' } } })
     await run.passNow(FEATURE)
@@ -213,29 +214,23 @@ describe('Autopilot on the server', { timeout: 30_000 }, () => {
   })
 
   it('counts a row changed in the table as chosen, and only that row', async () => {
-    const FEATURE = 'ANCR-6668'
     await call('PUT', '/autopilot', { project: PROJECT, levels: { handover: 'never' } })
     const { readAutopilot } = await import('../../server/autopilot.ts')
-    expect((await readAutopilot()).projects[PROJECT].chosen).toContain('handover')
-    expect((await call<{ project: { unanswered: string[] } }>('GET', `/autopilot?project=${PROJECT}`)).project.unanswered).toEqual(['feature-check'])
-    expect((await call<{ project: { unanswered: string[] } }>('GET', `/autopilot?project=${FEATURE}`)).project.unanswered).toEqual([])
+    const { chosen } = (await readAutopilot()).projects[PROJECT]
+    expect(chosen).toContain('handover')
+    expect(chosen).not.toContain('feature-check')
   })
 
-  it('has no daily limit when none is stored, keeps a stored one, and can go back to none', async () => {
-    expect(await call('GET', '/autopilot')).toMatchObject({ limits: { runsPerDay: null, budgetPerDay: null }, limit: null })
-    write('autopilot.json', { ...data<object>('autopilot.json'), limits: { runsPerDay: 60, budgetPerDay: 40 } })
-    expect(await call('GET', '/autopilot')).toMatchObject({ limits: { runsPerDay: 60, budgetPerDay: 40 } })
-    await call('PUT', '/autopilot', { limits: { runsPerDay: null, budgetPerDay: null } })
-    expect(data<{ limits: unknown }>('autopilot.json').limits).toEqual({ runsPerDay: null, budgetPerDay: null })
-    expect(await call('GET', '/autopilot')).toMatchObject({ limits: { runsPerDay: null, budgetPerDay: null }, limit: null })
+  it('ignores daily limits that were saved before they were removed, and one an old tab sends', async () => {
+    const stored = { runsPerDay: 0, budgetPerDay: 0 }
+    write('autopilot.json', { ...data<object>('autopilot.json'), limits: stored })
+    const status = await call<object>('PUT', '/autopilot', { limits: { runsPerDay: -1 } })
+    expect(Object.keys(status)).not.toContain('limits')
+    const { mayStart } = await import('../../server/autopilot.ts')
+    expect(await mayStart(PROJECT, true, 'scan')).toEqual({ do: 'run' })
   })
 
-  it('pauses for the day at the cap and says so once', async () => {
-    await call('PUT', '/autopilot', { limits: { runsPerDay: 0 } })
-    expect(await call('GET', '/autopilot')).toMatchObject({ limit: { reached: 'cap' } })
-    await call('GET', '/autopilot')
-    expect(events().filter((event) => event.type === 'autopilot.limit')).toHaveLength(1)
-    await expect(call('PUT', '/autopilot', { limits: { runsPerDay: -1 } })).rejects.toThrow('from 0 to 1000')
+  it('refuses work hours without a day', async () => {
     await expect(call('PUT', '/autopilot', { workHours: { days: [], from: '09:00', to: '18:00' } })).rejects.toThrow('at least one day')
   })
 

@@ -363,7 +363,7 @@ test('a build that may not go on says why', () => {
   const launch = { mode: 'herdr' as const, parallel: 2, started: ['S1'], at: ago(1) }
   const over = { work: [work({ slices, launch, guided: true, buildMarks: { S1: { state: 'done' as const, pr: 1, note: '' } } })], projects: [project([pr(1, { title: 'S1 Model [AB-1]', status: 'waiting' })])] }
   expect(item(over).next).toMatchObject({ who: 'app', sub: expect.stringContaining('1 ready to start') })
-  expect(item({ ...over, halted: 'budget' }).next).toMatchObject({ who: 'you', sub: "Today's budget is reached, so no new slice starts" })
+  expect(item({ ...over, halted: 'paused' }).next).toMatchObject({ who: 'you', sub: 'Autopilot is paused, so no new slice starts' })
 })
 
 test('a build from before the app went on by itself waits for your click, and says so', () => {
@@ -790,10 +790,10 @@ describe('a build says truthfully why a slice waits', () => {
     expect(found.next.text).not.toContain('restart S8')
   })
 
-  test("a stop by Autopilot's daily limit shows on the ready slices and the Next card, even while others build", () => {
-    const found = item({ work: [build({ launch: { mode: 'herdr', parallel: 5, started: ['S1', 'S2', 'S6'], at } })], projects: [project([s1])], halted: 'budget' })
-    expect(rowOf(found, 'S8')?.detail).toBe("ready · waits: today's Autopilot budget is used")
-    expect(found.next).toMatchObject({ who: 'you', text: expect.stringContaining('let the build go on'), sub: "Today's budget is reached, so no new slice starts" })
+  test("a paused Autopilot shows on the ready slices and the Next card, even while others build", () => {
+    const found = item({ work: [build({ launch: { mode: 'herdr', parallel: 5, started: ['S1', 'S2', 'S6'], at } })], projects: [project([s1])], halted: 'paused' })
+    expect(rowOf(found, 'S8')?.detail).toBe('ready · waits: Autopilot is paused')
+    expect(found.next).toMatchObject({ who: 'you', text: expect.stringContaining('let the build go on'), sub: 'Autopilot is paused, so no new slice starts' })
   })
 
   test('a ready slice with a free slot says it starts within minutes', () => {

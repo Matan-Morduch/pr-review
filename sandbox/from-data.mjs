@@ -20,7 +20,7 @@ writeFileSync(path.join(to, '.sandbox'), 'a copy of real data, safe to delete\n'
 const dataFile = (name) => path.join(to, 'data', name)
 const read = (name, fallback) => (existsSync(dataFile(name)) ? JSON.parse(readFileSync(dataFile(name), 'utf8')) : fallback)
 const config = read('config.json', {})
-writeFileSync(dataFile('config.json'), JSON.stringify({ ...config, linearApiKey: 'lin_api_sandbox', devtestMailbox: config.devtestMailbox ? { user: 'agent@example.com', appPassword: 'sandbox' } : undefined }))
+writeFileSync(dataFile('config.json'), JSON.stringify({ ...config, linearApiKey: 'lin_api_sandbox', devtestMailbox: undefined }))
 // A run that was going on when the copy was made is not going on here.
 for (const name of existsSync(dataFile('runs')) ? readdirSync(dataFile('runs')) : []) {
   const kept = read(`runs/${name}`, null)
