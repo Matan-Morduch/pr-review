@@ -4,21 +4,21 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { sandboxEnv } from '../../server/sandbox/prepare.ts'
-import { LOAD_SCRIPT, type RemoteLoad } from '../../server/vm.ts'
+import { LOAD_SCRIPT, noAnswerText, type RemoteLoad } from '../../server/vm.ts'
 
 const ID = '9a26c320-337f-404b-a097-0a2d80325f9b'
 const RESUMED = '11111111-2222-4333-8444-555555555555'
 const FORKED = '22222222-3333-4444-8555-666666666666'
 
 // The load script as a machine runs it, through the sandbox ssh: its ps lists the Claude sessions of the made-up home.
-const loadOf = (prepare: (home: string) => void): RemoteLoad => {
+const loadOf = (prepare: (home: string) => void, { runsHere = false } = {}): RemoteLoad => {
   const root = realpathSync(mkdtempSync(path.join(tmpdir(), 'load-')))
   const home = path.join(root, 'home', 'dev-vm')
   mkdirSync(path.join(home, '.claude', 'sessions'), { recursive: true })
   prepare(home)
   const bin = path.resolve('sandbox/bin')
   const env = { ...sandboxEnv({ LANG: 'C' }, root, bin, path.dirname(process.execPath)), PR_REVIEW_SANDBOX: root }
-  const ran = spawnSync(path.join(bin, 'ssh'), ['-o', 'BatchMode=yes', 'dev-vm', 'node -'], { encoding: 'utf8', env, input: `const INPUT = ${JSON.stringify({ repo: 'acme/app' })};\n${LOAD_SCRIPT}` })
+  const ran = spawnSync(path.join(bin, 'ssh'), ['-o', 'BatchMode=yes', 'dev-vm', 'node -'], { encoding: 'utf8', env, input: `const INPUT = ${JSON.stringify({ repo: 'acme/app' })};\nconst RUNS_HERE = ${runsHere};\n${LOAD_SCRIPT}` })
   const marker = ran.stdout.lastIndexOf('\n@@RESULT@@')
   if (marker === -1) throw new Error(ran.stderr || ran.stdout)
   return JSON.parse(ran.stdout.slice(marker + '\n@@RESULT@@'.length)) as RemoteLoad
@@ -48,6 +48,34 @@ describe('the load script lists the Claude sessions of a machine', () => {
     expect(byPid[900002]).toMatchObject({ sessionId: RESUMED, state: 'idle', branch: null })
     expect(byPid[900003]).toMatchObject({ sessionId: RESUMED, state: 'running', cpu: 12.5 })
     expect(JSON.stringify(load)).not.toMatch(/secret/i)
+  })
+
+  it('leaves a session in Desktop or Documents alone on this Mac, where macOS would ask the person first', () => {
+    const inDesktop = (home: string) => {
+      const folder = path.join(home, 'Desktop', 'other')
+      mkdirSync(path.join(folder, '.git'), { recursive: true })
+      writeFileSync(path.join(folder, '.git', 'HEAD'), 'ref: refs/heads/side\n')
+      session(home, 900021, { sessionId: ID, cwd: folder, status: 'idle' })
+    }
+    expect(loadOf(inDesktop, { runsHere: true }).claude).toEqual([expect.objectContaining({ pid: 900021, branch: null, cwd: expect.stringMatching(/Desktop\/other$/) })])
+    expect(loadOf(inDesktop).claude).toEqual([expect.objectContaining({ pid: 900021, branch: 'side' })])
+  })
+
+  it('still reads the branch there when the code of the app is in the same place', () => {
+    const load = loadOf((home) => {
+      const code = path.join(home, 'Desktop', 'Projects', 'app')
+      mkdirSync(code, { recursive: true })
+      spawnSync('git', ['init', '-q', '-b', 'work', code])
+      spawnSync('git', ['-C', code, 'remote', 'add', 'origin', 'https://github.com/acme/app.git'])
+      session(home, 900022, { sessionId: ID, cwd: code, status: 'idle' })
+    }, { runsHere: true })
+    expect(load.repoRoot).toMatch(/Desktop\/Projects\/app$/)
+    expect(load.claude).toEqual([expect.objectContaining({ pid: 900022, branch: 'work' })])
+  })
+
+  it('says what to do when macOS may be asking', () => {
+    expect(noAnswerText('local', 45_000, 'darwin')).toMatch(/choose Allow, then check again$/)
+    expect(noAnswerText('homebox', 45_000, 'darwin')).toBe('homebox did not answer within 45s')
   })
 
   it('reads a session id from --resume when no file and no --session-id names it', () => {

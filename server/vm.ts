@@ -67,6 +67,9 @@ export const useRepoFolders = (find: (host: string) => string | null) => {
   repoFolderOf = find
 }
 
+export const noAnswerText = (host: string, timeoutMs: number, platform: string) =>
+  `${hostLabel(host)} did not answer within ${timeoutMs / 1000}s${host === LOCAL_HOST && platform === 'darwin' ? '. If macOS asks on the screen whether node may open a folder, choose Allow, then check again' : ''}`
+
 export const runRemoteNode = async <T>(script: string, input: unknown, host: string = SSH_HOST, timeoutMs: number = REMOTE_TIMEOUT_MS): Promise<T> => {
   const folder = repoFolderOf(host)
   await openSharedConnection(host)
@@ -77,7 +80,7 @@ export const runRemoteNode = async <T>(script: string, input: unknown, host: str
     const timer = setTimeout(() => {
       child.kill()
       dropSharedConnection(host)
-      reject(new Error(`${hostLabel(host)} did not answer within ${timeoutMs / 1000}s`))
+      reject(new Error(noAnswerText(host, timeoutMs, process.platform)))
     }, timeoutMs)
     child.stdout.on('data', (chunk) => (stdout += chunk))
     child.stderr.on('data', (chunk) => (stderr += chunk))
@@ -98,7 +101,7 @@ export const runRemoteNode = async <T>(script: string, input: unknown, host: str
         reject(new Error(`${hostLabel(host)} returned unreadable output`))
       }
     })
-    child.stdin.end(`const INPUT = ${JSON.stringify(input)};\nconst REPO_FOLDER = ${JSON.stringify(folder)};\n${script}`)
+    child.stdin.end(`const INPUT = ${JSON.stringify(input)};\nconst REPO_FOLDER = ${JSON.stringify(folder)};\nconst RUNS_HERE = ${host === LOCAL_HOST && process.platform === 'darwin'};\n${script}`)
   })
 }
 
@@ -535,7 +538,14 @@ const lsofFolders = (pids) => {
   }
   return folders
 }
+// macOS holds a background program at a file in these folders until the person answers a question on the screen. The code of the app is worth that question; the branch of some other session is not.
+const guardedPlace = (dir) => ['Desktop', 'Documents', 'Downloads'].map((place) => path.join(home, place)).find((place) => dir === place || dir.startsWith(place + path.sep)) || null
+const wouldAsk = (dir) => {
+  const place = typeof RUNS_HERE !== 'undefined' && RUNS_HERE ? guardedPlace(dir) : null
+  return place !== null && guardedPlace(repoRoot || home) !== place
+}
 const branchOf = (dir) => {
+  if (wouldAsk(dir)) return null
   for (let at = dir; at && at !== path.dirname(at); at = path.dirname(at)) {
     const dotGit = path.join(at, '.git')
     let gitDir
