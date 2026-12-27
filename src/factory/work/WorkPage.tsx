@@ -1,6 +1,6 @@
-import { type ReactNode, useEffect, useState } from 'react'
+import { type CSSProperties, Fragment, type ReactNode, useEffect, useState } from 'react'
 import { fetchOpenPrs, fetchTicketsForMe, type OpenTicket } from '../../api'
-import { groupByProject, type OpenPr } from '../../hub/openPrs'
+import { groupByProject, groupLine, type OpenPr, stackedRows } from '../../hub/openPrs'
 import { ImproveContent } from '../../hub/ImprovePage'
 import { useInbox } from '../../hub/useDesk'
 import { refreshHub, useHub } from '../../hub/useHub'
@@ -15,7 +15,8 @@ import { openNew } from '../new/openNew'
 import { call, useResource } from '../shell/api'
 import { itemLink, placeLink, prLink } from '../shell/routes'
 import { saidOfPrs } from '../shell/sideProjects'
-import { Btn, Empty, Group, Label, LinkBtn, Loading, Row, Segmented, showToast, Title, Trouble } from '../ui/kit'
+import { Btn, Empty, Group, LinkBtn, Loading, Row, Segmented, showToast, Title, type Tone, Trouble } from '../ui/kit'
+import { FoldRow } from '../ui/FoldRow'
 import { PickList } from '../ui/PickList'
 import { NamedTicket, PlaceLine, SubLine } from '../ui/ProjectPath'
 import { usePlaces } from '../usePlaces'
@@ -26,6 +27,7 @@ import { BoardView } from './BoardView'
 import { ItemRow } from './ItemRow'
 import { ShowMenu } from './ShowMenu'
 import { askedRow, newestFirst, pullSaid, SHOW, type Show, showOf, startedItem, viewOf, WORK_VIEWS, type WorkView } from './workList'
+import { useOpenLists } from './useOpenLists'
 import './work.css'
 import './thisApp.css'
 
@@ -64,6 +66,9 @@ const OtherList = ({ show, onShow, tabs, items, error }: { show: Exclude<Show, '
   )
 }
 
+const ASKED = 'asked'
+const toneOf = (tones: readonly (Tone | undefined)[]): Tone => (['stopped', 'you', 'moving'] as const).find((tone) => tones.includes(tone)) ?? 'waiting'
+
 // The rows of Work already ask GitHub which teammates wait for your review, so this reads its answer.
 const Pulls = () => {
   const { hub } = useHub()
@@ -71,6 +76,7 @@ const Pulls = () => {
   const [error, setError] = useState<string | null>(null)
   const inbox = useInbox()
   const places = usePlaces()
+  const { isOpen, toggle } = useOpenLists('pulls')
   useEffect(() => {
     fetchOpenPrs().then(
       (answer) => setPrs(answer.prs),
@@ -98,58 +104,66 @@ const Pulls = () => {
       showToast(failure instanceof Error ? failure.message : String(failure))
     }
   }
+  const pullRow = (pr: OpenPr, depth: number) => {
+    const known = statusOf(pr)
+    const status = known && pullSaid(known, said)
+    return (
+      <Row
+        key={`${pr.repo}#${pr.number}`}
+        className="sf-in-fold"
+        style={{ '--depth': depth } as CSSProperties}
+        tone={status?.tone ?? 'waiting'}
+        title={`#${pr.number} ${shortPrTitle(pr.title)}`}
+        full={pr.title}
+        href={prLink(pr.repo, pr.number)}
+        detail={<SubLine place={places.ofPr(pr)}>{[status?.words, pr.repo !== 'anchor-g/mono' && pr.repo, pr.draft && 'draft', `changed ${timeAgo(pr.updatedAt)}`].filter(Boolean).join(' · ')}</SubLine>}
+        actions={
+          <>
+            {!known && projects.length > 0 && <PickList label={`Add #${pr.number} to a project`} trigger={<span>Add to a project…</span>} choices={projects.map((project) => ({ value: project.ticket, id: project.ticket, name: project.title === project.ticket ? '' : project.title }))} onPick={(ticket) => attach(pr, ticket)} />}
+            <LinkBtn look="ghost" href={pr.url} external>
+              GitHub
+            </LinkBtn>
+          </>
+        }
+      />
+    )
+  }
   return (
     <>
       <Trouble title="GitHub could not be read." error={error} />
       {(!prs || !places.ready) && !error && <Loading>Loading from GitHub…</Loading>}
-      {requests.length > 0 && (
-        <>
-          <Label>Asked to review you · {requests.length}</Label>
-          <Group lines label="Asked to review you">
-            {requests.map((row) => (
-              <Row key={row.key} tone="you" {...askedRow(row)} href={row.pr ? prLink(row.pr.repo, row.pr.number) : undefined} detail={<PlaceLine place={row.place}>{askedRow(row).detail}</PlaceLine>} />
-            ))}
-          </Group>
-        </>
-      )}
       {prs && prs.length === 0 && <Empty title="No open pull requests">Every pull request you open shows up here, by project.</Empty>}
-      {groups.map((group) => (
-        <section key={group.ticket || 'none'} className="sf-work-group">
-          <Label>
-            {group.ticket ? <NamedTicket id={group.ticket} name={group.title} /> : 'No ticket'} · {group.prs.length} open
-          </Label>
-          <Group lines label={group.title || group.ticket || 'No ticket'}>
-            {group.prs.map((pr) => {
+      {requests.length + groups.length > 0 && (
+        <Group lines label="Pull requests">
+          {requests.length > 0 && (
+            <>
+              <FoldRow tone="you" title="Asked to review you" detail={`${requests.length} open`} label={`Asked to review you: ${isOpen(ASKED) ? 'hide' : 'show'} the pull requests`} open={isOpen(ASKED)} onToggle={() => toggle(ASKED)} />
+              {isOpen(ASKED) && requests.map((row) => <Row key={row.key} className="sf-in-fold" tone="you" {...askedRow(row)} href={row.pr ? prLink(row.pr.repo, row.pr.number) : undefined} detail={<PlaceLine place={row.place}>{askedRow(row).detail}</PlaceLine>} />)}
+            </>
+          )}
+          {groups.map((group) => {
+            const name = group.title || group.ticket || 'No ticket'
+            const open = isOpen(group.ticket)
+            const tones = group.prs.map((pr) => {
               const known = statusOf(pr)
-              const status = known && pullSaid(known, said)
-              return (
-              <Row
-                key={`${pr.repo}#${pr.number}`}
-                tone={status?.tone ?? 'waiting'}
-                title={`#${pr.number} ${shortPrTitle(pr.title)}`}
-                full={pr.title}
-                href={prLink(pr.repo, pr.number)}
-                detail={<SubLine place={places.ofPr(pr)}>{[status?.words, pr.repo !== 'anchor-g/mono' && pr.repo, pr.draft && 'draft', `changed ${timeAgo(pr.updatedAt)}`].filter(Boolean).join(' · ')}</SubLine>}
-                actions={
-                  <>
-                    {!known && projects.length > 0 && <PickList label={`Add #${pr.number} to a project`} trigger={<span>Add to a project…</span>} choices={projects.map((project) => ({ value: project.ticket, id: project.ticket, name: project.title === project.ticket ? '' : project.title }))} onPick={(ticket) => attach(pr, ticket)} />}
-                    <LinkBtn look="ghost" href={pr.url} external>
-                      GitHub
-                    </LinkBtn>
-                  </>
-                }
-              />
-              )
-            })}
-          </Group>
-        </section>
-      ))}
+              return known && pullSaid(known, said).tone
+            })
+            return (
+              <Fragment key={group.ticket || 'none'}>
+                <FoldRow tone={toneOf(tones)} title={group.ticket ? <NamedTicket id={group.ticket} name={group.title} /> : name} detail={groupLine(group.prs, tones)} label={`${name}: ${open ? 'hide' : 'show'} the pull requests`} open={open} onToggle={() => toggle(group.ticket)} />
+                {open && stackedRows(group.prs).map(({ pr, depth }) => pullRow(pr, depth))}
+              </Fragment>
+            )
+          })}
+        </Group>
+      )}
     </>
   )
 }
 
 const Tickets = () => {
   const items = useResource<{ items: WorkItemView[] }>('/items').data?.items ?? []
+  const { isOpen, toggle } = useOpenLists('tickets')
   const [tickets, setTickets] = useState<OpenTicket[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const load = (fresh: boolean) =>
@@ -166,35 +180,41 @@ const Tickets = () => {
       <Trouble title="Linear could not be read." error={error} />
       {!tickets && !error && <p className="sf-muted">Linear is not connected, or still loading. Connect it in Settings › Connections.</p>}
       {tickets && tickets.length === 0 && <Empty title="No tickets wait for you">Open tickets assigned to you that nobody started show up here.</Empty>}
-      {tickets && tickets.length > 0 &&
-        ticketGroups(tickets).map((group) => (
-          <section key={group.parent?.id ?? 'none'} className="sf-work-group">
-            <Label>
-              {group.parent ? <NamedTicket id={group.parent.id} name={group.parent.title} /> : 'On their own'} · {group.tickets.length}
-            </Label>
-            <Group lines label={group.parent ? `Tickets of ${group.parent.title}` : 'Tickets for you'}>
-              {group.tickets.map((ticket) => {
-            const started = startedItem(items, ticket.id)
+      {tickets && tickets.length > 0 && (
+        <Group lines label="Tickets for you">
+          {ticketGroups(tickets).map((group) => {
+            const id = group.parent?.id ?? 'none'
+            const name = group.parent?.title ?? 'On their own'
+            const open = isOpen(id)
             return (
-            <Row
-              key={ticket.id}
-              tone="waiting"
-              title={<NamedTicket id={ticket.id} name={ticket.title} />}
-              detail={[ticket.parent && ticket.parent.id !== group.parent?.id && `part of ${sayNamed({ id: ticket.parent.id, name: ticket.parent.title })}`, ticket.state, `changed ${timeAgo(ticket.updatedAt)}`].filter(Boolean).join(' · ')}
-              actions={
-                <>
-                  <LinkBtn look="ghost" href={ticket.url} external>
-                    Linear
-                  </LinkBtn>
-                  {started ? <LinkBtn href={itemLink(started.id)}>Open</LinkBtn> : <Btn onClick={() => openNew('feature', { ticket: ticket.id })}>Start</Btn>}
-                </>
-              }
-            />
+              <Fragment key={id}>
+                <FoldRow tone="waiting" title={group.parent ? <NamedTicket id={group.parent.id} name={group.parent.title} /> : name} detail={`${group.tickets.length} ticket${group.tickets.length === 1 ? '' : 's'}`} label={`${name}: ${open ? 'hide' : 'show'} the tickets`} open={open} onToggle={() => toggle(id)} />
+                {open &&
+                  group.tickets.map((ticket) => {
+                    const started = startedItem(items, ticket.id)
+                    return (
+                      <Row
+                        key={ticket.id}
+                        className="sf-in-fold"
+                        tone="waiting"
+                        title={<NamedTicket id={ticket.id} name={ticket.title} />}
+                        detail={[ticket.parent && ticket.parent.id !== group.parent?.id && `part of ${sayNamed({ id: ticket.parent.id, name: ticket.parent.title })}`, ticket.state, `changed ${timeAgo(ticket.updatedAt)}`].filter(Boolean).join(' · ')}
+                        actions={
+                          <>
+                            <LinkBtn look="ghost" href={ticket.url} external>
+                              Linear
+                            </LinkBtn>
+                            {started ? <LinkBtn href={itemLink(started.id)}>Open</LinkBtn> : <Btn onClick={() => openNew('feature', { ticket: ticket.id })}>Start</Btn>}
+                          </>
+                        }
+                      />
+                    )
+                  })}
+              </Fragment>
             )
-              })}
-            </Group>
-          </section>
-        ))}
+          })}
+        </Group>
+      )}
       <div>
         <Btn look="ghost" onClick={() => load(true)}>
           Read Linear again
