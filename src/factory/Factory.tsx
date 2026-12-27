@@ -5,10 +5,11 @@ import { FoldCheckPage } from './review/FoldCheckPage'
 import { Empty, Title } from './ui/kit'
 import { ItemPage } from './item/ItemPage'
 import { type Route, routeOf } from './shell/routes'
+import { SetupPage } from './setup/SetupPage'
 import { SettingsPage } from './settings/SettingsPage'
 import { Shell } from './shell/Shell'
 
-const TITLES: Record<Route['at'], string> = { work: 'Work', activity: 'Activity', deploy: 'Deploy', settings: 'Settings', item: 'Work item' }
+const TITLES: Record<Route['at'], string> = { work: 'Work', activity: 'Activity', deploy: 'Deploy', settings: 'Settings', item: 'Work item', setup: 'Setup' }
 
 const Soon = ({ route }: { route: Route }) => (
   <div className="sf-page">
@@ -28,5 +29,6 @@ const pageOf = (route: Route) => {
 
 export const factoryPage = (search: string) => {
   const route = routeOf(search)
+  if (route?.at === 'setup') return <SetupPage step={route.step} />
   return route ? <Shell route={route}>{pageOf(route)}</Shell> : null
 }

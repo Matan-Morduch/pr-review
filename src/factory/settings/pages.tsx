@@ -9,6 +9,7 @@ import { MacMenuBar } from './MacMenuBar'
 import type { SharedSettings } from './model'
 import type { PartId } from './place'
 import { Review } from './Review'
+import { SetupAgain } from '../setup/SetupAgain'
 import { SlackAlerts } from './SlackAlerts'
 
 export interface SettingsPart {
@@ -30,4 +31,5 @@ export const PARTS: Record<PartId, SettingsPart> = {
   'menu-bar': { part: MacMenuBar },
   keyboard: { part: Keyboard },
   'how-to-use': { part: HowToUse },
+  setup: { part: SetupAgain },
 }

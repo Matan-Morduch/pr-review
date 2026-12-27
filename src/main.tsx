@@ -10,6 +10,7 @@ import { refreshHub } from './hub/useHub'
 import { listenForPages, pageVisit, subscribeToPages } from './lib/pageHistory'
 import { loadPr, prefetchPr } from './lib/prCache'
 import { SecureAddressWatch } from './components/SecureAddressWatch'
+import { SetupWatch } from './factory/setup/SetupWatch'
 import { NewVersionWatch } from './components/NewVersionWatch'
 import { VmWatch } from './components/VmBanner'
 import { MergeWatch } from './lib/mergeQueue'
@@ -56,6 +57,7 @@ const Root = () => {
       <VmWatch />
       <SecureAddressWatch />
       <NewVersionWatch />
+      <SetupWatch />
       <MergeWatch />
       <AutomationWatch />
       <DeskWatch />

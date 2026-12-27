@@ -46,7 +46,7 @@ const VpnCheck = ({ settings, change }: { settings: MachineSettings; change: (ne
 
 const vpnReady = (settings: MachineSettings) => settings.vpnCheck === undefined || vpnAddressOf(settings.vpnCheck) !== null
 
-const AddMachine = ({ add, onClose }: { add: (name: string, host: string, team: boolean, settings: MachineSettings) => Promise<unknown>; onClose: () => void }) => {
+export const AddMachine = ({ add, onClose }: { add: (name: string, host: string, team: boolean, settings: MachineSettings) => Promise<unknown>; onClose: () => void }) => {
   const [name, setName] = useState('')
   const [host, setHost] = useState('')
   const [team, setTeam] = useState(false)

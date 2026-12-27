@@ -1,0 +1,86 @@
+/* The first setup: a page of its own, without the sidebar of the places. Its controls are larger than on the working pages. */
+.su { display: grid; grid-template: minmax(0, 1fr) / 248px minmax(0, 1fr); height: 100dvh; background: var(--bg); }
+.su-side { background: var(--bg-side); border-right: 1px solid var(--line); padding: var(--sp-24) var(--sp-12); display: flex; flex-direction: column; gap: var(--sp-24); overflow-y: auto; }
+.su-brand { display: flex; align-items: center; gap: var(--sp-12); padding: 0 var(--sp-8); }
+.su-brand > div { display: flex; flex-direction: column; }
+.su-brand b { font-size: var(--text-strong); }
+.su-brand img { flex: none; }
+.su-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-4); }
+.su-steps li > * { display: flex; align-items: center; gap: var(--sp-12); min-height: 40px; padding: 0 var(--sp-8); border-radius: var(--r-small); color: var(--muted); text-decoration: none; }
+.su-steps li.done > *, .su-steps li.now > * { color: var(--text); }
+.su-steps li > a:hover { background: var(--hover); }
+.su-steps li.now > * { background: var(--control); font-weight: 600; }
+.su-step-mark { flex: none; width: 24px; height: 24px; border-radius: var(--r-full); border: 1px solid var(--line-strong); display: grid; place-items: center; font-size: var(--text-small); font-weight: 600; line-height: 1; }
+.su-steps .done .su-step-mark { border-color: transparent; background: var(--green-tint); color: var(--green); }
+.su-steps .now .su-step-mark { border-color: transparent; background: var(--text); color: var(--on-light); }
+.su-side p { margin: 0; padding: 0 var(--sp-8); }
+.su-leave { align-self: flex-start; }
+.su-main { overflow: auto; min-width: 0; }
+.su-content { box-sizing: border-box; max-width: 844px; min-height: 100%; margin: 0 auto; padding: var(--sp-32); display: flex; flex-direction: column; gap: var(--sp-24); }
+.su-content > * { flex: none; }
+.su-content p, .su-content ul { margin: 0; }
+.su-head { display: flex; flex-direction: column; gap: var(--sp-8); }
+.su-head h1 { margin: 0; font-size: var(--text-large); font-weight: 600; line-height: var(--lh-tight); }
+.su-head p { font-size: var(--text-strong); }
+.su-h2 { margin: var(--sp-8) 0 calc(-1 * var(--sp-12)); font-size: var(--text-section); font-weight: 600; line-height: var(--lh-tight); }
+.su-row { display: flex; flex-direction: column; gap: var(--sp-12); padding: var(--sp-12) var(--sp-16); border-top: 1px solid var(--line); }
+.su-row:first-child { border-top: 0; }
+.su-row-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-8) var(--sp-16); }
+.su-row-text { min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
+.su-row-text > b { font-size: var(--text-strong); font-weight: 600; }
+.su-row-text .sf-pill { vertical-align: middle; }
+.su-row-end { flex: none; display: flex; align-items: center; gap: var(--sp-8); }
+.su-row .su-spin { margin-right: var(--sp-4); }
+.su :is(code, .su-command) { font-family: var(--mono); font-size: var(--text-code); }
+.su-command { display: block; background: var(--inset); border-radius: var(--r-small); padding: var(--sp-12); line-height: var(--lh-code); overflow-wrap: anywhere; user-select: all; }
+.su-buttons { display: flex; flex-wrap: wrap; gap: var(--sp-8); }
+.su-foot { margin-top: auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-12); }
+.su-foot-end { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--sp-8) var(--sp-12); }
+.su-key { display: flex; flex-direction: column; gap: var(--sp-8); }
+.su-key-line { display: flex; gap: var(--sp-8); }
+.su-key-line > input { flex: 1; min-width: 0; }
+.su-channels { display: flex; flex-direction: column; gap: var(--sp-12); }
+.su-has { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: var(--sp-4) var(--sp-24); }
+.su-has span { color: var(--green); }
+.su-content .su-missing { list-style: none; padding: 0; color: var(--orange); }
+.su-tasks { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--sp-8) var(--sp-24); }
+.su-tasks li > span:first-child { display: inline-block; width: 16px; font-weight: 600; color: var(--muted); }
+.su-tasks li.done > span:first-child { color: var(--green); }
+.su-review { background: var(--card); border-radius: var(--r-group); overflow: hidden; }
+.su-review > .su-row-head { padding: var(--sp-12) var(--sp-16); min-height: 40px; }
+.su-code { background: var(--add-line); overflow-x: auto; }
+.su-code > div { display: flex; width: max-content; min-width: 100%; }
+.su-code code { white-space: pre; font-size: var(--text-diff); line-height: var(--lh-diff); padding-right: var(--sp-16); }
+.su-code .asked { background: var(--add-num); }
+.su-number { flex: none; width: 48px; box-sizing: border-box; padding-right: var(--sp-12); text-align: right; color: var(--muted); font-family: var(--mono); font-size: var(--text-diff); line-height: var(--lh-diff); }
+.su-content .su-folded { background: var(--inset); padding: var(--sp-8) var(--sp-16); }
+.su-talk { padding: var(--sp-12) var(--sp-16); display: flex; flex-direction: column; gap: var(--sp-12); }
+.su-claude { color: var(--accent); }
+.su-suggests { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-8); }
+/* "Finish setting up" on Work, in the size of the rows above it. */
+.sf-inbox .su-row { grid-column: 1 / -1; padding-block: var(--sp-8); }
+.sf-inbox .su-row-text > b { font-size: var(--text-body); }
+@media (min-width: 761px) {
+  .su-content :is(.sf-btn:not(.sf-x), input:not([type='checkbox'], [type='radio'])) { min-height: 36px; }
+  .su-content .sf-btn:not(.ghost) { padding-inline: var(--sp-16); }
+}
+@media (max-width: 760px) {
+  .su { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); }
+  /* One line on top: the five numbers, with the name of the step you are at. */
+  .su-side { border-right: 0; border-bottom: 1px solid var(--line); padding: var(--sp-8) var(--sp-16); gap: var(--sp-4); flex-flow: row wrap; align-items: center; justify-content: space-between; }
+  .su-brand { padding: 0; }
+  .su-brand img { width: 24px; height: 24px; }
+  .su-brand > div { flex-direction: row; gap: var(--sp-8); align-items: baseline; }
+  .su-steps { order: 3; flex: 1 1 100%; flex-direction: row; align-items: center; }
+  .su-steps li > * { min-height: 44px; min-width: 44px; justify-content: center; }
+  .su-steps li.now { flex: 1 1 auto; min-width: 0; }
+  .su-steps li.now > * { justify-content: flex-start; }
+  .su-steps li:not(.now) .su-step-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .su-side .su-later { display: none; }
+  .su-leave { align-self: center; margin-right: calc(-1 * var(--sp-8)); }
+  .su-content { padding: var(--sp-24) var(--sp-16) calc(var(--sp-24) + env(safe-area-inset-bottom)); }
+  .su-row-head:has(.su-row-end > .sf-btn) { flex-wrap: wrap; }
+  .su-row-head:has(.su-row-end > .sf-btn) > .su-row-text { flex: 1 1 100%; }
+  .su-key-line { flex-wrap: wrap; }
+  .su-key-line > input { flex: 1 1 100%; }
+}
