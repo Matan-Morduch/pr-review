@@ -6,7 +6,7 @@ import { events } from './events.ts'
 import { hostOfPr } from './machines.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
 import { registerTimer } from './timers.ts'
-import { repoRoot } from './vm.ts'
+import { hostLabel, repoRoot } from './vm.ts'
 import type { RuleProposalFact } from '../src/factory/inboxTypes.ts'
 import { parseRuleAnswer, reconcileRules, repeatedRequests, type Request, rulePrompt, type RuleProposal, ruleRepo } from '../src/factory/review/repeatRequests.ts'
 import { isFromFirstCheck } from '../src/factory/review/preReview.ts'
@@ -113,7 +113,7 @@ const answerRule = async (body: Record<string, unknown>) => {
     if (!ref || currentRun(keyOf(rule.id))?.status === 'running') throw new HttpError(409, 'Claude writes this rule already')
     const host = hostOfPr(ref)
     const { root } = await repoRoot(repo, host)
-    if (!root) throw new HttpError(502, `There is no folder with ${repo} on ${host}`)
+    if (!root) throw new HttpError(502, `There is no folder with ${repo} on ${hostLabel(host)}`)
     const followUp: RuleFollowUp = { type: 'rule-pr', id: rule.id }
     startRun(keyOf(rule.id), { kind: 'rule-pr', prompt: rulePrompt(rule, repo), path: root, sessionId: randomUUID(), resume: false, host }, afterRule(followUp), followUp)
   } catch (error) {

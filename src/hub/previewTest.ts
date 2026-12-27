@@ -2,6 +2,7 @@ import { type DevtestBug, type Media, bugMedia, parseDevtest, safeMediaFile } fr
 import { treeRows } from './hub'
 import type { JobKind, JobRequest } from './jobs'
 import type { FixAnswer } from './mergeDecision'
+import { copyFileCommand } from '../lib/sshCommand'
 
 // A mono frontend PR is dev tested on its own preview (pr-N.preview.anchor-hq.io) between your approval and the merge.
 
@@ -222,7 +223,7 @@ export const tokenCheck = (machine: { name: string; host: string }, answer: { ok
   const missing = `No demo Backoffice token on ${machine.name}, so Claude can't turn the feature flag on.`
   const from = holders[0]
   if (!from) return { name: 'token', ok: false, text: `${missing} No known machine has one: it goes in ${TOKEN_FILE} on ${machine.name}, readable only by you.` }
-  return { name: 'token', ok: false, text: `${missing} Copy it from a machine that has one: ssh ${from.host} 'cat ${TOKEN_FILE}' | ssh ${machine.host} 'umask 077; mkdir -p ~/.pr-review && cat > ${TOKEN_FILE}'` }
+  return { name: 'token', ok: false, text: `${missing} Copy it from a machine that has one: ${copyFileCommand(from.host, machine.host, TOKEN_FILE)}` }
 }
 
 export interface PreviewTest {

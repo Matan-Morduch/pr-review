@@ -1,26 +1,27 @@
 import { spawn } from 'node:child_process'
 import { spawnSsh } from './sshGate.ts'
+import { runsHere } from './localRun.ts'
 import { sshFailureState } from '../src/lib/machineHealth.ts'
+import { LOCAL_HOST } from '../src/lib/sshCommand.ts'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { ClaudeProcess } from '../src/factory/activity/machineSessions.ts'
 import type { UncommittedFile } from '../src/review/ownChanges.ts'
 
 export const SSH_HOST = process.env.PR_REVIEW_SSH_HOST ?? 'dev-vm'
+/** What the pages call the default machine. */
+export const MACHINE_NAME = process.env.PR_REVIEW_MACHINE_NAME?.trim() || (SSH_HOST === LOCAL_HOST ? 'This machine' : SSH_HOST)
+/** A host in a message: the machine the app runs on has a name, not an address. */
+export const hostLabel = (host: string) => (host === LOCAL_HOST ? MACHINE_NAME : host)
 const REMOTE_TIMEOUT_MS = 90_000
 
 export const shellQuote = (value: string) => `'${value.replace(/'/g, `'\\''`)}'`
 
 export const SSH_TARGET = /^([A-Za-z0-9_][A-Za-z0-9._-]*@)?[A-Za-z0-9][A-Za-z0-9._-]*$/
 
-export const sshArgs = (remoteCommand: string, host: string = SSH_HOST) => [
-  '-o',
-  'BatchMode=yes',
-  '-o',
-  'ConnectTimeout=20',
-  host,
-  `bash -lc ${shellQuote(remoteCommand)}`,
-]
+// The last word is the command. Here it stays as it is: `spawnSsh` gives it to a login shell itself.
+export const sshArgs = (remoteCommand: string, host: string = SSH_HOST) =>
+  runsHere(host) ? [remoteCommand] : ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=20', host, `bash -lc ${shellQuote(remoteCommand)}`]
 
 const SHARED_PATH = `ControlPath=${join(homedir(), '.ssh', 'pr-review-%C')}`
 const SHARED_SECONDS = 600
@@ -42,6 +43,7 @@ const gatedExit = (args: string[], host: string): Promise<number | null> =>
 const opening = new Map<string, Promise<void>>()
 
 const openSharedConnection = (host: string): Promise<void> => {
+  if (host === LOCAL_HOST) return Promise.resolve()
   const known = opening.get(host)
   if (known) return known
   const started = sshExit(['-o', SHARED_PATH, '-O', 'check', host])
@@ -57,9 +59,16 @@ const openSharedConnection = (host: string): Promise<void> => {
   return started
 }
 
-const dropSharedConnection = (host: string) => void sshExit(['-o', SHARED_PATH, '-O', 'exit', host])
+const dropSharedConnection = (host: string) => host !== LOCAL_HOST && void sshExit(['-o', SHARED_PATH, '-O', 'exit', host])
+
+let repoFolderOf: (host: string) => string | null = () => null
+/** Where a machine's own folder with the code is looked up; `machines.ts` keeps it. */
+export const useRepoFolders = (find: (host: string) => string | null) => {
+  repoFolderOf = find
+}
 
 export const runRemoteNode = async <T>(script: string, input: unknown, host: string = SSH_HOST, timeoutMs: number = REMOTE_TIMEOUT_MS): Promise<T> => {
+  const folder = repoFolderOf(host)
   await openSharedConnection(host)
   return new Promise((resolve, reject) => {
     const child = spawnSsh(['-o', SHARED_PATH, '-o', 'ControlMaster=no', ...sshArgs('node -', host)], host, { stdio: ['pipe', 'pipe', 'pipe'] })
@@ -68,7 +77,7 @@ export const runRemoteNode = async <T>(script: string, input: unknown, host: str
     const timer = setTimeout(() => {
       child.kill()
       dropSharedConnection(host)
-      reject(new Error(`${host} did not answer within ${timeoutMs / 1000}s`))
+      reject(new Error(`${hostLabel(host)} did not answer within ${timeoutMs / 1000}s`))
     }, timeoutMs)
     child.stdout.on('data', (chunk) => (stdout += chunk))
     child.stderr.on('data', (chunk) => (stderr += chunk))
@@ -80,16 +89,16 @@ export const runRemoteNode = async <T>(script: string, input: unknown, host: str
       clearTimeout(timer)
       const marker = stdout.lastIndexOf('\n@@RESULT@@')
       if (code !== 0 || marker === -1) {
-        reject(new Error(`${host}: ${(stderr || stdout).trim().slice(-400) || `ssh exited with ${code}`}`))
+        reject(new Error(`${hostLabel(host)}: ${(stderr || stdout).trim().slice(-400) || `${host === LOCAL_HOST ? 'the command' : 'ssh'} exited with ${code}`}`))
         return
       }
       try {
         resolve(JSON.parse(stdout.slice(marker + '\n@@RESULT@@'.length)) as T)
       } catch {
-        reject(new Error(`${host} returned unreadable output`))
+        reject(new Error(`${hostLabel(host)} returned unreadable output`))
       }
     })
-    child.stdin.end(`const INPUT = ${JSON.stringify(input)};\n${script}`)
+    child.stdin.end(`const INPUT = ${JSON.stringify(input)};\nconst REPO_FOLDER = ${JSON.stringify(folder)};\n${script}`)
   })
 }
 
@@ -106,8 +115,18 @@ const dirs = (dir) => {
   catch { return [] }
 }
 const isRepo = (dir) => fs.existsSync(path.join(dir, '.git'))
-const roots = [...dirs(home), ...dirs(path.join(home, 'repos')), ...dirs(path.join(home, 'repos')).flatMap(dirs), ...dirs(path.join(home, 'code'))].filter(isRepo)
-const matchesRepo = (dir) => (git(dir, 'remote', 'get-url', 'origin') || '').toLowerCase().replace(/\.git$/, '').endsWith(INPUT.repo.toLowerCase())
+const chosen = typeof REPO_FOLDER === 'string' && REPO_FOLDER ? REPO_FOLDER.replace(/^~(?=\/)/, home) : null
+const origins = new Map()
+const matchesRepo = (dir) => {
+  if (!origins.has(dir)) origins.set(dir, (git(dir, 'remote', 'get-url', 'origin') || '').toLowerCase().replace(/\.git$/, ''))
+  return origins.get(dir).endsWith(INPUT.repo.toLowerCase())
+}
+const usual = [...(chosen ? [chosen] : []), ...dirs(home), ...dirs(path.join(home, 'repos')), ...dirs(path.join(home, 'repos')).flatMap(dirs), ...dirs(path.join(home, 'code'))].filter(isRepo)
+// Only looked at when the code is in none of the usual folders: macOS asks the person before a program may read Desktop or Documents.
+const PLACES = ['Projects', 'dev', 'src', 'work', 'Desktop/Projects', 'Documents']
+const visible = (dir) => dirs(dir).filter((one) => !/^(\.|node_modules$)/.test(path.basename(one)))
+const inPlaces = () => PLACES.flatMap((place) => visible(path.join(home, place)).flatMap((dir) => (isRepo(dir) ? [dir] : visible(dir).filter(isRepo))))
+const roots = typeof INPUT.repo !== 'string' || usual.some(matchesRepo) ? usual : [...usual, ...inPlaces()]
 const worktrees = () => {
   const found = new Map()
   for (const root of roots) {
@@ -429,6 +448,7 @@ const checkingStatus = new Map<string, Promise<VmStatus>>()
 
 const checkVm = (host: string): Promise<VmStatus> =>
   new Promise((resolve) => {
+    if (host === LOCAL_HOST) return resolve({ state: 'ok', detail: '', checkedAt: new Date().toISOString() })
     const child = spawnSsh(['-o', 'BatchMode=yes', '-o', `ConnectTimeout=${STATUS_TIMEOUT_SECONDS}`, host, 'true'], host, { stdio: ['ignore', 'ignore', 'pipe'] })
     let stderr = ''
     const answer = (state: VmStatus['state'], detail: string) => resolve({ state, detail, checkedAt: new Date().toISOString() })
@@ -591,13 +611,16 @@ const claudeSessions = (claudes) => {
 
 export const LOAD_SCRIPT = String.raw`${COMMON}
 const sh = (command, timeout = 20000) => {
-  try { return execFileSync('bash', ['-lc', command], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout }).trim() }
+  // A login shell may drop folders this script was started with, such as the one node came from.
+  try { return execFileSync('bash', ['-lc', 'PATH="$PATH:$FOUND_PATH"; ' + command], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout, env: { ...process.env, FOUND_PATH: process.env.PATH } }).trim() }
   catch { return null }
 }
 ${SESSIONS_PART}
 const problems = []
 if (os.platform() !== 'linux' && os.platform() !== 'darwin') problems.push('It runs ' + os.platform() + '. Following a Claude run needs Linux or macOS.')
-if (!roots.some(matchesRepo)) problems.push('The code of ' + INPUT.repo + ' is not in the home folder. Clone it there first.')
+const repoRoot = roots.find(matchesRepo) || null
+if (chosen && repoRoot !== chosen) problems.push(chosen + ', the folder chosen for this machine, does not have the code of ' + INPUT.repo + '. Choose another folder in Settings › Connections.')
+else if (!repoRoot) problems.push('The code of ' + INPUT.repo + ' was not found. Clone it, or choose its folder in Settings › Connections.')
 if (sh('command -v claude') === null) problems.push('Claude Code (claude) is not installed.')
 else if (/"loggedIn":\s*false/.test(sh('claude auth status 2>/dev/null; true') || '')) problems.push('Claude Code is not signed in. Run claude on that machine and sign in.')
 if (sh('command -v gh') === null) problems.push('The GitHub CLI (gh) is not installed.')
@@ -629,11 +652,12 @@ const claudes = (sh('ps -ww -eo pid=,etime=,pcpu=,args=') || '').split('\n').fla
   return path.basename(words[0]) === 'claude' ? [{ pid: Number(found[1]), etime: found[2], cpu: Number(found[3].replace(',', '.')), words }] : []
 })
 const sessions = claudes.length
-finish({ problems, cpus: os.cpus().length, load1: os.loadavg()[0], freeMemBytes: freeMem, totalMemBytes: os.totalmem(), freeDiskBytes: freeDisk, sessions, cpuUsed, herdr, claude: claudeSessions(claudes) })
+finish({ problems, repoRoot, cpus: os.cpus().length, load1: os.loadavg()[0], freeMemBytes: freeMem, totalMemBytes: os.totalmem(), freeDiskBytes: freeDisk, sessions, cpuUsed, herdr, claude: claudeSessions(claudes) })
 `
 
 export interface RemoteLoad {
   problems: string[]
+  repoRoot?: string | null
   cpus: number
   load1: number
   freeMemBytes: number
@@ -668,7 +692,7 @@ export const runAsUser = async (host: string, cwd: string, command: string, time
     child.stderr.on('data', keep)
     child.on('error', (error) => {
       clearTimeout(timer)
-      resolve({ exitCode: null, output: `${output}\nCould not start ssh: ${error.message}` })
+      resolve({ exitCode: null, output: `${output}\nCould not start ${host === LOCAL_HOST ? 'bash' : 'ssh'}: ${error.message}` })
     })
     child.on('close', (code) => {
       clearTimeout(timer)

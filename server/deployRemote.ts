@@ -1,5 +1,5 @@
 import { spawnSsh } from './sshGate.ts'
-import { sshArgs } from './vm.ts'
+import { hostLabel, sshArgs } from './vm.ts'
 import type { Check } from '../src/deploy/deployState.ts'
 
 export interface DeployInput {
@@ -261,7 +261,7 @@ export const runRemote = <A = RemoteAnswer>(script: string, input: unknown, host
       clearTimeout(timer)
       resolve(run)
     }
-    const timer = setTimeout(() => done({ output: shownOutput(stdout), answer: null, error: `${host} did not finish within ${Math.round(timeoutMs / 60_000)} minutes, so the app stopped waiting for it` }), timeoutMs)
+    const timer = setTimeout(() => done({ output: shownOutput(stdout), answer: null, error: `${hostLabel(host)} did not finish within ${Math.round(timeoutMs / 60_000)} minutes, so the app stopped waiting for it` }), timeoutMs)
     child.stdout.on('data', (chunk: Buffer) => {
       stdout = (stdout + chunk.toString('utf8')).slice(-MAX_OUTPUT)
       onOutput(shownOutput(stdout))
@@ -270,11 +270,11 @@ export const runRemote = <A = RemoteAnswer>(script: string, input: unknown, host
     child.on('error', (error) => done({ output: shownOutput(stdout), answer: null, error: error.message }))
     child.on('close', (code) => {
       const at = stdout.lastIndexOf(MARKER)
-      if (at === -1) return done({ output: shownOutput(stdout), answer: null, error: `${host}: ${(stderr || stdout).trim().slice(-400) || `ssh exited with ${code}`}` })
+      if (at === -1) return done({ output: shownOutput(stdout), answer: null, error: `${hostLabel(host)}: ${(stderr || stdout).trim().slice(-400) || `it exited with ${code}`}` })
       try {
         done({ output: shownOutput(stdout), answer: JSON.parse(stdout.slice(at + MARKER.length)) as A, error: null })
       } catch {
-        done({ output: shownOutput(stdout), answer: null, error: `${host} gave an answer the app cannot read` })
+        done({ output: shownOutput(stdout), answer: null, error: `${hostLabel(host)} gave an answer the app cannot read` })
       }
     })
     child.stdin.end(`const INPUT = ${JSON.stringify(input)};\n${script}`)

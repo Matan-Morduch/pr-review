@@ -410,6 +410,7 @@ export interface MachineInfo extends MachineSettings {
   host: string
   builtIn: boolean
   account?: 'team'
+  repoFolder?: string
 }
 
 export interface MachinesView {
@@ -432,11 +433,13 @@ export const addMachine = (name: string, host: string, team = false, settings: M
 
 export const saveMachineSettings = (id: string, settings: MachineSettings) => request<MachinesView>('/api/machines/settings', { method: 'PUT', ...json({ id, useLast: settings.useLast === true, cpuLimit: settings.cpuLimit ?? null, vpnCheck: settings.vpnCheck ?? null }) })
 
+export const saveRepoFolder = (name: string, folder: string | null) => request<MachinesView>('/api/machines/repo-folder', { method: 'PUT', ...json({ name, folder }) })
+
 export const removeMachine = (id: string) => request<MachinesView>(`/api/machines?id=${encodeURIComponent(id)}`, { method: 'DELETE' })
 
 export const fetchMachineLoads = (fresh: boolean) => request<{ loads: MachineLoad[] }>(`/api/machines/load${fresh ? '?fresh=1' : ''}`)
 
-export const fetchMachineStatuses = (fresh: boolean) => request<{ statuses: MachineStatus[]; notices?: string[] }>(`/api/machines/status${fresh ? '?fresh=1' : ''}`)
+export const fetchMachineStatuses = (fresh: boolean) => request<{ statuses: MachineStatus[]; notices?: string[]; loginCommand?: string }>(`/api/machines/status${fresh ? '?fresh=1' : ''}`)
 
 export const savePrMachine = (ref: string, machine: string) => request<MachinesView>(withRef('/machines/pr', ref), { method: 'PUT', ...json({ machine }) })
 

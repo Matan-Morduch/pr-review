@@ -9,14 +9,15 @@ import { createDoubleCheck, type RunUsage, usageOf } from '../src/factory/runFac
 import { queuedView } from './runQueue.ts'
 import { DATA_DIR } from './store.ts'
 import { bump } from './topics.ts'
-import { shellQuote, SSH_HOST, SSH_TARGET, sshArgs } from './vm.ts'
+import { hostLabel, shellQuote, SSH_HOST, SSH_TARGET, sshArgs } from './vm.ts'
 import { spawnSsh } from './sshGate.ts'
+import { LOCAL_HOST } from '../src/lib/sshCommand.ts'
 import { reconnectDelayMs } from '../src/lib/sshGate.ts'
 import { STOPPED_BEFORE_START, STOPPED_BY_YOU } from '../src/factory/runText.ts'
 import { pickAnswer, quietAfterAnswerMs, startsBackgroundWork } from '../src/lib/runAnswer.ts'
 import { isPushableBranch, permissionMode, policyEnv, policyFlags, policyIsOn, policyOf, type RunPolicy, type Tier } from '../src/lib/runPolicy.ts'
 import { type DeniedUse, watchDenied } from '../src/lib/runPolicyCheck.ts'
-import { continueCommand, CUT_OFF_BY_RESTART, detachedStartCommand, KEEP_ALIVE_OPTIONS, reattachCommand, SSH_CONNECTION_FAILED } from './remoteRun.ts'
+import { continueCommand, CUT_OFF_BY_RESTART, detachedStartCommand, KEEP_ALIVE_OPTIONS, reattachCommand, SSH_CONNECTION_FAILED, stopHereCommand } from './remoteRun.ts'
 
 export interface RunEvent {
   seq: number
@@ -277,7 +278,7 @@ export const claudeLine = (request: RunRequest): string => {
 const drive = (key: string, started: RunView, request: RunRequest | null, followUp: unknown, onFinish?: OnFinish, keptOn: string = SSH_HOST): RunView => {
   if (request === null) {
     const host = keptOn
-    const where = host
+    const where = hostLabel(host)
     const local = false
     const runId = started.id
     const open = () => overSsh(reattachCommand(runId, 0), host)
@@ -288,7 +289,7 @@ const drive = (key: string, started: RunView, request: RunRequest | null, follow
   const command = `cd ${shellQuote(request.path)} && exec ${claude}`
   const local = request.local === true
   const runId = started.id
-  const where = local ? 'the app server' : host
+  const where = local ? 'the app server' : hostLabel(host)
   const localPath = `/opt/homebrew/bin:/usr/local/bin:${process.env.HOME ?? ''}/.local/bin:${process.env.PATH ?? ''}`
   const open = () =>
     local
@@ -378,6 +379,7 @@ const follow = ({ key, started, where, host, local, runId, open, firstMode, prom
     }
   }
 
+  const overNetwork = !local && host !== LOCAL_HOST
   const turns: string[] = []
   let usedBackground = false
   let quiet: ReturnType<typeof setTimeout> | undefined
@@ -422,7 +424,7 @@ const follow = ({ key, started, where, host, local, runId, open, firstMode, prom
   child.on('close', (code) => {
     if (buffer.trim()) handleLine(buffer)
     clearTimeout(quiet)
-    const neverConnected = !local && mode !== 'reattach' && !run.stopped && run.status === 'running' && turns.length === 0 && linesReceived === 0 && SSH_NEVER_CONNECTED.test(stderr)
+    const neverConnected = overNetwork && mode !== 'reattach' && !run.stopped && run.status === 'running' && turns.length === 0 && linesReceived === 0 && SSH_NEVER_CONNECTED.test(stderr)
     if (neverConnected && Date.now() - openedAt < SSH_RETRY_WINDOW_MS && mode === 'start') {
       run.child = open()
       return attach(run.child, 'retry')
@@ -446,7 +448,7 @@ const follow = ({ key, started, where, host, local, runId, open, firstMode, prom
       run.child = overSsh(continueCommand(runId, linesReceived), host)
       return attach(run.child, 'reattach')
     }
-    const connectionLost = !local && !run.stopped && run.status === 'running' && code === SSH_CONNECTION_FAILED && (mode === 'reattach' || linesReceived > 0 || !SSH_NEVER_CONNECTED.test(stderr))
+    const connectionLost = overNetwork && !run.stopped && run.status === 'running' && code === SSH_CONNECTION_FAILED && (mode === 'reattach' || linesReceived > 0 || !SSH_NEVER_CONNECTED.test(stderr))
     if (connectionLost && Date.now() - (lostAt ?? Date.now()) < RECONNECT_FOR_MS) {
       if (lostAt === null) {
         lostAt = Date.now()
@@ -468,14 +470,15 @@ const follow = ({ key, started, where, host, local, runId, open, firstMode, prom
 export const stopRun = (key: string, options: { local?: boolean } = {}) => {
   const run = runs.get(key)
   const kept = run ? null : keptRun(key)
-  const sessionId = run?.status === 'running' ? run.sessionId : kept?.status === 'running' ? kept.sessionId : null
-  if (!sessionId) return
+  const stopping = run?.status === 'running' ? run : kept?.status === 'running' ? kept : null
+  if (!stopping) return
+  const { id, sessionId } = stopping
   if (run) run.stopped = true
   run?.child.kill()
   if (options.local ?? run?.local) spawn('pkill', ['-f', sessionId], { stdio: 'ignore' })
   else {
     const host = run?.host ?? keptHost(key)
-    spawnSsh(sshArgs(`pkill -f ${shellQuote(sessionId)} || true`, host), host, { stdio: 'ignore' })
+    spawnSsh(sshArgs(host === LOCAL_HOST ? stopHereCommand(id, sessionId) : `pkill -f ${shellQuote(sessionId)} || true`, host), host, { stdio: 'ignore' })
   }
 }
 
