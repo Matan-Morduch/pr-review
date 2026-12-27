@@ -25,6 +25,8 @@ const up = async (url) => {
   }
   throw new Error(`${url} did not start`)
 }
+// The setup is there only on a copy that the installer just made.
+const NEW_COPY = { PR_REVIEW_INSTALLED: '1', PR_REVIEW_SSH_HOST: 'local', PR_REVIEW_MACHINE_NAME: 'This Mac' }
 const failed = []
 for (const name of wanted.length > 0 ? wanted : all) {
   let server = null
@@ -34,8 +36,9 @@ for (const name of wanted.length > 0 ? wanted : all) {
     // On a Mac the temp folder is a link, and a session's folder would not match the real path of its worktree.
     folder = mkdtempSync(path.join(realpathSync(tmpdir()), `flow-${name}-`))
     rmSync(folder, { recursive: true })
-    spawnSync(process.execPath, ['sandbox/seed.mjs', folder], { cwd: root, stdio: 'ignore' })
-    server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'preview'], { cwd: root, stdio: 'ignore', env: { ...process.env, PR_REVIEW_SANDBOX: folder, PR_REVIEW_DATA_DIR: path.join(folder, 'data'), PR_REVIEW_PORT: String(port) } })
+    const isNew = name === 'setup'
+    spawnSync(process.execPath, [isNew ? 'sandbox/new.mjs' : 'sandbox/seed.mjs', folder], { cwd: root, stdio: 'ignore' })
+    server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'preview'], { cwd: root, stdio: 'ignore', env: { ...process.env, ...(isNew ? NEW_COPY : {}), PR_REVIEW_SANDBOX: folder, PR_REVIEW_DATA_DIR: path.join(folder, 'data'), PR_REVIEW_PORT: String(port) } })
     env.E2E_URL = `http://127.0.0.1:${port}`
     env.E2E_SANDBOX = folder
     await up(env.E2E_URL)

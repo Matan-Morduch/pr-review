@@ -1,7 +1,7 @@
 export const PLACES = ['work', 'activity', 'deploy', 'settings'] as const
 export type Place = (typeof PLACES)[number]
 
-export type Route = { at: 'work'; view: string; check?: 'fold' } | { at: 'activity'; view: string } | { at: 'deploy'; setup?: true } | { at: 'settings'; section: string } | { at: 'item'; id: string; show: string | null }
+export type Route = { at: 'work'; view: string; check?: 'fold' } | { at: 'activity'; view: string } | { at: 'deploy'; setup?: true } | { at: 'settings'; section: string } | { at: 'item'; id: string; show: string | null } | { at: 'setup'; step: string | null }
 
 const ITEM_ID = /^(feature|bug|task|work|pr):[\w.:#/-]{1,200}$/
 const WORD = /^[a-z-]{1,30}$/
@@ -21,6 +21,8 @@ export const routeOf = (search: string): Route | null => {
       return { at: 'activity', view: word(params.get('view'), 'now') }
     case 'deploy':
       return params.get('setup') === '1' ? { at: 'deploy', setup: true } : { at: 'deploy' }
+    case 'setup':
+      return { at: 'setup', step: params.get('step') }
     case 'settings':
       return MOVED_SETTINGS[params.get('section') ?? ''] ?? { at: 'settings', section: word(params.get('section'), 'autopilot') }
     default:
@@ -30,13 +32,14 @@ export const routeOf = (search: string): Route | null => {
 
 export const placeLink = (place: Place, extra: Record<string, string> = {}) => `?${new URLSearchParams({ at: place, ...extra })}`
 export const itemLink = (id: string, show?: string) => `?${new URLSearchParams({ item: id, ...(show ? { show } : {}) })}`
+export const setupLink = (step?: string) => `?${new URLSearchParams({ at: 'setup', ...(step ? { step } : {}) })}`
 export const historyLink = (item: string) => placeLink('activity', { view: 'history', history: item })
 export const historyItemOf = (search: string): string | null => {
   const item = new URLSearchParams(search).get('history')
   return item && ITEM_ID.test(item) ? item : null
 }
 export const prLink = (repo: string, number: number) => `?pr=${encodeURIComponent(`${repo}#${number}`)}`
-export const placeOf = (route: Route): Place => (route.at === 'item' ? 'work' : route.at)
+export const placeOf = (route: Route): Place => (route.at === 'item' || route.at === 'setup' ? 'work' : route.at)
 
 // The project or the pull request that is open, for the sidebar.
 export const currentOf = (route: Route): { project: string | null; pr: string | null } => {

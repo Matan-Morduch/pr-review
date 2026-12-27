@@ -3,11 +3,21 @@ import path from 'node:path'
 import { changed } from './changes.mjs'
 import { plugin } from './plugins.mjs'
 import { answerTo, push } from './made-up.mjs'
-import { log, readJson, stdin } from './lib.mjs'
+import { log, readJson, setupFake, stdin } from './lib.mjs'
 
 // answers.json: [{ match: "regex on the prompt", text: "final answer", make: "order" | "place" | "review", push: {number, name, files}, tools: [{name, input} or {text}], delayMs, fail, opens, files, writes: {path, text} }] (opens, files, writes and $1: see changes.mjs)
 const args = process.argv.slice(2)
 if (args[0] === 'plugin') process.exit(plugin(args.slice(1)))
+if (args[0] === 'auth' && args[1] === 'status') {
+  console.log(JSON.stringify({ loggedIn: setupFake().claudeSignedOut !== true }))
+  process.exit(0)
+}
+if (args[0] === 'mcp' && args[1] === 'list') {
+  const { tools = [], toolsMs = 300 } = setupFake()
+  await new Promise((resolve) => setTimeout(resolve, toolsMs))
+  console.log(tools.length > 0 ? ['Checking MCP server health…', '', ...tools].join('\n') : 'No MCP servers configured. Use `claude mcp add` to add a server.')
+  process.exit(0)
+}
 const option = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined)
 if (!args.includes('-p')) {
   console.log(args[0] === '--version' ? '0.0.0 (sandbox)' : '')
