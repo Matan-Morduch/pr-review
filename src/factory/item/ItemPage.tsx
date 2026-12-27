@@ -486,7 +486,7 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
       <SinceLine item={item.id} rows={timeline} />
       <Trouble error={failure} />
       <Trouble error={item.error} />
-      {item.kind === 'feature' && isProject && owner && <FeatureE2e project={owner} jobs={allJobs} merged={item.rows.flatMap((row) => (row.kind === 'pr' && row.status === 'merged' && row.number !== null ? [row.number] : []))} act={must} saved={refresh} />}
+      {item.kind === 'feature' && isProject && owner && <FeatureE2e project={owner} jobs={allJobs} merged={item.rows.flatMap((row) => (row.kind === 'pr' && row.status === 'merged' && row.number !== null ? [row.number] : []))} rollouts={automation.data?.rollouts ?? []} tracked={automation.data?.bugs ?? []} act={must} saved={refresh} />}
       {item.kind !== 'feature' && <OpenQuestions questions={questionCards(item.questions, { list: false, asks: askedByNext(next, item.questions) !== null, open: answering > 0 })} list={false} saved={refresh} opened={answering} />}
       {item.place && view && <PlaceCard work={item} place={item.place} done={refresh} />}
       {item.kind === 'bug' && view && <AlertCard work={view} source={item.source} />}

@@ -2,8 +2,9 @@ import { useState } from 'react'
 import { type JobView, requestJob } from '../../api'
 import { bugSubject, isTestRepo, mediaUrl } from '../../hub/devtest'
 import type { JobRequest } from '../../hub/jobs'
-import { E2E_REPO, type E2eBug, e2eBugTicket, e2eBugView, type E2eFix, e2eFixRequest, e2eFlowOf, e2eMachineNeed, type E2eReadiness, e2eStartInput, e2eStartNeeds, type E2eStartNeeds, type E2eTarget, e2eTargetOf, isE2eKind, parseE2eRun, parseE2eShip, prNumberOf, type TestidAsk } from '../../hub/featureE2e'
-import type { Rollout } from '../../hub/automation'
+import { E2E_REPO, type E2eBug, e2eBugTicket, e2eBugView, type E2eBugView, type E2eFix, e2eFixRequest, e2eFlowOf, e2eMachineNeed, type E2eReadiness, e2eStartInput, e2eStartNeeds, type E2eStartNeeds, type E2eTarget, e2eTargetOf, isE2eKind, parseE2eRun, parseE2eShip, prNumberOf, type TestidAsk } from '../../hub/featureE2e'
+import type { Rollout, BugTicket } from '../../hub/automation'
+import { e2eHeadline, type E2eProgress, e2eProgressOf, withoutE2eTag } from '../../hub/e2eProgress'
 import { MarkdownDoc } from '../../components/Markdown'
 import { openRun } from '../activity/openRun'
 import { StopRun } from '../activity/StopRun'
@@ -164,16 +165,14 @@ const messageOf = (error: unknown) => (error instanceof Error ? error.message : 
 const FixState = ({ fix }: { fix: E2eFix }) => {
   if (fix.state === 'starting') return <span className="sf-muted">fix starting…</span>
   if (fix.state === 'fixing') return <span className="sf-muted">fixing…</span>
-  if (fix.state === 'pr') return <a className="sf-btn ghost" href={fix.href}>{`fix PR #${fix.number}`}</a>
-  if (fix.state === 'merged') return <a className="sf-btn ghost" href={fix.href}>{`fix merged #${fix.number}`}</a>
+  if (fix.state === 'pr' || fix.state === 'merged') return <a className="sf-btn ghost" href={fix.href}>{`fix PR #${fix.number}`}</a>
   return null
 }
 
-const BugRow = ({ project, job, bug, jobs, merged, act }: { project: string; job: JobView; bug: E2eBug; jobs: readonly JobView[]; merged: readonly number[]; act: Act }) => {
+const BugRow = ({ project, job, bug, view, progress, act }: { project: string; job: JobView; bug: E2eBug; view: E2eBugView; progress: E2eProgress; act: Act }) => {
   const [editing, setEditing] = useState(false)
   const [sending, setSending] = useState<'file' | 'fix' | null>(null)
   const [failure, setFailure] = useState('')
-  const view = e2eBugView({ title: bug.title, dismissed: job.dismissed ?? [], jobs, merged, now: Date.now() })
   const request = e2eBugTicket(bug, job.id)
   const pictures = bug.media.length + bug.steps.filter((step) => step.media).length
   // Shown at once and kept until the job list has the job; a refused request is said on the row.
@@ -198,9 +197,9 @@ const BugRow = ({ project, job, bug, jobs, merged, act }: { project: string; job
   return (
     <>
       <Row
-        lead={<Pill tone="stopped">product bug</Pill>}
-        title={`${bug.tc} ${bug.title}`}
-        detail={[bug.reproduced && `reproduced ${bug.reproduced}`, pictures > 0 && plural(pictures, 'picture'), bug.summary].filter(Boolean).join(' · ')}
+        lead={<Pill tone={progress.tone}>{progress.pill}</Pill>}
+        title={`${bug.tc} ${withoutE2eTag(bug.title)}`}
+        detail={progress.line || [bug.reproduced && `reproduced ${bug.reproduced}`, pictures > 0 && plural(pictures, 'picture'), bug.summary].filter(Boolean).join(' · ')}
         why={said && <span className="sf-e2e-failed" role="alert">{said}</span>}
         actions={
           sending === 'file' || (view.state === 'filing' && !view.fix) ? (
@@ -215,7 +214,7 @@ const BugRow = ({ project, job, bug, jobs, merged, act }: { project: string; job
               {view.fix.state === 'none' || view.fix.state === 'failed' ? fixIt(view.fix.state === 'failed' ? 'Fix again' : 'Fix it', e2eFixRequest(view.id, bug)) : <FixState fix={view.fix} />}
             </>
           ) : view.state === 'dropped' ? (
-            <span className="sf-muted">dropped</span>
+            null
           ) : (
             <>
               {bug.media[0] && (
@@ -317,7 +316,7 @@ const ShipSheet = ({ project, job, act, onClose }: { project: string; job: JobVi
   )
 }
 
-const GateB = ({ project, job, jobs, merged, act }: { project: string; job: JobView; jobs: readonly JobView[]; merged: readonly number[]; act: Act }) => {
+const GateB = ({ project, job, jobs, merged, rollouts, tracked, act }: { project: string; job: JobView; jobs: readonly JobView[]; merged: readonly number[]; rollouts: readonly Rollout[]; tracked: readonly BugTicket[]; act: Act }) => {
   const run = parseE2eRun(job.result)
   const [shipping, setShipping] = useState(false)
   const [reading, setReading] = useState(false)
@@ -330,11 +329,18 @@ const GateB = ({ project, job, jobs, merged, act }: { project: string; job: JobV
   const answers = answersOf(answered)
   const again = () => act(() => requestJob(project, { kind: 'e2e-run', subject: project, input: { from: job.id, answers } }))
   const branch = job.input.branch || 'its branch'
+  const bugs = run.bugs.map((bug) => {
+    const view = e2eBugView({ title: bug.title, dismissed: job.dismissed ?? [], jobs, merged, now: Date.now() })
+    return { bug, view, progress: e2eProgressOf({ view, rollouts, jobs, bugs: tracked }) }
+  })
+  const stages = bugs.map(({ progress }) => progress.stage)
+  const canFix = bugs.some(({ view, progress }) => progress.stage === 'open' && (view.state !== 'filed' || view.fix.state === 'none' || view.fix.state === 'failed'))
+  const isEarly = stages.some((stage) => stage === 'open' || stage === 'fixing' || stage === 'merged')
   return (
     <section className="sf-card sf-e2e" aria-label="The results of the end-to-end tests">
       <div className="sf-section-head">
         <h3>
-          End-to-end tests: {run.passed} passed · {plural(run.productBugs, 'product bug')} · {run.flaky} sometimes failed
+          End-to-end tests: {e2eHeadline(run, stages)}
         </h3>
         <span className="sf-muted">{took(job)}</span>
       </div>
@@ -351,12 +357,11 @@ const GateB = ({ project, job, jobs, merged, act }: { project: string; job: JobV
           <Problem>No CI run link in the answer: nothing shows that the tests ran in CI. Look at the whole answer under Open.</Problem>
         )}
       </div>
-      {job.seen && <p className="sf-muted">Stopped here. The tests stay on the branch {branch}. You can still send them out.</p>}
-      {run.bugs.length > 0 && <span className="sf-muted">Create the ticket makes a bug ticket in Linear. Fix it does that too, and Claude opens a draft PR with the fix.</span>}
+      {canFix && <span className="sf-muted">Create the ticket makes a bug ticket in Linear. Fix it does that too, and Claude opens a draft PR with the fix.</span>}
       {(run.bugs.length > 0 || run.flakyCases.length > 0) && (
         <ul className="sf-group">
-          {run.bugs.map((bug) => (
-            <BugRow key={bug.title} project={project} job={job} bug={bug} jobs={jobs} merged={merged} act={act} />
+          {bugs.map(({ bug, view, progress }) => (
+            <BugRow key={bug.title} project={project} job={job} bug={bug} view={view} progress={progress} act={act} />
           ))}
           {run.flakyCases.map((flaky) => (
             <Row key={`${flaky.tc}${flaky.title}`} lead={<Pill tone="waiting">sometimes fails</Pill>} title={`${flaky.tc} ${flaky.title}`} detail={flaky.note || 'kept, with a note to try again'} actions={<Btn look="ghost" onClick={() => openRun(`job:${job.id}`)}>Open</Btn>} />
@@ -387,28 +392,18 @@ const GateB = ({ project, job, jobs, merged, act }: { project: string; job: JobV
         </>
       )}
       <div className="sf-card-actions">
-        <span className="sf-muted">After the bugs:</span>
+        <span className="sf-muted">{isEarly ? 'The tests are ready to keep. A test of a bug fails until its fix is on demo.' : 'The tests are ready to keep.'}</span>
         {run.plan?.plan && <Btn onClick={() => setReading(true)}>Open plan</Btn>}
         {answers !== '' && (
           <Btn title="Claude plans, writes and runs the tests in CI again, with your answers. Only this button starts it." onClick={again} busyText="Starting…">
             Run again with my answers
           </Btn>
         )}
-        {!job.seen && <Btn onClick={() => act(() => call('/agents/seen', { id: job.id }))}>Stop here</Btn>}
-        <Btn look="primary" onClick={() => setShipping(true)}>
+        {!job.seen && <Btn look="ghost" title={`Nothing else happens. The tests stay on the branch ${branch}, and you can send them out later.`} onClick={() => act(() => call('/agents/seen', { id: job.id }))}>Stop here</Btn>}
+        <Btn look={isEarly ? undefined : 'primary'} title={`Puts the tests in playwright-e2e: a draft PR, CI that runs them, and a comment on ${project}. You choose which. It does not fix bugs.`} onClick={() => setShipping(true)}>
           Send out…
         </Btn>
       </div>
-      <ul className="sf-e2e-says sf-muted" aria-label="What the buttons do">
-        {!job.seen && (
-          <li>
-            <b>Stop here:</b> Nothing else happens. The tests stay on the branch {branch}, and you can send them out later.
-          </li>
-        )}
-        <li>
-          <b>Send out…:</b> Puts the tests in playwright-e2e: a draft PR, CI that runs them, and a comment on {project}. It does not fix bugs.
-        </li>
-      </ul>
       {reading && <PlanSheet job={job} onClose={() => setReading(false)} />}
       {shipping && <ShipSheet project={project} job={job} act={act} onClose={() => setShipping(false)} />}
     </section>
@@ -443,7 +438,7 @@ const Shipped = ({ job, jobs }: { job: JobView; jobs: readonly JobView[] }) => {
   )
 }
 
-export const FeatureE2e = ({ project, jobs, merged, act, saved }: { project: string; jobs: readonly JobView[]; merged: readonly number[]; act: Act; saved: () => Promise<void> }) => {
+export const FeatureE2e = ({ project, jobs, merged, rollouts, tracked, act, saved }: { project: string; jobs: readonly JobView[]; merged: readonly number[]; rollouts: readonly Rollout[]; tracked: readonly BugTicket[]; act: Act; saved: () => Promise<void> }) => {
   const flow = e2eFlowOf(jobs, project)
   if (!flow) return null
   const { job } = flow
@@ -463,6 +458,6 @@ export const FeatureE2e = ({ project, jobs, merged, act, saved }: { project: str
         </div>
       </section>
     )
-  if (flow.phase === 'gate-b') return <GateB project={project} job={job} jobs={jobs} merged={merged} act={act} />
+  if (flow.phase === 'gate-b') return <GateB project={project} job={job} jobs={jobs} merged={merged} rollouts={rollouts} tracked={tracked} act={act} />
   return <Shipped job={job} jobs={jobs} />
 }
