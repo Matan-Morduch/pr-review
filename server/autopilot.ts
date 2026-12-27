@@ -2,7 +2,7 @@ import path from 'node:path'
 import { events } from './events.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
 import { registerTimer, timerStates } from './timers.ts'
-import { type ActionId, cleanLevels, decide, type Decision, isAction, type Level, type Levels, levelsOfToday, newLevels, type Policy, rowOf } from '../src/factory/autopilot.ts'
+import { type ActionId, cleanLevels, decide, type Decision, isAction, type Level, type Levels, levelsOfToday, newLevels, type Policy, rowOf, storedLevels } from '../src/factory/autopilot.ts'
 import { askLevels, levelOf, matchesAll, tableOfFollower } from '../src/factory/autopilotLevels.ts'
 import { type Answers, chosenOf, cleanAnswers, type SetupKind, settledLevels, withAnswers, withChosen } from '../src/factory/autopilotSetup.ts'
 import { WORK_ID } from '../src/work/work.ts'
@@ -71,8 +71,8 @@ export const readStored = ({ onForNew, all, ...stored }: StoredAutopilot): Autop
     ...stored,
     paused: stored.paused ?? null,
     workHours: stored.workHours ?? START_WORK_HOURS,
-    all: { ...choice, levels: cleanLevels(choice.levels, newLevels()) },
-    standalone: { ...standalone, levels: cleanLevels(standalone.levels, newLevels()) },
+    all: { ...choice, levels: storedLevels(choice.levels) },
+    standalone: { ...standalone, levels: storedLevels(standalone.levels) },
     projects: stored.projects ?? {},
   }
 }

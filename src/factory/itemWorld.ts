@@ -1,6 +1,7 @@
 import type { BugTicket, ProjectSettings, Rollout } from '../hub/automation'
 import { type BugCard, bugCard, type PrStates } from '../hub/automation'
 import { parseDevtest, type DevtestBug, bugOutcome } from '../hub/devtest'
+import type { PreviewFact } from '../hub/autoPreview'
 import type { HubProject, HubTicket } from '../hub/hub'
 import type { Improvement } from '../hub/improvements'
 import type { Job } from '../hub/jobs'
@@ -9,7 +10,7 @@ import type { DevtestQuestionMark } from '../hub/devtestQuestions'
 import type { Wait } from '../hub/waits'
 import type { AlertEntry, WorkItem } from '../work/work'
 import { fixTicketOf } from '../work/work'
-import { type IdSources, type ItemIds, itemIds } from './ids'
+import { type IdSources, type ItemIds, itemIds, prId } from './ids'
 import type { PrStateName } from './outsidePrs'
 import type { PrFacts, QueueFact } from './stage'
 
@@ -82,6 +83,8 @@ export interface World {
   checkDemo?: Readonly<Record<string, 'self' | 'ask' | 'never'>>
   // Autopilot's level for restacking a PR whose parent merged, by project.
   restack?: Readonly<Record<string, 'self' | 'ask' | 'never'>>
+  // The test on its preview, of PRs you have not started to review, by pr:owner/repo#n.
+  previewTests?: Readonly<Record<string, PreviewFact>>
 }
 
 export const EMPTY_WORLD: World = { now: 0, viewer: '', projects: [], work: [], jobs: [], queue: [], rollouts: [], automation: {}, waits: [], improvements: {}, alerts: [], machines: {}, marks: NO_MARKS, halted: null }
@@ -150,6 +153,7 @@ export const prFactsOf = (world: World, project: string | null, pr: { repo: stri
     rollout,
     check: check && { state: check.state, passed: typeof check.result?.fixed === 'boolean' ? check.result.fixed : null },
     checkedAt: devtest?.startedAt ?? null,
+    preview: world.previewTests?.[prId(pr.repo, pr.number)] ?? null,
   }
 }
 

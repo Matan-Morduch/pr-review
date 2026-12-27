@@ -72,6 +72,7 @@ export type PrActionId =
   | 'check-demo'
   | 'restack'
   | 'preview-test'
+  | 'approve-test'
   | 'stop-pre-review'
 
 export interface PrStateAction {
@@ -121,7 +122,8 @@ export interface PrFacts {
   demo?: DemoFact | null
   project?: string | null
   // A mono frontend PR with a preview: approving tests it there instead of queueing the merge, which the results card holds.
-  preview?: { tested: boolean } | null
+  // tested: a test of this commit exists. passed: all of it is green.
+  preview?: { tested: boolean; passed?: boolean } | null
 }
 
 export interface PrState {
@@ -164,7 +166,7 @@ const nextStepOf = ({ stepViewed }: Order): PrStateAction => ({ id: 'next-step',
 
 const APPROVE_ONLY: PrStateAction = { id: 'approve', label: 'Approve only', hint: 'merge later' }
 export const APPROVE_AND_MERGE: PrStateAction = { id: 'approve-merge', label: 'Approve and merge', hint: 'the app merges it when it can', menu: [APPROVE_ONLY] }
-export const APPROVE_TEST_PREVIEW: PrStateAction = { id: 'preview-test', label: 'Approve · test on preview', hint: 'Approves this commit and tests it on its preview. It never merges.', menu: [APPROVE_ONLY] }
+export const APPROVE_TEST_PREVIEW: PrStateAction = { id: 'approve-test', label: 'Approve · test on preview', hint: 'Approves this commit and tests it on its preview. It never merges.', menu: [APPROVE_ONLY] }
 const TEST_ON_PREVIEW: PrStateAction = { id: 'preview-test', label: 'Test on preview', hint: 'Tests this commit on its preview. It never merges.' }
 const REORDER: PrStateAction = { id: 'reorder', label: 'Prepare again…' }
 const ORDER_AGAIN: PrStateAction = { id: 'reorder', label: 'Prepare again…' }
@@ -197,7 +199,8 @@ const open = (facts: PrFacts): Candidate[] => {
   const queued = merge?.state === 'queued'
   const settled = facts.approval === 'current' || queued
   const requests = plural(facts.requests, 'request')
-  const approve = facts.preview ? APPROVE_TEST_PREVIEW : facts.mine ? APPROVE_AND_MERGE : { ...APPROVE_ONLY, label: 'Approve', hint: undefined }
+  const isTested = facts.preview?.tested === true && !facts.preview.passed
+  const approve = facts.preview && !facts.preview.tested ? APPROVE_TEST_PREVIEW : isTested ? { ...APPROVE_ONLY, label: 'Approve', hint: 'Merge is in the preview test below' } : facts.mine ? APPROVE_AND_MERGE : { ...APPROVE_ONLY, label: 'Approve', hint: undefined }
 
   add(machineDown, () => ({
     id: 'machine-down',
@@ -407,9 +410,9 @@ const open = (facts: PrFacts): Candidate[] => {
   add(facts.approval === 'current' && !merge, () => ({
     id: 'approved',
     label: 'Approved',
-    sub: facts.preview ? (facts.preview.tested ? 'Merge from the preview test below' : 'Not tested on its preview yet') : facts.mine ? 'It does not merge yet' : '',
+    sub: facts.preview && !facts.preview.passed ? (facts.preview.tested ? 'Merge from the preview test below' : 'Not tested on its preview yet') : facts.mine ? 'It does not merge yet' : '',
     shape: 'done',
-    primary: facts.preview ? (facts.preview.tested ? null : TEST_ON_PREVIEW) : facts.mine ? { id: 'merge', label: 'Merge when ready' } : null,
+    primary: facts.preview && !facts.preview.passed ? (facts.preview.tested ? null : TEST_ON_PREVIEW) : facts.mine ? { id: 'merge', label: 'Merge when ready' } : null,
     side: [],
   }))
   add(queued, () => ({ id: 'merging', label: 'Merging', sub: merge?.note ?? '', shape: 'moving', primary: null, side: [STOP_MERGING] }))

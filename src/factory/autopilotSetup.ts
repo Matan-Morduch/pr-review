@@ -1,4 +1,4 @@
-import { type ActionId, cleanLevels, isAction, type Level, type Levels, newLevels, rowOf } from './autopilot'
+import { type ActionId, cleanLevels, isAction, type Level, type Levels, rowOf, storedLevels } from './autopilot'
 
 export type SetupKind = 'project' | 'bug' | 'task'
 export type Answers = Partial<Record<ActionId, Level>>
@@ -48,7 +48,7 @@ export const chosenOf = (entry: StoredPolicy): ActionId[] =>
   Array.isArray(entry.chosen) ? entry.chosen.filter(isAction) : MOVED.filter((action) => rawLevel(entry, action) === 'ask' || rawLevel(entry, action) === 'never')
 
 export const settledLevels = (entry: StoredPolicy): Levels => {
-  const levels = cleanLevels(entry.levels, newLevels())
+  const levels = storedLevels(entry.levels)
   const chosen = chosenOf(entry)
   const open = MOVED.filter((action) => !chosen.includes(action))
   return Object.fromEntries(Object.entries(levels).map(([action, level]) => [action, open.includes(action as ActionId) ? rowOf(action as ActionId).start : level])) as Levels

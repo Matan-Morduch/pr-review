@@ -19,7 +19,7 @@ export const previewShape = (devtestShape: string): string =>
     .replace('"passed": true, "note"', '"passed": true, "kind": "for a failure only: \\"bug\\", or \\"setup\\" when the environment kept you from testing it", "note"')
 
 const SETUP_RULE =
-  'A case you could not test because of the environment, not because of the product, is a setup problem, never a bug: no Backoffice token on this machine, a feature flag the demo script could not open, a login that failed, demo down. Write "[case-setup:TC-001] what is missing, one line" for it, and in "cases" give it "passed": false, "kind": "setup" and a note that says what is missing and what would fix it; leave it out of "bugs". Never call a setup problem a product bug.'
+  'A case you could not test because of the environment, not because of the product, is a setup problem, never a bug: no Backoffice token on this machine, a feature flag the demo script could not open, a login that failed, demo down, or a backend change this pull request needs that is not on demo yet. Write "[case-setup:TC-001] what is missing, one line" for it, and in "cases" give it "passed": false, "kind": "setup" and a note that says what is missing and what would fix it; leave it out of "bugs". Never call a setup problem a product bug.'
 
 // Only local Playwright: the preview is tested from this machine, and nothing goes to CI.
 const localRule = (input: Record<string, string>): string =>
@@ -32,11 +32,12 @@ const localRule = (input: Record<string, string>): string =>
 
 export const previewTestPrompt = (ticket: string, input: Record<string, string>, parts: PromptParts): string =>
   [
-    `Dev test pull request #${input.number} (${input.pr}, branch ${input.branch}, head commit ${input.sha}) of ticket ${input.prTicket || ticket} on its own preview, with the dev-test skill. ${ownerName()} approved it and asked for this test before it merges.`,
+    `Dev test pull request #${input.number} (${input.pr}, branch ${input.branch}, head commit ${input.sha}) of ticket ${input.prTicket || ticket} on its own preview, with the dev-test skill. ${ownerName()} reads the code after this test, so say plainly what works and what does not.`,
     [
       'These rules replace what the skill says:',
       `- The target is the preview ${input.url}, not demo. Only the frontend comes from the preview; the backend is demo's (leave API_URL unset), so demo accounts and the demo script work as usual.`,
       `- The scope is only what THIS pull request changes: read it with \`gh pr diff ${input.number}\` and its description. Pull requests are often stacked ("F1 of 12"); each one is tested on its own preview, so do not test what other pull requests of the stack change.`,
+      `- Read the Linear ticket ${input.prTicket || ticket} and what it asks for. Each requirement that this pull request is meant to deliver gets a case of its own; one that is missing or works differently is a bug. A requirement that another pull request of the ticket delivers is not tested here.`,
       '- No plan approval gate: start right away. The case list you write is the plan.',
       '- The first case, TC-001, is always: find the feature flag this pull request checks in its diff, and make sure it is ON for the demo business the test creates or uses (the demo script: flag-status, then open-flag for that one vendor). When the diff has no flag, TC-001 says so and passes; when the demo script cannot open it (no Backoffice token, a flag with no record), TC-001 is a setup problem.',
     ].join('\n'),

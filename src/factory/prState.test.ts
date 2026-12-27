@@ -7,9 +7,14 @@ const ready: PrFacts = { ...quiet, allViewed: true }
 describe('a mono frontend PR with a preview', () => {
   const preview = { tested: false }
   it('approving tests it on the preview instead of queueing the merge, for any author', () => {
-    expect(prState({ ...ready, preview })).toMatchObject({ id: 'in-review', primary: { id: 'preview-test', label: 'Approve · test on preview', menu: [{ id: 'approve' }] } })
-    expect(prState({ ...ready, mine: false, preview }).primary).toMatchObject({ id: 'preview-test' })
+    expect(prState({ ...ready, preview })).toMatchObject({ id: 'in-review', primary: { id: 'approve-test', label: 'Approve · test on preview', menu: [{ id: 'approve' }] } })
+    expect(prState({ ...ready, mine: false, preview }).primary).toMatchObject({ id: 'approve-test' })
     expect(prState(ready).primary).toMatchObject({ id: 'approve-merge' })
+  })
+  it('a commit whose test is green is approved and merged at once; one with bugs is only approved', () => {
+    expect(prState({ ...ready, preview: { tested: true, passed: true } }).primary).toMatchObject({ id: 'approve-merge' })
+    expect(prState({ ...ready, preview: { tested: true } }).primary).toMatchObject({ id: 'approve', label: 'Approve' })
+    expect(prState({ ...quiet, approval: 'current', preview: { tested: true, passed: true } }).primary).toMatchObject({ id: 'merge' })
   })
   it('once approved, it offers the test until there is one, and never Merge when ready', () => {
     expect(prState({ ...quiet, approval: 'current', preview })).toMatchObject({ id: 'approved', primary: { id: 'preview-test', label: 'Test on preview' } })

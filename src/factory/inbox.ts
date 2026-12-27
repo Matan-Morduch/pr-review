@@ -17,6 +17,7 @@ import { afterDone } from './itemDone'
 import { proposalWords } from './leadProposal'
 import { namedTitle } from './inboxAutopilot'
 import { isWorkingOn, repliesText } from './reviewFact'
+import { previewWords } from './stage'
 import { JOB_TITLE_THEN, STEP_LABEL_THEN, wordsThen } from './savedWords'
 import { checkPurpose } from '../work/auditWords'
 import { plainLine } from '../lib/plainLine'
@@ -393,6 +394,9 @@ const prRows = (context: Context, taken: ReadonlySet<string>): HoldingRow[] =>
     const gate = facts.preReview?.[id]
     const redChecks = gate?.checks === 'failed' && pr.status === 'ready'
     if (gate && pr.status === 'ready' && !redChecks && gate.review !== 'skipped' && (gate.checks !== 'green' || gate.review !== 'passed')) return []
+    const preview = pr.status === 'ready' && !redChecks ? facts.previewTests?.[id] : undefined
+    if (preview?.state === 'running') return []
+    const hasBugs = preview?.state === 'bugs'
     const changed = pr.status === 'changed'
     const waits = base.blocks ?? 0
     return [
@@ -401,14 +405,14 @@ const prRows = (context: Context, taken: ReadonlySet<string>): HoldingRow[] =>
         key: `${changed ? 'changed' : 'review'}:${id}`,
         rule: changed ? 'changed' : 'review',
         bucket: waits > 0 ? 'blocked' : 'new',
-        what: changed ? 'Changed since approval' : redChecks ? 'Checks failed' : reviewing ? 'In review' : 'Ready to review',
-        detail: [changed ? upperFirst(pr.detail) : plainTitle(pr.title), repliesRead ? 'you read the replies, the next review is yours' : reviewing ? pr.detail : '', gate && pr.status === 'ready' ? (redChecks ? 'not ready to review until its checks pass' : lowerFirst(gate.note ?? 'checks passed, Claude checked it first')) : '', waits === 0 ? 'nothing waits on it' : ''].filter(Boolean).join(' · '),
+        what: changed ? 'Changed since approval' : redChecks ? 'Checks failed' : hasBugs ? `Not ready: ${preview.note}` : reviewing ? 'In review' : 'Ready to review',
+        detail: [changed ? upperFirst(pr.detail) : plainTitle(pr.title), repliesRead ? 'you read the replies, the next review is yours' : reviewing ? pr.detail : '', gate && pr.status === 'ready' ? (redChecks ? 'not ready to review until its checks pass' : lowerFirst(gate.note ?? 'checks passed, Claude checked it first')) : '', hasBugs ? 'found by the test on its preview' : previewWords(preview), waits === 0 ? 'nothing waits on it' : ''].filter(Boolean).join(' · '),
         since: facts.prSince[id],
         effort: reviewMinutes(gate?.unreadLines ?? pr.additions + pr.deletions),
         why: changed ? undefined : waits > 0 ? 'it is ready for your review and other work waits on it' : undefined,
-        primary: open(redChecks ? 'Open' : changed ? 'Review changes' : reviewing ? 'Continue' : 'Start review', prLink(pr)),
-        ...(redChecks ? { tone: 'stopped' as const } : {}),
-        signature: `${pr.status}|${pr.headSha}${redChecks ? '|red' : ''}`,
+        primary: open(redChecks ? 'Open' : hasBugs ? 'See the bugs' : changed ? 'Review changes' : reviewing ? 'Continue' : 'Start review', prLink(pr)),
+        ...(redChecks || hasBugs ? { tone: 'stopped' as const } : {}),
+        signature: `${pr.status}|${pr.headSha}${redChecks ? '|red' : hasBugs ? '|bugs' : ''}`,
       }),
     ]
   })

@@ -15,6 +15,7 @@ export type Doing =
   | { type: 'slices'; work: string; slices: string[] }
   | { type: 'restack'; ticket: string }
   | { type: 'prepare'; repo: string; number: number; sha: string }
+  | { type: 'preview-test'; repo: string; number: number; sha: string }
 
 // One thing Autopilot could do now. It is read from the state every time, so it disappears by itself when its reason does.
 export interface Candidate {
@@ -246,6 +247,7 @@ const NOUN: Partial<Record<ActionId, [string, string]>> = {
   'next-slices': ['start of the next parts', 'starts of the next parts'],
   restack: ['restack', 'restacks'],
   prepare: ['review to prepare', 'reviews to prepare'],
+  'preview-test': ['test on a preview', 'tests on a preview'],
 }
 
 const counted = (candidates: readonly Candidate[]): string => {
