@@ -147,7 +147,7 @@ export type WorkFact = Pick<
   WorkItem,
   'id' | 'kind' | 'title' | 'ticket' | 'notes' | 'links' | 'stage' | 'step' | 'questions' | 'answers' | 'planDecisions' | 'ideaDecisions' | 'audits' | 'slices' | 'launch' | 'alert' | 'fix' | 'task' | 'archived' | 'createdAt' | 'updatedAt' | 'replySentAt' | 'machine'
 > &
-  Pick<Partial<WorkItem>, 'buildMarks' | 'sessions' | 'project'> & { running: boolean; teamRunning: boolean }
+  Pick<Partial<WorkItem>, 'buildMarks' | 'sessions' | 'project'> & { machineName?: string; running: boolean; teamRunning: boolean }
 
 export interface BugFact {
   ticket: string

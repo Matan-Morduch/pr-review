@@ -10,7 +10,7 @@ export const secureAddress = async (): Promise<{ url: string | null }> => {
 }
 
 export const saveSecureAddress = async (body: Record<string, unknown>): Promise<{ url: string | null }> => {
-  if (body.url !== null && !isSecureAddress(body.url)) throw new HttpError(400, 'The address must look like https://homebox.tailnet-name.ts.net')
+  if (body.url !== null && !isSecureAddress(body.url)) throw new HttpError(400, 'The address must look like https://my-server.tailnet-name.ts.net')
   await writeJson(FILE, { url: body.url })
   return secureAddress()
 }

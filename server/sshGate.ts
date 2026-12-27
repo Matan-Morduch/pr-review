@@ -3,6 +3,7 @@ import { type ChildProcess, type ChildProcessWithoutNullStreams, spawn, type Spa
 import { EventEmitter } from 'node:events'
 import { PassThrough } from 'node:stream'
 import { createGate } from '../src/lib/sshGate.ts'
+import { runsHere, spawnHere } from './localRun.ts'
 
 const gate = createGate()
 const SSH_FAILED = 255
@@ -49,40 +50,61 @@ const refused = (host: string, retryAt: number | null): ChildProcessWithoutNullS
   return fake as unknown as ChildProcessWithoutNullStreams
 }
 
+interface Heard {
+  data?: () => void
+  error?: () => void
+  close?: (code: number | null) => void
+}
+
+const join = (wrapper: GatedSsh, real: ChildProcess, heard: Heard = {}) => {
+  wrapper.real = real
+  if (heard.data) real.stdout?.on('data', heard.data)
+  real.stdout?.pipe(wrapper.stdout)
+  real.stderr?.pipe(wrapper.stderr)
+  // An ssh that ends before it read everything breaks this pipe. Its exit code says what happened; unhandled, the error stops the whole app.
+  real.stdin?.on('error', () => undefined)
+  if (real.stdin) wrapper.stdin.pipe(real.stdin)
+  real.on('error', (error) => {
+    heard.error?.()
+    wrapper.emit('error', error)
+  })
+  real.on('close', (code, signal) => {
+    heard.close?.(code)
+    wrapper.exitCode = code
+    wrapper.emit('exit', code, signal)
+    wrapper.emit('close', code, signal)
+  })
+}
+
+/** Runs the command `sshArgs` made on its machine. This machine needs no login, so nothing waits and nothing is refused. */
 export const spawnSsh = (args: string[], host: string, options: SpawnOptions = {}): ChildProcessWithoutNullStreams => {
   const wrapper = new GatedSsh()
+  if (runsHere(host)) {
+    join(wrapper, spawnHere(args[args.length - 1] ?? '', options))
+    return wrapper as unknown as ChildProcessWithoutNullStreams
+  }
   const attempt = gate.request(host, Date.now(), () => {
     if (wrapper.cancelled) {
       setImmediate(() => attempt?.cancel())
       return
     }
-    const real = spawn('ssh', args, { ...options, detached: true })
-    wrapper.real = real
     let heard = false
     const timer = setTimeout(() => attempt?.connected(Date.now()), CONNECTED_AFTER_MS)
-    const markHeard = () => {
-      if (heard) return
-      heard = true
-      clearTimeout(timer)
-      attempt?.connected(Date.now())
-    }
-    real.stdout?.on('data', markHeard)
-    real.stdout?.pipe(wrapper.stdout)
-    real.stderr?.pipe(wrapper.stderr)
-    // An ssh that ends before it read everything breaks this pipe. Its exit code says what happened; unhandled, the error stops the whole app.
-    real.stdin?.on('error', () => undefined)
-    if (real.stdin) wrapper.stdin.pipe(real.stdin)
-    real.on('error', (error) => {
-      clearTimeout(timer)
-      attempt?.failed(Date.now())
-      wrapper.emit('error', error)
-    })
-    real.on('close', (code, signal) => {
-      clearTimeout(timer)
-      if (!heard) code === SSH_FAILED ? attempt?.failed(Date.now()) : attempt?.connected(Date.now())
-      wrapper.exitCode = code
-      wrapper.emit('exit', code, signal)
-      wrapper.emit('close', code, signal)
+    join(wrapper, spawn('ssh', args, { ...options, detached: true }), {
+      data: () => {
+        if (heard) return
+        heard = true
+        clearTimeout(timer)
+        attempt?.connected(Date.now())
+      },
+      error: () => {
+        clearTimeout(timer)
+        attempt?.failed(Date.now())
+      },
+      close: (code) => {
+        clearTimeout(timer)
+        if (!heard) code === SSH_FAILED ? attempt?.failed(Date.now()) : attempt?.connected(Date.now())
+      },
     })
   })
   if (attempt === null) return refused(host, gate.state(host, Date.now()).retryAt)

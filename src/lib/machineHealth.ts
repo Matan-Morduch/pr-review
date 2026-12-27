@@ -8,12 +8,12 @@ export const sshFailureState = (stderr: string): FailureState => (GOING_DOWN.tes
 export const stuckRebootText = (name: string, since: Date): string =>
   `${name} started a reboot and has not finished it since ${since.toISOString().slice(11, 16)} UTC, so it refuses every login. Turn it off and on again.`
 
-export const rebootNotice = (required: boolean, packages: readonly string[]): string | null => {
+export const rebootNotice = (name: string, nightly: boolean, required: boolean, packages: readonly string[]): string | null => {
   if (!required) return null
   const shown = packages.slice(0, 3)
   const rest = packages.length - shown.length
   const list = shown.length === 0 ? '' : ` (${shown.join(', ')}${rest > 0 ? ` and ${rest} more` : ''})`
-  return `homebox needs a reboot to finish installing updates${list}. The nightly reboot at 04:30 UTC does it, or reboot it yourself.`
+  return `${name} needs a reboot to finish installing updates${list}. ${nightly ? 'The nightly reboot at 04:30 UTC does it, or reboot it yourself.' : 'Reboot it when nothing runs there.'}`
 }
 
 const PLAIN: [RegExp, string][] = [

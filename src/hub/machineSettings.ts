@@ -11,10 +11,20 @@ export interface MachineSettings {
 }
 
 export interface StoredMachine extends MachineSettings {
+  // Where the code of the usual repository is, when the app should not look for it itself: /path or ~/path.
+  repoFolder?: string
   id: string
   name: string
   host: string
   account?: 'team'
+}
+
+const FOLDER = /^(~\/|\/)[A-Za-z0-9._/-]{1,300}$/
+
+/** A folder somebody typed, as it is kept; null when it cannot be one. */
+export const repoFolderFrom = (raw: unknown): string | null => {
+  const folder = typeof raw === 'string' ? raw.trim().replace(/\/+$/, '') : ''
+  return FOLDER.test(folder) && !folder.split('/').some((part) => part === '..' || part === '.') ? folder : null
 }
 
 const MIN_LIMIT = 10
@@ -32,7 +42,8 @@ const pick = (useLast: unknown, cpuLimit: unknown, vpnCheck: unknown): MachineSe
 export const machineFrom = (raw: unknown): StoredMachine | null => {
   const value = raw as Partial<Record<keyof StoredMachine, unknown>> | null
   if (typeof value !== 'object' || value === null || typeof value.id !== 'string' || typeof value.name !== 'string' || typeof value.host !== 'string') return null
-  return { id: value.id, name: value.name, host: value.host, ...(value.account === 'team' ? { account: 'team' as const } : {}), ...pick(value.useLast, value.cpuLimit, value.vpnCheck) }
+  const folder = repoFolderFrom(value.repoFolder)
+  return { id: value.id, name: value.name, host: value.host, ...(folder ? { repoFolder: folder } : {}), ...(value.account === 'team' ? { account: 'team' as const } : {}), ...pick(value.useLast, value.cpuLimit, value.vpnCheck) }
 }
 
 export class SettingsError extends Error {}

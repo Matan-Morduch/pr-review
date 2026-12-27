@@ -1,4 +1,5 @@
 import { ceilingOf, cpuBusy, fits, isReady, overCeiling, recommendMachine, type MachineLoad } from '../hub/machinePick.ts'
+import { machineCalled } from '../hub/machineNames.ts'
 
 export interface SessionRequest {
   machine: string
@@ -69,7 +70,7 @@ const percent = (share: number) => `${Math.round(share * 100)}%`
 export const placeSession = (wanted: string, loads: readonly MachineLoad[], names: readonly NamedMachine[]): Placement => {
   const hosts = loads.filter(canHostSessions)
   const best = recommendMachine(hosts)
-  const asked = loads.find((load) => load.id === wanted || names.find((machine) => machine.id === load.id)?.name === wanted)
+  const asked = loads.find((load) => load.id === (machineCalled(wanted, names)?.id ?? wanted))
   const othersFit = hosts.some((load) => load !== asked && !load.last && fits(load))
   if (asked && hosts.includes(asked) && fits(asked) && !(asked.last && othersFit)) return { machine: asked.id }
   if (best === null) return { machine: null }

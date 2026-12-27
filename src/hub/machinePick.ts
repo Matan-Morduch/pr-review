@@ -4,6 +4,8 @@ export interface MachineLoad {
   id: string
   reachable: boolean
   problems: string[]
+  // The folder with the code of the usual repository, as the last look found it.
+  repoRoot?: string | null
   cpus: number
   load1: number
   freeMemBytes: number
