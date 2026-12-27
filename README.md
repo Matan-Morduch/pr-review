@@ -7,7 +7,41 @@ Local PR review tool with line-level "viewed" tracking.
 GitHub lets you mark a whole file as viewed. This marks single lines or ranges, folds them away,
 and keeps them folded across pushes as long as the line and its neighbours did not change.
 
-## Usage
+## Install your own copy
+
+You need a Mac (or Linux), Git, Node 22.12 or newer, and the GitHub tool `gh`, signed in with access to `anchor-g/mono`. The installer checks them and says how to get what is missing.
+
+```bash
+gh repo clone Matan-Morduch/pr-review software-factory
+cd software-factory && ./install
+```
+
+It asks where the app should run, and then opens the setup page in your browser, `http://localhost:5199`:
+
+- **On this Mac**: quickest to set up. It starts when you log in, and works while the Mac is awake.
+- **On your dev VM**: works all night. It asks what you type after `ssh`; that must work without a password, and the VM needs the same tools. A private ssh tunnel brings the page to the same address on your Mac.
+
+```bash
+./install status     # where it runs, which version, how many commits behind GitHub, and whether it works
+./install update     # the newest version; goes back by itself when the new one does not start
+./install move       # from the Mac to a VM or back, with your data
+./install remove     # take it away; your data stays (--data deletes it too, after you typed it)
+./install --help     # the flags that answer the questions, such as --on dev-vm --yes
+```
+
+- **Your copy is yours alone.** It uses your own `gh` and Claude logins, and nothing of it is shared. Reviews, projects and settings are in `~/.software-factory/data` on the machine where it runs.
+- **On a VM that others use too:** the app listens only on 127.0.0.1, so nobody can reach it over the network. But everybody who can log in to that VM can open that address there, and then do what you can do in the app: read your reviews, start Claude, merge your pull requests. Use a VM that only you log in to.
+- **After a move**, the conversations of Claude stay on the machine where they were. In a pull request you already started, choose Claude again. The old data stays as a backup in `~/.software-factory/data-before-move-…`.
+- **An update** keeps runs of Claude going. When one would be lost, it changes nothing and says so. It keeps 3 versions, and the last 10 backups of the data in `~/.software-factory/backups`.
+- **Something does not work:** `./install status` says what, and where its log is. Every command can be run again.
+
+How it is made: `install` checks the tools (`installer/check.sh`) and starts `installer/main.mjs`, which asks and prints. What happens on the machine of the app is in `installer/worker.mjs`, sent there over ssh when that is a VM. The app runs from a built copy of the clone (`versions/<id>`, with `current` pointing to one), because macOS keeps background programs out of Desktop and Documents. On a Mac a LaunchAgent keeps it running (`local.software-factory`, and `local.software-factory.tunnel` for the tunnel), on Linux a systemd user service (`software-factory`). `--name test --port 5300` makes a second copy beside the first one, which shares nothing with it.
+
+The tests (`src/install/`) run the installer on made-up computers in a temporary folder: never test it on your own copy.
+
+## Matan's copy
+
+Matan's own copy is older than the installer and is set up by hand. This part is only about that one.
 
 The app runs on **homebox** (a Linux machine on Tailscale), all day, as the systemd user service `pr-review`: open `http://homebox:5199` from any device on the tailnet, or the Mac app (`macos/install-app.sh` builds it). It listens only on the Tailscale address. The review data lives on homebox in `~/pr-review/data` and is copied every night to `~/backups/pr-review` (14 days kept). `scripts/deploy.sh` also takes a copy before every deploy (`predeploy-<time>.tar.gz`, last 20 kept) and runs `scripts/data-check.mjs` before and after: it fails when a data file is gone, no longer parses, or there are fewer PR reviews.
 
@@ -40,6 +74,8 @@ ssh -t matan@homebox 'cd ~/pr-review && scripts/https.sh'         # status: look
 - The old address keeps working. A page opened there offers "Move this browser there" on top of Work, which carries the settings and drafts of that browser over.
 - The Mac app: `PR_REVIEW_SERVER_URL=https://homebox.<tailnet>.ts.net ./macos/install-app.sh`.
 - `node e2e/https.mjs` checks the app behind a local HTTPS and HTTP/2 proxy.
+
+## Usage
 
 Shortcuts, the clicks of the key map and the feature flag are saved on the server (`data/settings.json`) and shared by every browser. Text sizes, drafts, step history and open panels stay in the browser and belong to the address the app is opened at. They were carried over once from the old `127.0.0.1:5199` to `homebox:5199` (`data/local-state.json`, the script in `index.html`).
 
@@ -157,12 +193,14 @@ What some of them do:
 ./macos/install-app.sh   # builds ~/Applications/Software Factory.app (and removes the older PR Review.app); run again if the project folder moves or macos/PRReview.swift changes
 ```
 
+`./install` does this for you. The app opens `PR_REVIEW_SERVER_URL`; without it, the address the installed app opens now, and for a first app `http://127.0.0.1:5199`.
+
 A small native app (`macos/PRReview.swift`, WebKit window) with its own Dock entry and icon. The icon is `public/favicon.svg`, the same mark as the browser tab: a factory whose chimney is a git branch, above a conveyor of diff blocks. It is not a browser, so no browser shortcut collides with the tool.
 
 - It stays in the menu bar when its window is closed, with the number of things that need you; the Dock badge shows the same number. The menu lists the first five; a click opens one. ⌘Q stops it.
 - It is the only place notifications come from: when something new needs you and you are not looking at it, once per subject in 10 minutes, several in one. A click opens the item. It asks `GET /api/notifications` every 30 seconds; what to tell is decided on the server (`src/factory/notify.ts`). Switch: Settings › Display and keys.
 - ⌘N opens New….
-- Opens the server on homebox (`PR_REVIEW_SERVER_URL` at install time changes the address). Only with a local address (`http://127.0.0.1:…`) it starts a server on this Mac when none runs; log in `~/Library/Application Support/pr-review/server.log`.
+- With an app from `./install` something else keeps the server running, so the app only waits for it. Without the installer, and only with a local address (`http://127.0.0.1:…`), it starts a server on this Mac when none runs; log in `~/Library/Application Support/pr-review/server.log`.
 - Links to GitHub open in your default browser.
 - Menu: Reload (⌘R), Open in Browser (⇧⌘O), zoom (⌘+ / ⌘- / ⌘0). Right-click → Inspect Element for dev tools.
 - With a local server macOS may ask to allow access to the Desktop folder, where the project lives; after a rebuild it may ask again.

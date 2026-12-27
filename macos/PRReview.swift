@@ -10,7 +10,9 @@ let startURL = URL(string: environment["PR_REVIEW_URL"] ?? serverURL.absoluteStr
 let supportFolder = FileManager.default.homeDirectoryForCurrentUser
   .appendingPathComponent("Library/Application Support/pr-review")
 let maxAttempts = 120
-let appName = "Software Factory"
+let appName = (info.object(forInfoDictionaryKey: "CFBundleName") as? String) ?? "Software Factory"
+// True for a copy made by ./install: launchd keeps its server (or the tunnel to it) running, so this app never starts one.
+let serverIsService = (info.object(forInfoDictionaryKey: "PRServerIsService") as? Bool) ?? false
 let pollSeconds: TimeInterval = 30
 
 // What GET /api/notifications answers. The server decides what is worth a notification; this app only shows it.
@@ -143,7 +145,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
       item.target = action == nil ? nil : self
       item.representedObject = link
     }
-    let state = answer == nil ? "\(serverURL.host ?? "The server") does not answer" : count == 0 ? "Nothing needs you" : "\(count) need\(count == 1 ? "s" : "") you"
+    let state = answer == nil ? "\(serverIsService ? appName : serverURL.host ?? "The server") does not answer" : count == 0 ? "Nothing needs you" : "\(count) need\(count == 1 ? "s" : "") you"
     statusItem.button?.toolTip = state
     add(state, nil, nil)
     for row in answer?.blocked ?? [] { add(row.title, #selector(openRow(_:)), row.link) }
@@ -227,6 +229,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
       watchHealth()
       return
     }
+    if serverIsService {
+      showStatus("Waiting for \(appName)…", detail: "\(unreachableReason()) Trying again every few seconds.")
+      DispatchQueue.main.asyncAfter(deadline: .now() + 3) { self.connect() }
+      return
+    }
     let isLocal = ["127.0.0.1", "localhost"].contains(serverURL.host ?? "")
     if !isLocal {
       showStatus("Waiting for \(serverURL.host ?? "the server")…", detail: "\(unreachableReason()) Trying again every few seconds.")
@@ -270,7 +277,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
           self.hideBanner()
         } else {
           self.misses += 1
-          if self.misses >= 2 { self.showBanner("\(serverURL.host ?? "The server") is unavailable. \(reason)") }
+          if self.misses >= 2 { self.showBanner("\(serverIsService ? appName : serverURL.host ?? "The server") is unavailable. \(reason)") }
         }
       }
     }.resume()
@@ -317,6 +324,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
   }
 
   func unreachableReason() -> String {
+    if serverIsService { return "It starts by itself. If this stays, run ./install status in the folder you installed it from." }
     let tailscale = interface(of: run("/sbin/route", ["-n", "get", "controlplane.tailscale.com"]))
     let normal = interface(of: run("/sbin/route", ["-n", "get", "default"]))
     if let tailscale, let normal, tailscale != normal, tailscale.hasPrefix("utun"), !run("/sbin/ifconfig", [tailscale]).contains("inet 100.") {

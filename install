@@ -1,0 +1,17 @@
+#!/bin/bash
+# Installs your own copy of Software Factory, on this Mac or on your dev VM. See "Install your own copy" in README.md.
+#   ./install            ./install status | update | move | remove            ./install --help
+set -euo pipefail
+clone="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+word=install; help=0
+for part in "$@"; do case "$part" in status|update|move|remove) word="$part";; --help|-h) help=1;; esac; done
+case "$(uname -s)" in
+  Darwin) here='this Mac';;
+  Linux) here='this computer';;
+  *) echo 'Software Factory runs on macOS and Linux only.' >&2; exit 1;;
+esac
+# Only what needs the tools asks for all of them: you can always look at a copy, or remove it.
+need=all
+if [ $help = 1 ]; then need=node; else case "$word" in status|remove) need=node;; esac; fi
+bash "$clone/installer/check.sh" "$need" "$here"
+exec node "$clone/installer/main.mjs" "$@"
