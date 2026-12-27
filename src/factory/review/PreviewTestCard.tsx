@@ -11,7 +11,9 @@ import { useTopic } from '../../lib/stream/useTopic'
 import type { Notice } from '../../components/pr/StateBar'
 import { call } from '../shell/api'
 import { Btn, LinkBtn, Mark } from '../ui/kit'
+import type { VideosShown } from '../../hub/previewVideos'
 import { PreviewPictures } from './PreviewPictures'
+import { PreviewVideos } from './PreviewVideos'
 import './previewTest.css'
 
 export interface PreviewView {
@@ -27,6 +29,7 @@ export interface PreviewView {
   score: string
   runs: { id: string; state: string; sha: string; retest: boolean; runUrl: string; failure: string }[]
   conflictFix: ConflictFixShown | null
+  videos: VideosShown | null
 }
 
 export interface PreviewControl {
@@ -46,7 +49,7 @@ export const usePreviewTest = (refKey: string | null): PreviewControl => {
   useEffect(() => void load().catch(() => undefined), [load])
   const view = held?.ref === refKey ? held.view : null
   // While it works the case lines arrive with the run's own text, so its activity is followed too.
-  useTopic(refKey ? ['preview-tests', 'jobs', 'runs', ...(view?.working ? ['activity'] : [])] : null, load, { downMs: 30_000 })
+  useTopic(refKey ? ['preview-tests', 'jobs', 'runs', ...(view?.working || view?.videos?.state === 'making' ? ['activity'] : [])] : null, load, { downMs: 30_000 })
   const post = useCallback(
     async (to: string, body: Record<string, unknown>) => {
       const next = await call<PreviewView>(`/preview-test${to}?ref=${encodeURIComponent(refKey ?? '')}`, body)
@@ -375,6 +378,7 @@ export const PreviewTestCard = ({ refKey, control, mine, onMerge, merge, headSha
       )}
       {stale && <p className="pt-warn">New commits came after this test. Test again to be sure, or merge anyway.</p>}
       {last?.failure && !view.working && <p className="pt-warn">The test could not finish: {last.failure}</p>}
+      <PreviewVideos shown={view.videos} canMake={actions.edit && !stale && !view.working} onMake={() => control.post('/videos', {})} onStop={() => control.post('/stop-videos', {})} />
       <PreviewPictures pictures={galleryOf(view.lines)} />
       {view.lines.length === 0 && view.working && test.phase === 'testing' && <p className="sf-muted">Claude is writing the list of what it tests…</p>}
       {view.lines.length > 0 && (

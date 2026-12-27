@@ -1,6 +1,6 @@
 // A mono frontend PR is dev tested on its preview between your approval and the merge: checks, the list, Fix, the retest by itself, Merge.
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { answers, changeWorld, json, outward } from '../answers.mjs'
 import { startFlow } from '../factory/scene.mjs'
@@ -41,6 +41,7 @@ answers([
   { match: 'could not be tested because of a setup problem.*pull request #15433|pull request #15433.*could not be tested because of a setup problem', tools: [{ text: '[case:TC-001] Flags CRM_TEAM_CONTACTS_SYNC_UI and CRM_TEAM_CONTACTS_SYNC are on for the test vendor' }], stepMs: 200, delayMs: 1500, text: json('All green.', { branch: '', runUrl: '', video: '', passed: 1, failed: 0, reachable: true, cases: [{ id: 'TC-001', title: 'Flags CRM_TEAM_CONTACTS_SYNC_UI and CRM_TEAM_CONTACTS_SYNC are on for the test vendor', passed: true, note: 'Opened for QA Vendor 4411' }], bugs: [], questions: [], setup: '' }) },
   { match: 'Dev test pull request #15433', tools: [{ text: '[case:TC-001] Flags CRM_TEAM_CONTACTS_SYNC_UI and CRM_TEAM_CONTACTS_SYNC are on for the test vendor\n[case:TC-002] Sync shows the team contacts\n[case-setup:TC-001] no Backoffice token on this machine' }], stepMs: 200, delayMs: 1500, text: json('One setup problem.', { branch: '', runUrl: '', video: '', passed: 1, failed: 1, reachable: true, cases: [{ id: 'TC-001', title: 'Flags CRM_TEAM_CONTACTS_SYNC_UI and CRM_TEAM_CONTACTS_SYNC are on for the test vendor', passed: false, kind: 'setup', note: 'The UI flag has no record on demo and opening it needs a Backoffice token this machine lacks.' }, { id: 'TC-002', title: 'Sync shows the team contacts', passed: true, note: '' }], bugs: [], questions: [], setup: '' }) },
   { match: 'Dev test pull request #15434', tools: [{ text: '[case:TC-001] Flag CRM_ROLES_TOOLTIP is on for the test vendor\n[case:TC-002] Owner row shows the roles tooltip' }], stepMs: 200, delayMs: 1500, text: json('All green.', { branch: '', runUrl: '', video: '', passed: 2, failed: 0, reachable: true, cases: [{ id: 'TC-001', title: 'Flag CRM_ROLES_TOOLTIP is on for the test vendor', passed: true, note: '', media: [{ file: 'tc-001-flag.png', caption: 'Dashboard with the flag on' }] }, { id: 'TC-002', title: 'Owner row shows the roles tooltip', passed: true, note: '', media: [{ file: 'tc-002-tooltip.png', caption: 'Tooltip open on the Owner row' }] }], bugs: [], questions: [], setup: '' }) },
+  { match: 'Record two short videos of pull request #15434', stepMs: 200, delayMs: 3000, text: json('Two videos.', { videos: [{ kind: 'new', file: 'flag-on.mp4', title: 'The roles tooltip on every role', seconds: 95, problem: '' }, { kind: 'off', file: 'flag-off.mp4', title: 'The roles column as it is today', seconds: 48, problem: 'The Owner row has an empty space where the icon was' }], note: '' }) },
   { match: 'Dev test pull request #15417', text: json('One bug.', { branch: 'devtest/preview-15417', runUrl: '', video: '', passed: 0, failed: 1, reachable: true, cases: [{ id: 'TC-001', title: 'Resend shows a toast', passed: false, note: 'no toast' }], bugs: [{ case: 'TC-001', title: 'No toast after resend', summary: 'Resending shows nothing.', area: 'frontend', sure: true, steps: [], actual: 'Nothing happens', why: '', expected: 'An Invitation sent toast', dev: '', media: [] }], questions: [], setup: '' }) },
 ])
 
@@ -481,6 +482,39 @@ await scene('A passing run shows its pictures under every green line and all of 
   await see('TC-002 · Owner row shows the roles tooltip · 3 of 3', viewer)
   await viewer.getByRole('button', { name: 'Close' }).click()
   await viewer.waitFor({ state: 'detached' })
+})
+
+await scene('After a test with every line green the two videos are recorded by themselves, once, and play on the tab', async () => {
+  const asked = () => outward().filter((entry) => entry.to === 'claude' && /Record two short videos of pull request #15434/.test(entry.prompt))
+  is(asked().length, 0, 'videos before the timer looked')
+  await tick('preview-tests')
+  await until('the videos started', async () => asked().length === 1, 15_000)
+  if (!/preview-video\.cjs/.test(asked()[0].prompt) || !/TC-002: Owner row shows the roles tooltip \(passed\)/.test(asked()[0].prompt)) throw new Error('the prompt does not name the recorder or the cases')
+  const videos = card.getByRole('region', { name: 'Videos' })
+  await see('Claude is recording the feature', videos)
+  if (await merge.isDisabled()) throw new Error('the videos hold Merge back')
+  const job = (await view(15434)).videos.job
+  const folder = path.join(process.env.E2E_SANDBOX, 'data', 'media', job)
+  mkdirSync(folder, { recursive: true })
+  for (const file of ['flag-on.mp4', 'flag-off.mp4']) copyFileSync('sandbox/video.mp4', path.join(folder, file))
+  await until('the videos are done', async () => (await view(15434)).videos.state === 'done')
+  await see('What is new', videos)
+  await see('1:35', videos)
+  await see('With the flag off', videos)
+  await see('Looks broken: The Owner row has an empty space where the icon was', videos)
+  is(await videos.locator('video').count(), 2, 'videos on the tab')
+  await until('they can play', async () => videos.locator('video').evaluateAll((all) => all.every((one) => one.readyState > 0)))
+  await page.screenshot({ path: `${process.env.E2E_SHOTS ?? '/tmp'}/videos.png` })
+  await page.setViewportSize({ width: 390, height: 844 })
+  if ((await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)) > 0) throw new Error('the videos make the page too wide on a phone')
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await tick('preview-tests')
+  await page.waitForTimeout(1500)
+  is(asked().length, 1, 'recordings after a second look')
+  await videos.getByRole('button', { name: 'Record again' }).click()
+  await until('your click records again', async () => asked().length === 2, 15_000)
+  await videos.getByRole('button', { name: 'Stop recording' }).click()
+  await videos.getByRole('button', { name: 'Record the videos' }).waitFor()
 })
 
 await scene('The chat with Claude has the window for itself: the test is in its own tab', async () => {

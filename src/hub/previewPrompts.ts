@@ -61,6 +61,38 @@ export const previewTestPrompt = (ticket: string, input: Record<string, string>,
     ENDING(previewShape(parts.shape)),
   ].join('\n\n')
 
+// Two videos of a finished test. It goes on in the session of that test, which knows the accounts, the screens and the selectors.
+export const previewVideoPrompt = (ticket: string, input: Record<string, string>, parts: Pick<PromptParts, 'limits'>): string => {
+  const dir = input.mediaDir ?? '~/pr-review-media/run'
+  return [
+    `Record two short videos of pull request #${input.number} (${input.pr}, "${input.title}", head commit ${input.sha}, ticket ${input.prTicket || ticket}) on its preview ${input.url}. A voice reads your text over them. ${ownerName()} watches them before reading the code, so they must show the whole change as a user sees it. This is not a new test: do not write a case list or a test report.`,
+    `Its test on the preview is finished. The cases:\n${input.cases ?? ''}`,
+    [
+      'The two videos:',
+      `1. ${dir}/flag-on.mp4, kind "new": the feature with its flag ON. Walk the whole flow in the order a real user meets it, and show everything new this pull request adds, on every screen it changes: each new button, menu item, window, message and state. Do the real actions and show their result. When the flow has two sides, such as the provider and the client, show both.`,
+      `2. ${dir}/flag-off.mp4, kind "off": the same account, the same screens and the same data with the flag OFF. Show that nothing new appears and that what was there before still works: open the same menus and do one or two of the old actions. Say on each screen what must not be there and that it is not.`,
+      `When the diff (\`gh pr diff ${input.number}\`) reads no feature flag, make only the first and say so in "note".`,
+    ].join('\n'),
+    [
+      'How to record:',
+      `- Work in the worktree of the test, ~/pr-review-work/preview/pr-${input.number} (make it as the test does when it is gone: a detached worktree of playwright-e2e from origin/main). Write one Playwright spec for each video and run it locally, with BASE_URL=${input.url} and API_URL unset, one worker, no retries, and a test timeout of 10 minutes. Never in CI.`,
+      `- The recorder is ${input.videoTool ?? '~/.pr-review/preview-video.cjs'}. Load it with require (or createRequire): const { tell, setFlag } = require('…').`,
+      "- await tell({ page, out, title, subtitle, flag, beats }) records one video. title: a few words on what the video shows. subtitle: the pull request number. beats: a list of { say, do, page }. say is the sentence the voice reads and the caption shows, at most 220 characters. do is an async function that gets { page, click, type, to, wait, zoom }: click(locator) and type(locator, text) move a visible pointer there first, to(locator) only points, zoom(locator, 1.5) moves the camera closer and zoom() moves it back. page in a beat is another page, for the other side of the flow. A beat lasts as long as its sentence, so do not add waits for the voice.",
+      '- Use test.use({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 2 }), and the same for each context you open yourself, so the text is sharp.',
+      '- Sign in, close banners and make the data before you call tell: only the feature itself is on the video. Start each video on the screen where the feature lives.',
+      "- The flag: const flag = await setFlag(page.context(), 'FLAG_KEY', true or false) before you sign in, on every context you use, and pass it to tell. It changes only what this browser is told, so nobody else on demo sees it; never open or close the flag itself for the videos. It works for a flag the frontend reads. A flag of the backend that the feature needs stays open for the test vendor as the test left it.",
+      '- Check with expect inside the beats what each sentence claims, also what must NOT be there. A sentence that is not true on the screen must stop the recording. Watch for errors on the page too.',
+      '- Use the accounts of the test. Give people and businesses on screen names that read well.',
+    ].join('\n'),
+    'The spoken text: plain short English for a person who does not know the code, one idea in each sentence, what the user does and what they see. No case ids, component names, flag keys or selectors. Eight to sixteen beats, 60 to 150 seconds for the first video, 40 to 90 for the second. The first sentence says what the feature is for.',
+    `Look at your own videos before you finish: take a few frames of each (ffmpeg -ss … -frames:v 1, into your worktree, not into ${dir}) and read them. Record again when a screen is still loading, a window covers what you talk about, or a sentence and the picture do not match. Leave only the finished .mp4 files in ${dir}.`,
+    'When something is broken, above all in the second video, do not hide it: say it in "problem" of that video in one plain sentence, and show it. Do not fix product code, create tickets or write in Slack.',
+    ...(input.voice === 'no' ? ['The voice could not be installed on this machine, so the videos have captions only. Say so in "note".'] : []),
+    parts.limits,
+    ENDING('{"videos": [{"kind": "new" | "off", "file": "flag-on.mp4", "title": "what it shows, one line", "seconds": 90, "problem": "what is broken in it, one sentence, or empty"}], "note": "only what the reader must know, such as no flag in this pull request, or why a video is missing; or empty"}'),
+  ].join('\n\n')
+}
+
 export const previewFixPrompt = (ticket: string, input: Record<string, string>, parts: Pick<PromptParts, 'limits'>): string =>
   [
     `Fix one bug that the dev test found on the preview of pull request #${input.number} (${input.pr}). ${ownerName()} clicked "Fix it in this PR" for case ${input.case}: ${input.title}`,

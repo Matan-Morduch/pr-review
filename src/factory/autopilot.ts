@@ -31,7 +31,7 @@ export const ACTIONS: ActionRow[] = [
   { id: 'next-slices', name: 'Start the next part of the plan', note: 'when a part opens its draft PR, before you review it', levels: ALL, start: 'ask', ownSwitch: true },
   { id: 'restack', name: 'Update PRs after a merge', note: 'when the PR below it was merged · pushes the updated branch · stops when two changes do not fit together', levels: ALL, start: 'ask' },
   { id: 'prepare', name: 'Prepare the next review of each stack', note: 'changes nothing · once per version of a PR, after its checks passed and Claude checked it first', levels: ['self', 'never'], start: 'self' },
-  { id: 'preview-test', name: 'Test frontend PRs on their preview', note: 'before you review, after Claude checked it first · one at a time · writes test data on demo only', levels: ALL, start: 'self' },
+  { id: 'preview-test', name: 'Test frontend PRs on their preview', note: 'before you review, after Claude checked it first · one at a time · then two short videos when all passed · writes test data on demo only', levels: ALL, start: 'self' },
   { id: 'merge', name: 'Merge', note: 'only one at a time, after you approve', levels: ['never'], start: 'never' },
 ]
 

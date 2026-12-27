@@ -77,6 +77,7 @@ const JOB_POLICY: Record<JobKind, RunPolicy> = {
   'e2e-ship': E2E_SHIP,
   comment: oneWrite({ linear: COMMENT }),
   'preview-test': LOCAL_TEST,
+  'preview-video': LOCAL_TEST,
   'preview-fix': ONE_BRANCH,
 }
 

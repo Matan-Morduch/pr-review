@@ -44,3 +44,9 @@
 .pt-merging.done { color: var(--green); }
 .pt-merge-note { font-style: normal; font-size: var(--text-small); color: var(--orange); }
 .pt-confirm { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); font-size: var(--text-small); }
+.pt-videos { display: grid; gap: var(--sp-8); }
+.pt-videos p { margin: 0; font-size: var(--text-small); }
+.pt-video-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: var(--sp-12); }
+.pt-video-row figure { margin: 0; display: grid; gap: var(--sp-4); align-content: start; min-width: 0; }
+.pt-video-row video { width: 100%; aspect-ratio: 16 / 10; background: var(--card); border-radius: var(--r-group); }
+.pt-video-row figcaption { font-size: var(--text-small); overflow-wrap: anywhere; }

@@ -14,6 +14,7 @@ import { isDown, type Machine, machineById, machineOfProject } from './machines.
 import { placeDatabaseWork, withVpnReason } from './vpn.ts'
 import { needsDatabase } from '../src/hub/vpn.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
+import { videoToolOn } from './previewVideo.ts'
 import { readTranscript, repoRoot, syncTool } from './vm.ts'
 import { jobWrite } from '../src/factory/activity/jobWrites.ts'
 import { devtestBadges, isTestRepo, mediaDirOf } from '../src/hub/devtest.ts'
@@ -246,7 +247,7 @@ const start = async (job: Job): Promise<void> => {
     const session = kept && kept.cwd === cwd ? { sessionId: kept.sessionId, resume: true } : { sessionId: randomUUID(), resume: false }
     await changeJob(job.id, (before) => ({ ...before, sessionId: session.sessionId, cwd, machine: machine.id }))
     const suite = e2e ? await e2eSetup(job, machine, hubProject?.title ?? '') : null
-    const input = { ...job.input, mediaDir: mediaDirOf(job.id), ...(job.kind === 'improvements' ? { known: await knownImprovements(job.ticket) } : {}), ...(suite?.input ?? {}) }
+    const input = { ...job.input, mediaDir: mediaDirOf(job.id), ...(job.kind === 'improvements' ? { known: await knownImprovements(job.ticket) } : {}), ...(suite?.input ?? {}), ...(job.kind === 'preview-video' ? await videoToolOn(machine.host) : {}) }
     if (suite) await changeJob(job.id, (before) => ({ ...before, input: { ...before.input, ...suite.kept } }))
     const task = jobPrompt({ ...job, input }, settings, demoTool)
     const prompt = job.retryReason !== undefined ? retryPrompt(task, job.retryReason) : task
@@ -427,7 +428,7 @@ export const retryAgent = async (body: Record<string, unknown>) => {
   return { ok: true }
 }
 
-const MEDIA_KINDS = new Set<string>(['devtest', 'verify', 'investigate', 'fix', 'e2e-run', 'preview-test'])
+const MEDIA_KINDS = new Set<string>(['devtest', 'verify', 'investigate', 'fix', 'e2e-run', 'preview-test', 'preview-video'])
 
 // The suite's draft shows on its project, and the comment you ticked at gate C goes to the ticket job: both from your Ship click.
 const afterShip = async (job: Job): Promise<void> => {
