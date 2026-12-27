@@ -3,6 +3,6 @@ const DROPPED = /exited with code 255|client_loop: send disconnect|Broken pipe|C
 
 export const inPlainWords = (line: string): string => {
   if (!DROPPED.test(line)) return line
-  const host = /Claude on (\S+) exited/.exec(line)?.[1]
+  const host = /Claude on (.+?) exited/.exec(line)?.[1]
   return `the connection to ${host ?? 'the machine'} broke before Claude finished`
 }

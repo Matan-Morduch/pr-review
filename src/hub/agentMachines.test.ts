@@ -18,6 +18,11 @@ describe('which machine a Claude run is on', () => {
     expect(machineOfHost(null, machines, 'homebox')).toBe('homebox')
   })
 
+  it('a run on the app server is on the machine the app reaches without ssh', () => {
+    expect(machineOfHost(null, [...machines, { id: 'here', name: 'This Mac', host: 'local' }], 'laptop')).toBe('here')
+    expect(machineOfHost('local', [{ id: 'here', name: 'This Mac', host: 'local' }], 'laptop')).toBe('here')
+  })
+
   it('an unknown host is on no known machine', () => {
     expect(machineOfHost('elsewhere', machines, 'homebox')).toBeNull()
     expect(machineOfHost(null, machines, 'laptop')).toBeNull()

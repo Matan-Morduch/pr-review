@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import type { MachineInfo } from '../../api'
 import { isReady, type MachineLoad, recommendMachine } from '../../hub/machinePick'
-import { type MachineSettings, settingsText } from '../../hub/machineSettings'
+import { type MachineSettings, repoFolderFrom, settingsText } from '../../hub/machineSettings'
 import { DEFAULT_VPN_ADDRESS, vpnAddressOf } from '../../hub/vpn'
 import { checkMachineLoads, useMachines } from '../../lib/machines'
+import { LOCAL_HOST } from '../../lib/sshCommand'
 import { Btn, Group, Label, Pill, Row, showToast, type Tone, Trouble } from '../ui/kit'
 import { MachineItem, useMachineStates } from './MachineItem'
 import { Field, FormSheet, saveOr } from './parts'
@@ -63,7 +64,7 @@ const AddMachine = ({ add, onClose }: { add: (name: string, host: string, team: 
       onClose={onClose}
     >
       <Field label="Name">
-        <input autoFocus spellCheck={false} value={name} placeholder="homebox" onChange={(event) => setName(event.target.value)} />
+        <input autoFocus spellCheck={false} value={name} placeholder="dev-vm" onChange={(event) => setName(event.target.value)} />
       </Field>
       <Field label="Address for ssh" note={'What you type after "ssh". The machine needs the code of the repository, Claude Code, and gh signed in to GitHub.'}>
         <input spellCheck={false} value={host} placeholder="user@host" onChange={(event) => setHost(event.target.value)} />
@@ -80,18 +81,24 @@ const AddMachine = ({ add, onClose }: { add: (name: string, host: string, team: 
   )
 }
 
-const EditMachine = ({ machine, save, onClose }: { machine: MachineInfo; save: (id: string, settings: MachineSettings) => Promise<unknown>; onClose: () => void }) => {
+const EditMachine = ({ machine, found, save, saveFolder, onClose }: { machine: MachineInfo; found: string | null; save: (id: string, settings: MachineSettings) => Promise<unknown>; saveFolder: (name: string, folder: string | null) => Promise<unknown>; onClose: () => void }) => {
+  const [folder, setFolder] = useState(machine.repoFolder ?? '')
+  const typed = folder.trim()
   const [settings, setSettings] = useState<MachineSettings>({ ...(machine.useLast ? { useLast: true as const } : {}), ...(machine.cpuLimit === undefined ? {} : { cpuLimit: machine.cpuLimit }), ...(machine.vpnCheck === undefined ? {} : { vpnCheck: machine.vpnCheck }) })
   return (
     <FormSheet
-      title={machine.builtIn ? `${machine.name}: VPN check` : `${machine.name}: when Claude works here, CPU limit and VPN check`}
-      canSave={vpnReady(settings)}
+      title={`Settings of ${machine.name}`}
+      canSave={vpnReady(settings) && (typed === '' || repoFolderFrom(typed) !== null)}
       onSave={async () => {
         await save(machine.id, settings)
+        if (typed !== (machine.repoFolder ?? '')) await saveFolder(machine.name, typed || null)
         checkMachineLoads(false)
       }}
       onClose={onClose}
     >
+      <Field label="Folder of the code" note={found ? `Leave empty to let the app look for it. It found ${found}` : 'Leave empty to let the app look for it.'}>
+        <input spellCheck={false} value={folder} placeholder={found ?? '~/Projects/mono'} onChange={(event) => setFolder(event.target.value)} />
+      </Field>
       {!machine.builtIn && <OrderAndLimit settings={settings} change={setSettings} />}
       <VpnCheck settings={settings} change={setSettings} />
     </FormSheet>
@@ -109,8 +116,12 @@ export const Machines = () => {
     checkMachineLoads(true)
     return states.checkAgain()
   }
+  const addBack = async (machine: MachineInfo) => {
+    await machines.add(machine.name, machine.host, machine.account === 'team', { useLast: machine.useLast, cpuLimit: machine.cpuLimit, vpnCheck: machine.vpnCheck })
+    if (machine.repoFolder) await machines.setRepoFolder(machine.name, machine.repoFolder)
+  }
   const remove = async (machine: MachineInfo) => {
-    if (await saveOr(machines.remove(machine.id))) showToast(`Removed ${machine.name}.`, { label: 'Undo', run: () => saveOr(machines.add(machine.name, machine.host, machine.account === 'team', { useLast: machine.useLast, cpuLimit: machine.cpuLimit, vpnCheck: machine.vpnCheck })) })
+    if (await saveOr(machines.remove(machine.id))) showToast(`Removed ${machine.name}.`, { label: 'Undo', run: () => saveOr(addBack(machine)) })
   }
   return (
     <>
@@ -130,14 +141,15 @@ export const Machines = () => {
           const state = states.of.get(machine.id)
           const about = (
             <>
-              ssh {machine.host} · {machine.account === 'team' ? 'team account' : 'your account'}
+              {machine.host === LOCAL_HOST ? 'the app runs here' : `ssh ${machine.host}`} · {machine.account === 'team' ? 'team account' : 'your account'}
               {machine.builtIn ? ' · the default' : ''}
+              {load?.repoRoot && ` · code in ${load.repoRoot}`}
               {settingsText(machine) && ` · ${settingsText(machine)}`}
             </>
           )
           const buttons = (
             <>
-              <Btn look="ghost" onClick={() => setEditing(machine)} aria-label={machine.builtIn ? `VPN check of ${machine.name}` : `When Claude works here, CPU limit and VPN check of ${machine.name}`}>
+              <Btn look="ghost" onClick={() => setEditing(machine)} aria-label={`Settings of ${machine.name}`}>
                 Edit
               </Btn>
               {!machine.builtIn && (
@@ -190,7 +202,7 @@ export const Machines = () => {
         </>
       )}
       {adding && <AddMachine add={machines.add} onClose={() => setAdding(false)} />}
-      {editing && <EditMachine machine={editing} save={machines.setSettings} onClose={() => setEditing(null)} />}
+      {editing && <EditMachine machine={editing} found={machines.loads?.find((one) => one.id === editing.id)?.repoRoot ?? null} save={machines.setSettings} saveFolder={machines.setRepoFolder} onClose={() => setEditing(null)} />}
     </>
   )
 }

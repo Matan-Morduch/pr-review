@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import path from 'node:path'
+import { machineCalled } from '../src/hub/machineNames.ts'
 import { parseDeploy, parseDryRun } from '../src/deploy/changelog.ts'
 import {
   afterDeployed,
@@ -78,7 +79,7 @@ const projectsNow = async (): Promise<YoursProject[]> => {
   }
 }
 
-const machineOf = (machines: readonly Machine[], settings: DeploySettings): Machine | null => machines.find((machine) => machine.name.toLowerCase() === settings.machine.toLowerCase() || machine.id === settings.machine.toLowerCase()) ?? null
+const machineOf = (machines: readonly Machine[], settings: DeploySettings): Machine | null => machineCalled(settings.machine, machines)
 
 const sandboxProblem = (settings: DeploySettings): string | null => (SANDBOX && !settings.path.startsWith(`${path.resolve(SANDBOX)}/`) ? 'In the sandbox the anchor-deployment folder must be inside the sandbox folder' : null)
 

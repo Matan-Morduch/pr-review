@@ -9,8 +9,8 @@ const logs = (() => {
   } catch (error) {
     const text = String((error && error.stderr) || (error && error.message) || error)
     return /configuration.*investigate.*(not|does)/i.test(text) ? 'no investigate gcloud profile on this machine'
-      : /getAccessToken|serviceAccountTokenCreator/i.test(text) ? 'this machine may not act as the dev-vm identity yet'
-      : /PERMISSION_DENIED|logging\.logEntries\.list/i.test(text) ? 'the dev-vm identity has no logs permission on production yet'
+      : /getAccessToken|serviceAccountTokenCreator/i.test(text) ? 'this machine may not read the logs of production yet'
+      : /PERMISSION_DENIED|logging\.logEntries\.list/i.test(text) ? 'the account of this machine has no logs permission on production yet'
       : /ENOENT/.test(text) ? 'gcloud is not installed here'
       : 'gcloud failed: ' + text.split('\n').filter(Boolean).slice(-1)[0].slice(0, 160)
   }
@@ -28,7 +28,7 @@ const socket = net.connect({ host: '127.0.0.1', port: 6543 })
 let answered = false
 const done = (db) => { if (answered) return; answered = true; socket.destroy(); finish({ logs, db, tool }) }
 socket.setTimeout(4000, () => done('the database proxy does not answer on 127.0.0.1:6543'))
-const notRunning = 'the database proxy on dev-vm is not running: it waits for the database roles on production'
+const notRunning = 'the database proxy on this machine is not running: it waits for the database roles on production'
 socket.on('connect', () => socket.write(Buffer.from([0, 0, 0, 8, 4, 210, 22, 47])))
 socket.on('data', () => done('ok'))
 socket.on('close', () => done(notRunning))
