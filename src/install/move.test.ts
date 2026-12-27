@@ -47,6 +47,21 @@ describe.skipIf(process.platform !== 'darwin')('./install move and remove', { ti
     expect(at.list(path.join(at.homes.mac, 'Library', 'LaunchAgents'))).toEqual(['local.software-factory.plist'])
     expect(json(mac, 'current', 'environment.json').PR_REVIEW_MACHINE_NAME).toBe('This Mac')
     expect((await at.run('status')).code).toBe(0)
+
+    expect(at.list(vm).some((name) => name.startsWith('data-before-move-'))).toBe(true)
+    expect((await at.run('remove --data --yes', { input: 'delete my data\n' })).code).toBe(0)
+    expect(existsSync(mac)).toBe(false)
+    expect(existsSync(vm)).toBe(false)
+  })
+
+  it('says where a backup stays when the machine of before does not answer', async () => {
+    await onVm()
+    expect((await at.run('move --yes')).code).toBe(0)
+    at.flag('down-dev-vm')
+    const { code, out } = await at.run('remove --data --yes', { input: 'delete my data\n' })
+    expect(code).toBe(0)
+    expect(out).toContain('dev-vm did not answer. A backup from your move is still there')
+    expect(existsSync(at.folder(at.homes.mac))).toBe(false)
   })
 
   it('puts everything back when the move does not work', async () => {

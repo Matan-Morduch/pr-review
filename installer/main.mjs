@@ -411,7 +411,7 @@ const carry = async ({ state, from, to, port, id }) => {
     quiet()
     throw new Problem(`The move did not work. Your copy runs on ${nameOf(from)} again, as before.`)
   }
-  saveState({ ...state, host: to, port })
+  saveState({ ...state, host: to, port, movedFrom: [...new Set([...(state.movedFrom ?? []), from])] })
   busy('Switching the old copy off')
   const old = await work(from, 'retire', { name }).catch((error) => ({ problem: error.message }))
   quiet()
@@ -434,9 +434,12 @@ const remove = async () => {
     if (host !== null) await work(null, 'dropTunnel', { name })
     const hasApp = IS_MAC && state.appPrint && addressOf(appFile(name)) === addressAt(port)
     if (hasApp) dropApp(name)
+    const kept = []
+    if (options.data) for (const old of state.movedFrom ?? []) await work(old, 'dropMoved', { name }).catch(() => kept.push(old))
     rmSync(stateFile(), { force: true })
     quiet()
     done(`Removed from ${nameOf(host)}`, hasApp ? 'and from Applications' : '')
+    for (const old of kept) warn(`${nameOf(old)} did not answer. A backup from your move is still there: ~/${path.basename(places.root)}/data-before-move-…`)
     if (left.hasData) say(`  Your data: ${left.data}${host === null ? '' : ` on ${host}`}`)
     say(`  To install it again: ${command()}. If you do not want to, you can also delete ${CLONE}`)
   })

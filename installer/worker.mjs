@@ -597,6 +597,14 @@ const commands = {
     return { data: places.data, hasData: listed(places.data).length > 0 }
   },
 
+  // What a move left on the machine the copy came from. A copy that somebody runs there now keeps everything of its own.
+  async dropMoved(places) {
+    for (const name of listed(places.root).filter((one) => one.startsWith('data-before-move-'))) rmSync(path.join(places.root, name), { recursive: true, force: true })
+    if (!existsSync(places.current) && listed(places.data).length === 0) rmSync(places.backups, { recursive: true, force: true })
+    if (existsSync(places.root) && listed(places.root).length === 0) rmdirSync(places.root)
+    return {}
+  },
+
   async clean(places) {
     clearHalfDone(places)
     return {}
