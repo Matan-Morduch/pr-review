@@ -18,7 +18,7 @@ const TIERS: Record<string, Tier> = {
   orchestrator: 'one-write', 'orchestrator-lead': 'code', 'merge-judge': 'read', 'merge-fix': 'code', 'merge-checks': 'code', 'herdr-session': 'code',
   'job:devtest': 'test-writes', 'job:verify': 'test-writes', 'job:investigate': 'read', 'job:monitor': 'read', 'job:replies': 'read', 'job:spec-sync': 'read', 'job:improvements': 'read', 'job:done-report': 'read', 'job:research': 'read',
   'job:chat': 'ask', 'job:handover': 'one-write', 'job:ask': 'one-write', 'job:ticket': 'one-write', 'job:fix': 'code', 'job:revert': 'code', 'job:build': 'code', 'job:implement': 'code',
-  'job:e2e-run': 'qa-e2e', 'job:e2e-ship': 'qa-e2e', 'job:comment': 'one-write', 'job:preview-test': 'local-test', 'job:preview-fix': 'one-branch',
+  'job:e2e-run': 'qa-e2e', 'job:e2e-ship': 'qa-e2e', 'job:comment': 'one-write', 'job:preview-test': 'local-test', 'job:preview-video': 'local-test', 'job:preview-fix': 'one-branch',
   'work:design': 'read', 'work:check': 'read', 'work:understand': 'read', 'work:clarify': 'read', 'work:idea-decide': 'read', 'work:idea-ticket': 'read', 'work:resolve-reply': 'read', 'work:task-plan': 'read', 'work:investigate': 'read',
   'work:reply': 'one-write', 'work:create-ticket': 'one-write', 'work:close': 'one-write',
   'work:specify': 'code', 'work:answer': 'code', 'work:plan': 'code', 'work:split': 'code', 'work:fix': 'code', 'work:launch': 'code', 'work:ask': 'code', 'work:task-run': 'code',

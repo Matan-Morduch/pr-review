@@ -9,12 +9,12 @@ import type { ActionId } from '../factory/autopilot'
 import { parseFound } from './improvements'
 import { untrusted, UNTRUSTED_RULE } from '../lib/untrusted'
 import { e2ePrompt, e2eSummary, isE2eKind } from './featureE2e'
-import { previewFixPrompt, previewTestPrompt } from './previewPrompts'
+import { previewFixPrompt, previewTestPrompt, previewVideoPrompt } from './previewPrompts'
 import { previewLaneOf } from './previewTest'
 import { ownerName } from '../lib/owner'
 import { bugFlow } from '../work/bugFlow'
 
-export type JobKind = 'devtest' | 'investigate' | 'handover' | 'fix' | 'verify' | 'ticket' | 'ask' | 'replies' | 'spec-sync' | 'improvements' | 'done-report' | 'monitor' | 'chat' | 'research' | 'build' | 'implement' | 'revert' | 'e2e-run' | 'e2e-ship' | 'comment' | 'preview-test' | 'preview-fix'
+export type JobKind = 'devtest' | 'investigate' | 'handover' | 'fix' | 'verify' | 'ticket' | 'ask' | 'replies' | 'spec-sync' | 'improvements' | 'done-report' | 'monitor' | 'chat' | 'research' | 'build' | 'implement' | 'revert' | 'e2e-run' | 'e2e-ship' | 'comment' | 'preview-test' | 'preview-fix' | 'preview-video'
 
 export type JobState = 'queued' | 'running' | 'done' | 'failed'
 
@@ -75,6 +75,7 @@ export const JOB_TITLE: Record<JobKind, string> = {
   comment: 'Comment on the ticket',
   'preview-test': 'Test on the preview',
   'preview-fix': 'Fix a bug from the preview test',
+  'preview-video': 'Record the preview videos',
 }
 
 
@@ -322,9 +323,10 @@ const PROMPTS: Record<JobKind, PromptOf> = {
     ].join('\n\n'),
   'preview-test': (ticket, input) => previewTestPrompt(ticket, input, { limits: LIMITS, shape: DEVTEST_SHAPE, writing: WRITING_RULE, media: mediaRule }),
   'preview-fix': (ticket, input) => previewFixPrompt(ticket, input, { limits: LIMITS }),
+  'preview-video': (ticket, input) => previewVideoPrompt(ticket, input, { limits: LIMITS }),
 }
 
-const DEMO_KINDS: JobKind[] = ['devtest', 'investigate', 'verify', 'e2e-run', 'preview-test']
+const DEMO_KINDS: JobKind[] = ['devtest', 'investigate', 'verify', 'e2e-run', 'preview-test', 'preview-video']
 
 export const usesDemo = (kind: JobKind): boolean => DEMO_KINDS.includes(kind)
 
@@ -429,6 +431,10 @@ export const jobSummary = (job: Job): string => {
       return e2eSummary(job)
     case 'comment':
       return `${result.done === true ? 'commented' : 'not commented'}: ${text(result.detail)}`
+    case 'preview-video': {
+      const made = list(result.videos).length
+      return `${made === 0 ? 'no video' : made === 1 ? '1 video' : `${made} videos`}${text(result.note) ? ` · ${text(result.note)}` : ''}`
+    }
     case 'preview-fix':
       return `${result.pushed === true ? `pushed ${text(result.commit).slice(0, 7)}` : 'not pushed'} · ${text(result.summary)}`
   }
@@ -448,7 +454,7 @@ export const needsYou = (job: Job): boolean => {
   const result = job.result
   if (isE2eKind(job.kind)) return true
   if (job.kind === 'comment') return result.done !== true
-  if (job.kind === 'preview-test' || job.kind === 'preview-fix') return false
+  if (job.kind === 'preview-test' || job.kind === 'preview-fix' || job.kind === 'preview-video') return false
   if (job.kind === 'devtest' || job.kind === 'fix' || job.kind === 'build' || job.kind === 'implement' || job.kind === 'revert' || job.kind === 'research' || job.kind === 'done-report') return true
   if (job.kind === 'verify') return result.fixed !== true && !(waitsForRollout(job) && rolloutTriesOf(job) < MAX_ROLLOUT_TRIES)
   if (job.kind === 'handover') return result.done !== true
@@ -528,7 +534,7 @@ export const DAILY: { kind: JobKind; hours: number[]; needsChannel: boolean }[] 
 const BUG_KINDS: JobKind[] = ['investigate', 'fix', 'handover', 'verify', 'chat', 'research', 'build', 'implement', 'revert']
 
 // The jobs of a feature E2E suite go on in one session, so a run again and the ship know the plan and the run before.
-export const keepsSession = (kind: JobKind): boolean => (BUG_KINDS.includes(kind) && kind !== 'verify') || isE2eKind(kind) || kind === 'preview-test' || kind === 'preview-fix'
+export const keepsSession = (kind: JobKind): boolean => (BUG_KINDS.includes(kind) && kind !== 'verify') || isE2eKind(kind) || kind === 'preview-test' || kind === 'preview-fix' || kind === 'preview-video'
 
 export const laneOf = (job: Pick<Job, 'kind' | 'subject' | 'input'>): string => previewLaneOf(job) ?? (job.kind === 'verify' ? ((job.input.bugs ?? '').split(/[\s,]+/).find(Boolean) ?? job.subject) : job.subject)
 

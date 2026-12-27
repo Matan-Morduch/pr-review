@@ -257,6 +257,8 @@ export interface PreviewTest {
   autoRuns?: string[]
   // Your Fix conflicts with Claude: the merge queue's own conflict fix, run in the PR's session. run is the key of that run.
   conflictFix?: ConflictFix | null
+  // The job that made its two videos, and the commit they show. An empty job: the PR was merged or closed before they could start.
+  videos?: { job: string; sha: string } | null
 }
 
 export interface ConflictFix {

@@ -44,6 +44,7 @@ import {
   waitingSinceAfter,
   withFoundMedia,
 } from '../src/hub/previewTest.ts'
+import { videoRequest, type VideosShown, videosShown, videosStartNow } from '../src/hub/previewVideos.ts'
 import { parseFixAnswer } from '../src/hub/mergeDecision.ts'
 import { formatPrRef, type PrRef } from '../src/lib/prRef.ts'
 import { isPaused, noteRun } from './autopilot.ts'
@@ -54,6 +55,7 @@ import { allMachines, isDown, type Machine, machineOfProject } from './machines.
 import { mediaFilesOf } from './media.ts'
 import { fixConflictsFor } from './mergeQueue.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
+import { getVoice } from './previewVideo.ts'
 import { registerTimer } from './timers.ts'
 import { runRemoteNode, syncTool } from './vm.ts'
 
@@ -228,7 +230,49 @@ export const testedOf = async (tests: Record<string, PreviewTest>) => {
   )
 }
 
+const videoJobOf = async (test: PreviewTest): Promise<PreviewJob | null> => {
+  const job = test.videos?.job ? (await allJobs()).find((candidate) => candidate.id === test.videos?.job) : undefined
+  return job ? asPreviewJob(job) : null
+}
+
+// A new test makes the videos of the one before it old, and both use the same accounts.
+const stopVideos = async (test: PreviewTest): Promise<void> => {
+  const job = await videoJobOf(test)
+  if (job && (job.state === 'queued' || job.state === 'running')) await stopJob(test.ticket, { id: job.id })
+}
+
+// PRs whose machine gets the voice first. In memory: after a restart the videos start again, by themselves or with your click.
+const preparing = new Set<string>()
+
+const startVideos = async (test: PreviewTest, by: Job['by']): Promise<void> => {
+  if (preparing.has(test.pr)) return
+  preparing.add(test.pr)
+  try {
+    await getVoice((await machineOfProject(test.ticket)).host)
+  } finally {
+    preparing.delete(test.pr)
+  }
+  const now = (await read()).tests[test.pr]
+  // Meanwhile a new test began.
+  if (!now || now.startedAt !== test.startedAt || now.testedSha !== test.testedSha || now.phase !== 'testing' || isWorking(now, await jobsOf(now))) return
+  const job = await addJob(test.ticket, videoRequest(test, linesOf(test, await jobsOf(test))), by)
+  if (!job) throw new HttpError(409, 'The videos could not start')
+  await changeTest(test.pr, (before) => ({ ...before, videos: { job: job.id, sha: test.testedSha } }))
+  void pump(test.ticket).catch((error: unknown) => console.error(`[pr-review] the videos of ${test.pr} could not start`, error))
+}
+
+const makeVideos = async (ref: PrRef) => {
+  const test = await testOf(ref)
+  if (test.phase !== 'testing' || isWorking(test, await jobsOf(test))) throw new HttpError(409, 'Wait until the test has finished')
+  const pr = await githubRest<GithubPr>(`/repos/${test.repo}/pulls/${test.number}`)
+  if (pr.state !== 'open' || pr.merged) throw new HttpError(409, 'Only an open PR has a preview to record')
+  if (pr.head.sha !== test.testedSha) throw new HttpError(409, 'The PR has a new commit since this test: Test again first')
+  void startVideos(test, 'you').catch((error: unknown) => console.error(`[pr-review] the videos of ${test.pr} could not start`, error))
+  return viewOf(ref)
+}
+
 const startRun = async (test: PreviewTest, sha: string, request = runRequest(test, sha), by: Job['by'] = test.auto ? 'app' : 'you'): Promise<void> => {
+  await stopVideos(test)
   const job = await addJob(test.ticket, request, by, test.auto ? 'preview-test' : undefined)
   if (!job) throw new HttpError(409, 'The preview test could not start')
   await changeTest(test.pr, (before) => ({ ...before, phase: 'testing', testedSha: request.input.sha ?? sha, runs: before.runs.includes(job.id) ? before.runs : [...before.runs, job.id], waitingSince: null }))
@@ -267,6 +311,7 @@ const checkAndStart = async (ref: PrRef, { anyway = false, by = 'you' }: { anywa
   if (pr.state !== 'open' || pr.merged) throw new HttpError(409, 'Only an open PR is tested on its preview')
   const before = stored.tests[key]
   if (before && isWorking(before, await jobsOf(before))) throw new HttpError(409, 'Its preview test is still working')
+  if (before) await stopVideos(before)
   const titleTicket = TICKET.exec(pr.title)?.[0] ?? ''
   const ticket = project?.ticket ?? titleTicket
   if (!ticket) throw new HttpError(409, 'The PR names no ticket, so the app does not know its project')
@@ -436,7 +481,7 @@ export const viewOf = async (ref: PrRef) => {
   const [stored, comment, files] = await Promise.all([read(), previewComment(ref).catch(() => null), filesOfPr(ref)])
   const test = stored.tests[key] ?? null
   const base = { offered: offersPreviewTest(repoOf(ref), comment, files), url: comment?.url ?? null }
-  if (!test) return { ...base, soon: base.offered ? await soonOf(ref).catch(() => null) : null, test: null, lines: [], removed: [], working: false, mergeEnabled: false, score: '', runs: [], conflictFix: null }
+  if (!test) return { ...base, soon: base.offered ? await soonOf(ref).catch(() => null) : null, test: null, lines: [], removed: [], working: false, mergeEnabled: false, score: '', runs: [], conflictFix: null, videos: null }
   const jobs = await jobsOf(test)
   const finished = jobs.filter((job) => test.runs.includes(job.id) && job.state === 'done')
   const found = Object.fromEntries(await Promise.all(finished.map(async (job) => [job.id, await mediaFilesOf(job.id)] as const)))
@@ -444,8 +489,10 @@ export const viewOf = async (ref: PrRef) => {
   const every = linesOf({ ...test, removed: [] }, jobs)
   const resolving = conflictRunning(test.conflictFix)
   const working = isWorking(test, jobs) || test.phase === 'checking' || (test.phase === 'waiting' && !blockedByConflict(test)) || resolving
+  const video = await videoJobOf(test)
+  const videos: VideosShown | null = preparing.has(test.pr) ? { state: 'making', job: '' } : videosShown(test, video, video?.state === 'done' ? await mediaFilesOf(video.id) : [], working)
   const runs = test.runs.flatMap((id) => jobs.filter((job) => job.id === id)).map((job) => ({ id: job.id, state: job.state, sha: job.input.sha ?? '', retest: Boolean(job.input.only), runUrl: typeof job.result?.runUrl === 'string' ? job.result.runUrl : '', failure: job.state === 'failed' ? (job.answer ?? '').split('\n')[0].slice(0, 200) : '' }))
-  return { ...base, soon: null, test, lines, removed: every.filter((line) => test.removed.includes(line.id)).map((line) => ({ id: line.id, title: line.title })), working, mergeEnabled: test.phase === 'testing' && mergeEnabled(lines, working), score: scoreOf(lines), runs, conflictFix: conflictFixShown(test, resolving) }
+  return { ...base, soon: null, test, lines, removed: every.filter((line) => test.removed.includes(line.id)).map((line) => ({ id: line.id, title: line.title })), working, mergeEnabled: test.phase === 'testing' && mergeEnabled(lines, working), score: scoreOf(lines), runs, conflictFix: conflictFixShown(test, resolving), videos }
 }
 
 // Every 30 s: a test waiting for its preview starts once the preview runs the head commit; after a pushed fix the retest starts by itself.
@@ -456,6 +503,12 @@ const tick = async () => {
     try {
       if (test.phase === 'testing') {
         const jobs = await jobsOf(test)
+        if (videosStartNow(test, jobs, linesOf(test, jobs), Date.now()) && !preparing.has(test.pr) && !(await isPaused())) {
+          const open = await githubRest<GithubPr>(`/repos/${test.repo}/pulls/${test.number}`)
+          if (open.state === 'open' && !open.merged && open.head.sha === test.testedSha) void startVideos(test, 'app').catch((error: unknown) => console.error(`[pr-review] the videos of ${test.pr} could not start`, error))
+          else await changeTest(test.pr, (before) => ({ ...before, videos: { job: '', sha: test.testedSha } }))
+          continue
+        }
         if (!linesOf(test, jobs).some((line) => line.fix?.stage === 'pushed') || isWorking(test, jobs)) continue
       }
       const pr = await githubRest<GithubPr>(`/repos/${test.repo}/pulls/${test.number}`)
@@ -495,6 +548,11 @@ export const previewTestRoute = async (method: string, url: URL, body: () => Pro
   if (url.pathname === '/preview-test/line') return editLine(ref, given)
   if (url.pathname === '/preview-test/fix') return fixLine(ref, given)
   if (url.pathname === '/preview-test/retest-line') return retestLine(ref, given)
+  if (url.pathname === '/preview-test/videos') return makeVideos(ref)
+  if (url.pathname === '/preview-test/stop-videos') {
+    await stopVideos(await testOf(ref))
+    return viewOf(ref)
+  }
   if (url.pathname === '/preview-test/stop') return stopTest(ref)
   if (url.pathname === '/preview-test/fix-conflicts') return fixConflicts(ref)
   throw new HttpError(404, 'Not found')
