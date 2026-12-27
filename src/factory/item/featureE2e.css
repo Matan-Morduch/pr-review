@@ -7,6 +7,4 @@
 .sf-e2e-machine { display: flex; align-items: center; gap: var(--sp-8); }
 .sf-e2e-not-ready { color: var(--red); }
 .sf-e2e-ci a { font-variant-numeric: tabular-nums; }
-.sf-e2e-says { display: flex; flex-direction: column; gap: var(--sp-4); margin: 0; padding: 0; list-style: none; }
-.sf-e2e-says b { font-weight: 600; }
 .sf-e2e-failed { color: var(--red); }
