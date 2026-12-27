@@ -155,19 +155,28 @@ export const makeComputers = async () => {
   git(root, 'clone', '-q', path.join(root, 'origin.git'), 'teammate')
 
   const port = await freePort()
-  const env = { HOME: homes.mac, PATH: searchPath, SHELL: '/bin/bash', USER: 'dana', LANG: 'en_US.UTF-8', FAKE_ROOT: root, LSREGISTER: path.join(bin, 'lsregister'), SOFTWARE_FACTORY_WAIT_SECONDS: '4' }
-  const run = (words: string, { input = '', stopAfterMs = 0 } = {}): Promise<Said> =>
+  const log = () => readFileSync(path.join(root, 'log'), 'utf8')
+  const env = { HOME: homes.mac, PATH: searchPath, SHELL: '/bin/bash', USER: 'dana', LANG: 'en_US.UTF-8', FAKE_ROOT: root, LSREGISTER: path.join(bin, 'lsregister'), SOFTWARE_FACTORY_WAIT_SECONDS: '10' }
+  const run = (words: string, { input = '', stopAt = '' } = {}): Promise<Said> =>
     new Promise((resolve) => {
-      const child = execFile(path.join(clone, 'install'), words.split(' ').filter(Boolean), { env, cwd: root }, (_error, stdout, stderr) => resolve({ code: child.exitCode ?? 1, out: stdout + stderr }))
+      const child = execFile(path.join(clone, 'install'), words.split(' ').filter(Boolean), { env, cwd: root }, (_error, stdout, stderr) => {
+        clearInterval(looking)
+        resolve({ code: child.exitCode ?? 1, out: stdout + stderr })
+      })
       child.stdin?.end(input)
-      if (stopAfterMs) setTimeout(() => child.kill('SIGINT'), stopAfterMs)
+      const looking = setInterval(() => {
+        if (!stopAt || !log().includes(stopAt)) return
+        clearInterval(looking)
+        child.kill('SIGINT')
+      }, 100)
     })
 
   return {
     root, clone, homes, port, run, git,
     flag: (name: string, on = true) => (on ? writeFileSync(path.join(root, name), '') : rmSync(path.join(root, name), { force: true })),
     runs: (list: unknown[]) => writeFileSync(path.join(root, 'runs.json'), JSON.stringify(list)),
-    log: () => readFileSync(path.join(root, 'log'), 'utf8'),
+    log,
+    clearLog: () => writeFileSync(path.join(root, 'log'), ''),
     folder: (home: string, name = '.software-factory') => path.join(home, name),
     list: (folder: string) => (existsSync(folder) ? readdirSync(folder).sort() : []),
     build: async () => ((await (await fetch(`http://127.0.0.1:${port}/api/version`)).json()) as { build: string }).build,

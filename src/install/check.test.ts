@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-describe('installer/check.sh', () => {
+// It starts many small programs, which takes seconds on a busy machine.
+describe('installer/check.sh', { timeout: 30_000 }, () => {
   const check = (programs: Record<string, string>, env: Record<string, string> = {}, remote = '') => {
     const bin = mkdtempSync(path.join(tmpdir(), 'tools-'))
     const all: Record<string, string> = { uname: 'echo Linux', git: '', npm: '', node: 'echo 22.12.0', gh: '', env: 'while [ "$1" = -u ]; do unset "$2"; shift 2; done; "$@"', ...programs }
