@@ -36,6 +36,7 @@ import { loadOrchestrators } from './orchestrator.ts'
 import { allResults, searchField, type SearchPage } from './searchPages.ts'
 import { DATA_DIR, HttpError, readJson, unreadableFiles, writeJson } from './store.ts'
 import { foldAuditFact } from './foldAudit.ts'
+import { previewFacts } from './autoPreview.ts'
 import { preReviewFacts } from './preReview.ts'
 import { ruleProposalFacts } from './ruleProposals.ts'
 import { timerStates } from './timers.ts'
@@ -283,6 +284,7 @@ const gatherFacts = async (): Promise<{ facts: InboxFacts; loading: string[] }> 
     vpnDown: await settled('The VPN checks', vpnDownNow(), []),
     timers: timerStates(),
     preReview: await settled('Claude’s first checks', preReviewFacts(projects, hub.value?.viewer ?? ''), {}),
+    previewTests: await settled('The tests on a preview', previewFacts(projects, hub.value?.viewer ?? ''), {}),
     ...autopilot,
     foldAudit: await settled('The daily check of a folded step', foldAuditFact(), undefined),
     ruleProposals: await settled('The proposed review rules', ruleProposalFacts(), undefined),

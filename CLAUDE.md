@@ -86,7 +86,7 @@ A project is the parent ticket; a sub-ticket never looks like a project. A ticke
    - Activity: the open run, the view and the filter of the log (URL); a half-written message to a run (`pr-review.drafts`); messages that wait for a run to end (server, `waitingMessage` of a job in `data/jobs.json`, `data/run-messages.json` for a PR)
    - Work: the project it is filtered on (URL, `in=`), the choice of the Show menu (URL, `filter=`), which projects are open (`pr-review.work-open`), also under Pull requests and Tickets (`pr-review.lists-open`); a half-written answer in a row (`pr-review.inbox-answers`)
    - Settings › Review › How Claude prepares a review: the half-edited rules (`pr-review.drafts`); the owner's version of the rules, the extra rule and the corrections left out (server, `data/order-rules.json`); the rules each order was sent (server, `data/order-rules-sent/`); the pull request typed under Try on a pull request (`pr-review.drafts`) and the last try (server, `data/order-try.json`)
-   - a preview dev test: its list, removed and added lines, Not a bug marks and fixes (server, `data/preview-tests.json`); the half-written Also test… text (`pr-review.drafts`)
+   - a preview dev test: its list, removed and added lines, Not a bug marks and fixes, and which ready PRs were looked at for a test by itself (`seen`, `autoSince`) (server, `data/preview-tests.json`); the half-written Also test… text (`pr-review.drafts`)
    - the machines whose Claude sessions are unfolded on Settings › Connections (`pr-review.machine-sessions-open`)
    - the flows opened on Settings › How to use (`pr-review.how-to-use-open`)
    - the message of the deploy sheet (`pr-review.deploy-message`); the typed confirmation and `--force` are never kept, on purpose
@@ -182,6 +182,7 @@ Every Claude run has a tier (`src/lib/runPolicy.ts`): what it may write is enfor
 - A step folds only when Claude tagged it `mechanical` **and** `src/factory/mechanical.ts` proves it. The proof is conservative: any doubt is "not proven" with a reason, never a guess. When you widen it, first add the tricky case that must stay open to `src/factory/mechanical.test.ts`. Paths from Settings › Review › Always open are open whatever the proof says.
 - `server/reviewSteps.ts` judges the steps and keeps the proofs per order and commit (`data/step-proofs/`). If GitHub, the machine or the `git grep` does not answer, every step stays open.
 - `server/preReview.ts` starts real Claude runs on PRs of projects with Autopilot on, and a fix turn that pushes to your branch. Never start one to test it (`POST /api/pre-review/run`); test the rules in `src/factory/review/preReview.test.ts`. It must never hold a PR back for ever: each new reason to wait needs its way out there.
+- `server/autoPreview.ts` starts a real preview test of a ready frontend PR by itself, through the Autopilot row `preview-test`. Never start one to test it; the rules are in `src/hub/autoPreview.test.ts`, the whole way in the sandbox is `node e2e/factory/run.mjs --kept auto-preview`. It looks at GitHub only in the pass, never in a GET. The same rule holds: it must never hold a PR back for ever (`HOLD_MS`).
 - `POST /api/rule-proposals` with `yes` starts a run that opens a pull request. The requests that count as the same are decided in `src/factory/review/repeatRequests.ts`.
 
 ## Keyboard shortcuts

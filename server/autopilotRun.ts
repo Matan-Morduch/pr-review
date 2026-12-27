@@ -3,6 +3,7 @@ import path from 'node:path'
 import { actingAs } from './actor.ts'
 import { automationState, onBugsPolled, pollProject, projectSwitch, setSwitch } from './automation.ts'
 import { startSlices } from './nextSlices.ts'
+import { lookAtPreviews, previewCandidatesOf, testPreviewNow } from './autoPreview.ts'
 import { prepareNow, preparesOf } from './prepareNext.ts'
 import { restackBusy, startStackUpdate } from './restack.ts'
 import { restackCandidates } from '../src/factory/restackWork.ts'
@@ -96,7 +97,7 @@ const restacks = async (project: string, policy: Policy): Promise<Candidate[]> =
   return restackCandidates(found, policy, { busy: restackBusy(found), tried })
 }
 
-const candidatesFor = async (project: string, policy: Policy): Promise<Candidate[]> => [...(await workCandidatesFor(project, policy)), ...(await slicesAsks(project, policy)), ...(await restacks(project, policy)), ...(project === STANDALONE ? [] : await preparesOf(project, policy))]
+const candidatesFor = async (project: string, policy: Policy): Promise<Candidate[]> => [...(await workCandidatesFor(project, policy)), ...(await slicesAsks(project, policy)), ...(await restacks(project, policy)), ...(project === STANDALONE ? [] : [...(await preparesOf(project, policy)), ...(await previewCandidatesOf(project, policy))])]
 
 const workCandidatesFor = async (project: string, policy: Policy): Promise<Candidate[]> => {
   if (project === STANDALONE) return policy.on ? alertCandidates() : []
@@ -151,6 +152,8 @@ const doIt = async (candidate: Pick<Candidate, 'doing' | 'project' | 'action' | 
     if (run) await ran(run)
     return
   }
+  // It may first wait for its preview, so the run is written down when it starts.
+  if (doing.type === 'preview-test') return testPreviewNow(doing, by)
   if (doing.type === 'slices') {
     await startSlices(doing.work, doing.slices, by)
     await ran(runKey(doing.work, false))
@@ -176,6 +179,8 @@ const noteFailure = async ({ title, project, action, key }: Candidate, error: un
 const pass = async (project: string): Promise<void> => {
   const store = await readAutopilot()
   const { policy, since } = await policyFor(project, store)
+  // GitHub not answering about previews must not stop the rest of the pass.
+  if (project !== STANDALONE) await lookAtPreviews(project, policy).catch((error: unknown) => console.error(`[pr-review] the previews of ${project} could not be looked at`, error))
   const all = await candidatesFor(project, policy)
   const wanted = new Set(all.map((candidate) => candidate.key))
   const queue = await readQueue()

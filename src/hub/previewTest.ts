@@ -96,6 +96,8 @@ interface MergeFacts {
   tested: boolean
   mergeEnabled: boolean
   notGreen: number
+  // New commits came after the test.
+  stale?: boolean
 }
 
 const linesWord = (count: number) => `${count} ${count === 1 ? 'line' : 'lines'}`
@@ -106,7 +108,7 @@ export const untestedMergeOf = (facts: MergeFacts & { offered: boolean; mine: bo
   if (facts.stage !== null || !facts.mine || !facts.offered) return null
   if (!facts.tested) return { label: 'Merge without testing', confirm: null }
   if (facts.mergeEnabled) return null
-  return { label: 'Merge anyway', confirm: `${facts.notGreen > 0 ? `${linesWord(facts.notGreen)} ${facts.notGreen === 1 ? 'is' : 'are'} not green.` : 'The preview test has not finished.'} ${QUEUE_LIKE_ANY}` }
+  return { label: 'Merge anyway', confirm: `${facts.notGreen > 0 ? `${linesWord(facts.notGreen)} ${facts.notGreen === 1 ? 'is' : 'are'} not green.` : facts.stale ? 'New commits came after its test.' : 'The preview test has not finished.'} ${QUEUE_LIKE_ANY}` }
 }
 
 export const mergeNoteOf = (facts: MergeFacts): string | null => {
@@ -250,6 +252,9 @@ export interface PreviewTest {
   notBug: string[]
   fixes: { case: string; job: string; at: string }[]
   startedAt: string
+  // This test started by itself, and when those of the last day did.
+  auto?: true
+  autoRuns?: string[]
   // Your Fix conflicts with Claude: the merge queue's own conflict fix, run in the PR's session. run is the key of that run.
   conflictFix?: ConflictFix | null
 }

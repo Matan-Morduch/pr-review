@@ -49,6 +49,7 @@ import { createPrGithub, keyOfPr, refOfKey } from './prGithub.ts'
 import { giveStepDeps, judgeSteps, reviewStepsRoute } from './reviewSteps.ts'
 import { keepSentRules, orderRulesRoute, skillForOrder, typesFirstText } from './orderRules.ts'
 import { orderTryRoute } from './orderTry.ts'
+import { previewsAfter } from './autoPreview.ts'
 import { afterPreReviewRun, isPreReviewFollowUp, preReviewFacts, preReviewRoute } from './preReview.ts'
 import { foldAuditRoute } from './foldAudit.ts'
 import { afterRule, isRuleFollowUp, ruleProposalsRoute } from './ruleProposals.ts'
@@ -656,6 +657,7 @@ const prepareFor = (ref: PrRef, sha: string, stackedBranches: string[]) =>
     recordOrder: upsertOrderEntry,
   })
 prepareWith({ prepare: prepareFor, gates: preReviewFacts })
+previewsAfter(preReviewFacts)
 
 // Commits that land while the page is closed. The hub already knows every head, so this asks GitHub nothing by itself.
 const FIRST_WAIT_S = 30 * 60

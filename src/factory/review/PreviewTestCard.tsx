@@ -3,6 +3,7 @@ import type { JobView } from '../../api'
 import { AskAboutBug } from '../../hub/AskAboutBug'
 import { bugContext } from '../../hub/devtest'
 import type { JobRequest } from '../../hub/jobs'
+import { isOldTest } from '../../hub/autoPreview'
 import { MediaStrip } from '../../hub/MediaViewer'
 import { blockedByConflict, cardActionsOf, CHECK_LABEL, type Check, type ConflictFixShown, galleryOf, type Line, type MergeStage, mergeNoteOf, notGreenOf, phaseWords, type PreviewTest, reviewCommentOf, untestedMergeOf } from '../../hub/previewTest'
 import { closeDraft, draftId, draftText, openDraft, writeDraft } from '../../lib/drafts'
@@ -16,6 +17,8 @@ import './previewTest.css'
 export interface PreviewView {
   offered: boolean
   url: string | null
+  // It starts by itself: what it waits for.
+  soon: string | null
   test: PreviewTest | null
   lines: Line[]
   removed: { id: string; title: string }[]
@@ -250,9 +253,7 @@ interface Props {
   mine: boolean
   onMerge: () => unknown
   merge: MergeStage
-  // Approve (when not yet) and start: the same as the bar's Approve · test on preview.
-  onStart: () => unknown
-  approved: boolean
+  headSha: string
   onAddToReview: (text: string) => unknown
   asked: readonly string[]
 }
@@ -290,7 +291,7 @@ const MergeAnyway = ({ offer, onMerge }: { offer: { label: string; confirm: stri
 }
 
 /** Before there is a test: one line in the list of the strip that starts it. */
-export const previewOffer = ({ control, mine, onMerge, merge, onStart, approved }: Pick<Props, 'control' | 'mine' | 'onMerge' | 'merge' | 'onStart' | 'approved'>): Notice | null => {
+export const previewOffer = ({ control, mine, onMerge, merge, onStart }: Pick<Props, 'control' | 'mine' | 'onMerge' | 'merge'> & { onStart: () => unknown }): Notice | null => {
   const { view } = control
   if (!view?.offered || view.test) return null
   const facts = { stage: merge, tested: false, mergeEnabled: view.mergeEnabled, notGreen: 0 }
@@ -298,22 +299,24 @@ export const previewOffer = ({ control, mine, onMerge, merge, onStart, approved 
   return {
     id: 'preview-offer',
     label: 'Preview test',
-    sub: mergeNoteOf(facts) ?? `${view.url?.replace('https://', '') ?? ''} · checks the backend and the preview first · never merges by itself`,
+    sub: mergeNoteOf(facts) ?? (view.soon ? `Starts by itself: ${view.soon}` : null) ?? `${view.url?.replace('https://', '') ?? ''} · checks the backend and the preview first · never merges by itself`,
     shape: 'waiting',
-    actions: merge ? [] : [...(untested ? [{ label: untested.label, look: 'ghost' as const, hint: MERGE_ANYWAY_HINT, run: onMerge }] : []), { label: approved ? 'Test on preview' : 'Approve · test on preview', leaves: true, run: onStart }],
+    actions: merge ? [] : [...(untested ? [{ label: untested.label, look: 'ghost' as const, hint: MERGE_ANYWAY_HINT, run: onMerge }] : []), { label: view.soon ? 'Test it now' : 'Test on preview', leaves: true, run: onStart }],
   }
 }
 
-export const PreviewTestCard = ({ refKey, control, mine, onMerge, merge, onStart, approved, onAddToReview, asked }: Props) => {
+export const PreviewTestCard = ({ refKey, control, mine, onMerge, merge, headSha, onAddToReview, asked }: Props) => {
   const { view } = control
   if (!view?.test) return null
   const { test } = view
-  const facts = { stage: merge, tested: true, mergeEnabled: view.mergeEnabled, notGreen: notGreenOf(view.lines) }
+  const stale = merge === null && isOldTest(view, headSha)
+  const canMerge = view.mergeEnabled && !stale
+  const facts = { stage: merge, tested: true, stale, mergeEnabled: canMerge, notGreen: notGreenOf(view.lines) }
   const untested = untestedMergeOf({ ...facts, offered: view.offered, mine })
   const note = mergeNoteOf(facts)
   const last = view.runs.at(-1)
   const conflict = blockedByConflict(test)
-  const tone = view.working ? 'moving' : test.phase === 'blocked' || conflict ? 'stopped' : view.lines.some((line) => line.state === 'red' || line.state === 'setup') ? 'you' : view.mergeEnabled ? 'done' : 'waiting'
+  const tone = view.working ? 'moving' : test.phase === 'blocked' || conflict ? 'stopped' : view.lines.some((line) => line.state === 'red' || line.state === 'setup') ? 'you' : canMerge ? 'done' : 'waiting'
   const phase = phaseWords(test)
   const actions = cardActionsOf({ stage: merge, offered: view.offered, mine, working: view.working, phase: test.phase, conflict, yellow: view.lines.some((line) => line.state === 'yellow') })
   return (
@@ -339,6 +342,7 @@ export const PreviewTestCard = ({ refKey, control, mine, onMerge, merge, onStart
             ))}
         </ul>
       )}
+      {stale && <p className="pt-warn">New commits came after this test. Test again to be sure, or merge anyway.</p>}
       {last?.failure && !view.working && <p className="pt-warn">The test could not finish: {last.failure}</p>}
       <PreviewPictures pictures={galleryOf(view.lines)} />
       {view.lines.length === 0 && view.working && test.phase === 'testing' && <p className="sf-muted">Claude is writing the list of what it tests…</p>}
@@ -386,7 +390,7 @@ export const PreviewTestCard = ({ refKey, control, mine, onMerge, merge, onStart
           {untested && <MergeAnyway offer={untested} onMerge={onMerge} />}
           {(actions.merge === 'merging' || actions.merge === 'merged') && <MergeState merge={actions.merge} />}
           {actions.merge === 'button' && (
-            <Btn look="primary" disabled={!view.mergeEnabled} title={view.mergeEnabled ? 'Approves the current commit and merges it when ready' : 'Every line must be green or marked Not a bug'} onClick={onMerge}>
+            <Btn look="primary" disabled={!canMerge} title={canMerge ? 'Approves the current commit and merges it when ready' : stale ? 'The test ran on an older commit' : 'Every line must be green or marked Not a bug'} onClick={onMerge}>
               Merge
             </Btn>
           )}

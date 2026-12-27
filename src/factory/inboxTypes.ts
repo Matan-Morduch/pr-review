@@ -1,3 +1,4 @@
+import type { PreviewFact } from '../hub/autoPreview'
 import type { HubPr, HubProject } from '../hub/hub'
 import type { HerdrRow } from '../hub/herdrAgents'
 import type { Improvement } from '../hub/improvements'
@@ -316,6 +317,7 @@ export interface InboxFacts {
   updatesStopped?: readonly UpdateStoppedFact[]
   failedRuns?: readonly PrRunFact[]
   preReview?: Readonly<Record<string, PreReviewFact>>
+  previewTests?: Readonly<Record<string, PreviewFact>>
   families?: Readonly<Record<string, TicketFamily>>
   prTickets?: Readonly<Record<string, string>>
   // Ids and aliases of the items you closed, archived or finished: what is left of them is not yours any more.

@@ -28,6 +28,7 @@ import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
 import { openReopened } from './reopenStore.ts'
 import { reopenText } from '../src/factory/reopen.ts'
 import { stoppedUpdates } from './updates.ts'
+import { previewFacts } from './autoPreview.ts'
 import { activeWaits } from './waits.ts'
 import { knownAlerts, listWork } from './work.ts'
 
@@ -79,6 +80,7 @@ export const loadWorld = async (readHub: () => Promise<Hub> = () => loadHub(fals
   return {
     ...EMPTY_WORLD,
     prStates: outside,
+    previewTests: await settled('the tests on a preview', previewFacts(hub.projects, hub.viewer), {}),
     now: Date.now(),
     viewer: hub.viewer,
     projects: withMergeQueue(withRunningClaude(hub.projects, activeRuns()), queue.entries),

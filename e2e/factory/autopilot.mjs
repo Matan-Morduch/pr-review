@@ -29,12 +29,13 @@ await scene('The levels, and Custom with the full list', async () => {
   await page.getByRole('button', { name: /^Autopilot of ANCR-5737:/ }).click()
   if (!(await table.getByRole('radio', { name: /^Recommended/ }).isChecked())) throw new Error('Recommended is not chosen')
   await table.getByRole('radio', { name: /^Custom/ }).check()
-  await see(/4 by itself, 8 ask/, table)
+  await see(/5 by itself, 8 ask/, table)
 })
 
 await scene('Reading runs by itself', async () => {
   await pressed('Look into new bugs', 'By itself')
   await pressed('Check my fixes on demo', 'By itself')
+  await pressed('Test frontend PRs on their preview', 'By itself')
 })
 
 await scene('Writing asks, merging never', async () => {
@@ -55,7 +56,7 @@ await scene('Promote draft fix PRs; a preview says what that starts', async () =
 
 await scene('Save does exactly that', async () => {
   await table.getByRole('button', { name: 'Save', exact: true }).click()
-  await see(/5 by itself, 7 ask/, table)
+  await see(/6 by itself, 7 ask/, table)
   await until('the fix PR', async () => (await jobs('fix')).some((job) => job.state === 'done' && job.by === 'app'))
 })
 

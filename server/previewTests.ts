@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
+import { autoRunsWith, isTesting, type SeenPr } from '../src/hub/autoPreview.ts'
 import { bugContext } from '../src/hub/devtest.ts'
 import type { HubPr } from '../src/hub/hub.ts'
 import type { Job } from '../src/hub/jobs.ts'
@@ -13,6 +14,7 @@ import {
   conflictFixOutcome,
   conflictFixShown,
   fixRequest,
+  isBackendChange,
   isWorking,
   type Line,
   linesOf,
@@ -44,6 +46,7 @@ import {
 } from '../src/hub/previewTest.ts'
 import { parseFixAnswer } from '../src/hub/mergeDecision.ts'
 import { formatPrRef, type PrRef } from '../src/lib/prRef.ts'
+import { isPaused, noteRun } from './autopilot.ts'
 import { currentRun, type OnFinish } from './claude.ts'
 import { githubRest, loadHub } from './hub.ts'
 import { addJob, allJobs, jobTexts, pump, stopJob } from './jobs.ts'
@@ -62,12 +65,17 @@ const TICKET = /\b[A-Z][A-Z0-9]+-\d+\b/
 
 interface Stored {
   tests: Record<string, PreviewTest>
+  // The PRs that wait for a test by itself: see server/autoPreview.ts.
+  seen: Record<string, SeenPr>
+  // When the app first looked for them.
+  autoSince?: string
 }
 
 const read = async (): Promise<Stored> => {
   const stored = (await readJson(FILE)) as Partial<Stored> | null
-  return { tests: stored?.tests ?? {} }
+  return { ...stored, tests: stored?.tests ?? {}, seen: stored?.seen ?? {} }
 }
+export const previewStore = read
 
 let writing: Promise<unknown> = Promise.resolve()
 const change = (apply: (stored: Stored) => Stored): Promise<Stored> => {
@@ -82,6 +90,8 @@ const change = (apply: (stored: Stored) => Stored): Promise<Stored> => {
 
 const changeTest = (pr: string, apply: (test: PreviewTest) => PreviewTest) =>
   change((stored) => (stored.tests[pr] ? { ...stored, tests: { ...stored.tests, [pr]: apply(stored.tests[pr]) } } : stored))
+
+export const changeSeen = (apply: (seen: Record<string, SeenPr>) => Record<string, SeenPr>, autoSince?: string) => change((stored) => ({ ...stored, seen: apply(stored.seen), ...(autoSince ? { autoSince } : {}) }))
 
 interface GithubPr {
   title: string
@@ -146,6 +156,14 @@ const filesOfPr = async (ref: PrRef, fresh = false) => {
   return files
 }
 
+// no-preview: frontend code, but the workflow wrote no comment (yet).
+export const kindOf = async (ref: PrRef, fresh: boolean): Promise<'yes' | 'no' | 'no-preview' | null> => {
+  const files = await filesOfPr(ref, fresh)
+  if (files === null) return null
+  if (isBackendChange(files) || !files.some((file) => file.startsWith('packages/'))) return 'no'
+  return offersPreviewTest(repoOf(ref), await previewComment(ref, true), files) ? 'yes' : 'no-preview'
+}
+
 // A plain GET from the machine Playwright runs on: any answer below 400 counts as up. It sends nothing but the GET.
 const REACH_SCRIPT = String.raw`
 const out = (value) => process.stdout.write('\n@@RESULT@@' + JSON.stringify(value))
@@ -200,10 +218,21 @@ const jobsOf = async (test: PreviewTest): Promise<PreviewJob[]> => {
   return (await allJobs()).filter((job) => ids.has(job.id)).map(asPreviewJob)
 }
 
-const startRun = async (test: PreviewTest, sha: string, request = runRequest(test, sha), by: Job['by'] = 'you'): Promise<void> => {
-  const job = await addJob(test.ticket, request, by)
+export const testedOf = async (tests: Record<string, PreviewTest>) => {
+  const jobs = await allJobs()
+  return Object.fromEntries(
+    Object.entries(tests).map(([key, test]) => {
+      const ids = new Set([...test.runs, ...test.fixes.map((fix) => fix.job)])
+      return [key, { test, jobs: jobs.filter((job) => ids.has(job.id)).map(asPreviewJob) }]
+    }),
+  )
+}
+
+const startRun = async (test: PreviewTest, sha: string, request = runRequest(test, sha), by: Job['by'] = test.auto ? 'app' : 'you'): Promise<void> => {
+  const job = await addJob(test.ticket, request, by, test.auto ? 'preview-test' : undefined)
   if (!job) throw new HttpError(409, 'The preview test could not start')
   await changeTest(test.pr, (before) => ({ ...before, phase: 'testing', testedSha: request.input.sha ?? sha, runs: before.runs.includes(job.id) ? before.runs : [...before.runs, job.id], waitingSince: null }))
+  if (test.auto && !request.input.only) await noteRun({ project: test.ticket, action: 'preview-test', key: `preview-test:${test.pr}:${sha}`, run: `job:${job.id}`, text: `Autopilot started: Test #${test.number} on its preview`, subject: `#${test.number}` })
   void pump(test.ticket).catch((error: unknown) => console.error(`[pr-review] the preview dev test of ${test.pr} could not start`, error))
 }
 
@@ -215,8 +244,22 @@ const projectOf = async (repo: string, number: number) => {
 
 const asSibling = (pr: HubPr) => ({ repo: pr.repo, number: pr.number, title: pr.title, state: pr.state, tickets: pr.tickets, parent: pr.parent })
 
-// Your click: the checks run first; each one that fails stops it and says which. Test anyway (also your click) lets only the backend check through.
-const startTest = async (ref: PrRef, anyway = false) => {
+const starting = new Set<string>()
+
+// The checks run first; each one that fails stops it and says which. Test anyway (always your click) lets only the backend check through.
+export const startTest = async (ref: PrRef, how: { anyway?: boolean; by?: 'you' | 'app' } = {}) => {
+  const key = formatPrRef(ref)
+  // Your click and the app's own look can come in the same second.
+  if (starting.has(key)) throw new HttpError(409, 'Its preview test is starting already')
+  starting.add(key)
+  try {
+    return await checkAndStart(ref, how)
+  } finally {
+    starting.delete(key)
+  }
+}
+
+const checkAndStart = async (ref: PrRef, { anyway = false, by = 'you' }: { anyway?: boolean; by?: 'you' | 'app' }) => {
   const repo = repoOf(ref)
   const key = formatPrRef(ref)
   const [pr, comment, { hub, project }, stored, changed] = await Promise.all([githubRest<GithubPr>(`/repos/${repo}/pulls/${ref.number}`), previewComment(ref, true), projectOf(repo, ref.number), read(), filesOfPr(ref, true)])
@@ -251,6 +294,8 @@ const startTest = async (ref: PrRef, anyway = false) => {
     fixes: [],
     startedAt: now,
     conflictFix: before?.conflictFix ?? null,
+    autoRuns: by === 'app' ? autoRunsWith(before, Date.now()) : (before?.autoRuns ?? []),
+    ...(by === 'app' ? { auto: true as const } : {}),
   }
   const machine = await machineOfProject(ticket)
   test.machine = machine.name
@@ -335,7 +380,7 @@ const retestLine = async (ref: PrRef, body: Record<string, unknown>) => {
   const id = typeof body.id === 'string' && LINE_ID.test(body.id) ? body.id : ''
   const request = lineRetestRequest(test, await jobsOf(test), id, pr.head.sha)
   if (typeof request === 'string') throw new HttpError(409, request)
-  await startRun(test, pr.head.sha, request)
+  await startRun(test, pr.head.sha, request, 'you')
   return viewOf(ref)
 }
 
@@ -382,12 +427,16 @@ const stopTest = async (ref: PrRef) => {
   return viewOf(ref)
 }
 
+// Given by server/autoPreview.ts: importing it here would close a circle.
+let soonOf: (ref: PrRef) => Promise<string | null> = async () => null
+export const tellSoonWith = (given: typeof soonOf): void => void (soonOf = given)
+
 export const viewOf = async (ref: PrRef) => {
   const key = formatPrRef(ref)
   const [stored, comment, files] = await Promise.all([read(), previewComment(ref).catch(() => null), filesOfPr(ref)])
   const test = stored.tests[key] ?? null
   const base = { offered: offersPreviewTest(repoOf(ref), comment, files), url: comment?.url ?? null }
-  if (!test) return { ...base, test: null, lines: [], removed: [], working: false, mergeEnabled: false, score: '', runs: [], conflictFix: null }
+  if (!test) return { ...base, soon: base.offered ? await soonOf(ref).catch(() => null) : null, test: null, lines: [], removed: [], working: false, mergeEnabled: false, score: '', runs: [], conflictFix: null }
   const jobs = await jobsOf(test)
   const finished = jobs.filter((job) => test.runs.includes(job.id) && job.state === 'done')
   const found = Object.fromEntries(await Promise.all(finished.map(async (job) => [job.id, await mediaFilesOf(job.id)] as const)))
@@ -396,7 +445,7 @@ export const viewOf = async (ref: PrRef) => {
   const resolving = conflictRunning(test.conflictFix)
   const working = isWorking(test, jobs) || test.phase === 'checking' || (test.phase === 'waiting' && !blockedByConflict(test)) || resolving
   const runs = test.runs.flatMap((id) => jobs.filter((job) => job.id === id)).map((job) => ({ id: job.id, state: job.state, sha: job.input.sha ?? '', retest: Boolean(job.input.only), runUrl: typeof job.result?.runUrl === 'string' ? job.result.runUrl : '', failure: job.state === 'failed' ? (job.answer ?? '').split('\n')[0].slice(0, 200) : '' }))
-  return { ...base, test, lines, removed: every.filter((line) => test.removed.includes(line.id)).map((line) => ({ id: line.id, title: line.title })), working, mergeEnabled: test.phase === 'testing' && mergeEnabled(lines, working), score: scoreOf(lines), runs, conflictFix: conflictFixShown(test, resolving) }
+  return { ...base, soon: null, test, lines, removed: every.filter((line) => test.removed.includes(line.id)).map((line) => ({ id: line.id, title: line.title })), working, mergeEnabled: test.phase === 'testing' && mergeEnabled(lines, working), score: scoreOf(lines), runs, conflictFix: conflictFixShown(test, resolving) }
 }
 
 // Every 30 s: a test waiting for its preview starts once the preview runs the head commit; after a pushed fix the retest starts by itself.
@@ -424,6 +473,8 @@ const tick = async () => {
         if (JSON.stringify(checks) !== JSON.stringify(test.checks) || waitingSince !== test.waitingSince) await changeTest(test.pr, (before) => ({ ...before, checks, waitingSince }))
         continue
       }
+      // One at a time, and nothing new while Autopilot is paused: it waits for its turn, and is looked at again in 30 seconds.
+      if (test.auto && decided.do === 'start' && ((await isPaused()) || isTesting(await testedOf((await read()).tests), Date.now(), test.pr))) continue
       await changeTest(test.pr, (before) => ({ ...before, checks, phase: decided.do === 'block' ? 'blocked' : before.phase }))
       if (decided.do === 'start') await startRun({ ...test, checks }, pr.head.sha)
     } catch (error) {
@@ -440,7 +491,7 @@ export const previewTestRoute = async (method: string, url: URL, body: () => Pro
   const ref = refOf(url)
   const given = await body()
   if (url.pathname === '/preview-test/start') return startTest(ref)
-  if (url.pathname === '/preview-test/anyway') return startTest(ref, true)
+  if (url.pathname === '/preview-test/anyway') return startTest(ref, { anyway: true })
   if (url.pathname === '/preview-test/line') return editLine(ref, given)
   if (url.pathname === '/preview-test/fix') return fixLine(ref, given)
   if (url.pathname === '/preview-test/retest-line') return retestLine(ref, given)

@@ -24,11 +24,11 @@ describe('the level of a table', () => {
   it('says the level in words, and the counts only for Custom', () => {
     expect(autopilotName(on())).toBe('Recommended')
     expect(autopilotName({ on: false, levels: newLevels() })).toBe('Off')
-    expect(autopilotName(on({ ...newLevels(), fix: 'self' }))).toBe('Custom, 5 by itself, 7 ask')
+    expect(autopilotName(on({ ...newLevels(), fix: 'self' }))).toBe('Custom, 6 by itself, 7 ask')
   })
   it('a page header says the level, or that everything is paused', () => {
     const custom = on({ ...newLevels(), fix: 'self' })
-    expect(chipLabel(custom, false)).toEqual({ text: 'Autopilot · Custom', tip: 'Autopilot: Custom, 5 by itself, 7 ask' })
+    expect(chipLabel(custom, false)).toEqual({ text: 'Autopilot · Custom', tip: 'Autopilot: Custom, 6 by itself, 7 ask' })
     expect(chipLabel(on(), true)).toEqual({ text: 'Autopilot · paused', tip: 'Autopilot: paused (Recommended)' })
   })
 })
@@ -36,7 +36,7 @@ describe('the level of a table', () => {
 describe('the rows of Custom', () => {
   it('leaves out merging and the two follow-ups, unless a follow-up was changed', () => {
     const ids = rowsShown(newLevels()).map((row) => row.id)
-    expect(ids).toHaveLength(12)
+    expect(ids).toHaveLength(13)
     expect(ids).not.toContain('merge')
     expect(ids).not.toContain('ticket-fix')
     expect(rowsShown({ ...newLevels(), 'ticket-fix': 'never' }).map((row) => row.id)).toContain('ticket-fix')

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { type ActionId, ACTIONS, cleanLevels, decide, type DecideContext, type Decision, type Level, levelsOfToday, newLevels } from './autopilot'
+import { type ActionId, ACTIONS, cleanLevels, decide, type DecideContext, type Decision, type Level, levelsOfToday, newLevels, storedLevels } from './autopilot'
 
 const context = (level: Partial<Record<ActionId, Level>> = {}, over: Partial<DecideContext> = {}): DecideContext => ({ policy: { on: true, levels: { ...newLevels(), ...level } }, paused: false, ...over })
 const off = { on: false, levels: newLevels() }
@@ -9,17 +9,25 @@ const skip = (why: string) => ({ do: 'skip', why })
 
 describe('the table', () => {
   it('starts new projects with reads by itself and writes asking', () => {
-    expect(newLevels()).toEqual({ investigate: 'self', 'check-demo': 'self', 'feature-check': 'ask', scan: 'self', fix: 'ask', ticket: 'ask', handover: 'ask', move: 'ask', 'run-command': 'ask', 'ticket-fix': 'self', 'rollout-retry': 'self', 'next-slices': 'ask', restack: 'ask', prepare: 'self', merge: 'never' })
+    expect(newLevels()).toEqual({ investigate: 'self', 'check-demo': 'self', 'feature-check': 'ask', scan: 'self', fix: 'ask', ticket: 'ask', handover: 'ask', move: 'ask', 'run-command': 'ask', 'ticket-fix': 'self', 'rollout-retry': 'self', 'next-slices': 'ask', restack: 'ask', prepare: 'self', 'preview-test': 'self', merge: 'never' })
   })
 
   it('keeps what auto did for an existing project, and the manual way for one with auto off', () => {
-    expect(levelsOfToday(true)).toEqual({ investigate: 'self', 'check-demo': 'self', 'feature-check': 'self', scan: 'self', fix: 'self', ticket: 'self', handover: 'self', move: 'self', 'run-command': 'ask', 'ticket-fix': 'self', 'rollout-retry': 'self', 'next-slices': 'ask', restack: 'self', prepare: 'self', merge: 'never' })
+    expect(levelsOfToday(true)).toEqual({ investigate: 'self', 'check-demo': 'self', 'feature-check': 'self', scan: 'self', fix: 'self', ticket: 'self', handover: 'self', move: 'self', 'run-command': 'ask', 'ticket-fix': 'self', 'rollout-retry': 'self', 'next-slices': 'ask', restack: 'self', prepare: 'self', 'preview-test': 'self', merge: 'never' })
     expect(levelsOfToday(false)).toEqual(newLevels())
   })
 
   it('refuses levels a row does not allow', () => {
     expect(cleanLevels({ merge: 'self', 'run-command': 'self', fix: 'self', ticket: 'maybe', scan: 'ask', hack: 'self' }, newLevels())).toEqual({ ...newLevels(), fix: 'self' })
     expect(cleanLevels(null, newLevels())).toEqual(newLevels())
+  })
+
+  it('a table saved before the preview test existed does what it does for a check on demo', () => {
+    const without = (levels: Partial<Record<ActionId, Level>>) => Object.fromEntries(Object.entries({ ...newLevels(), ...levels }).filter(([id]) => id !== 'preview-test'))
+    expect(storedLevels(without({ 'check-demo': 'ask' }))['preview-test']).toBe('ask')
+    expect(storedLevels(without({ 'check-demo': 'never' }))['preview-test']).toBe('never')
+    expect(storedLevels(without({}))['preview-test']).toBe('self')
+    expect(storedLevels({ ...newLevels(), 'check-demo': 'ask', 'preview-test': 'never' })['preview-test']).toBe('never')
   })
 
   it('every row starts at a level it allows', () => {

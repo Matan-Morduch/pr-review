@@ -17,6 +17,7 @@ import { prFactsOf } from './factory/prFacts'
 import { FROM_FIRST_CHECK } from './factory/review/preReview'
 import { usePreReview, usePreReviewNotice } from './factory/review/PreReviewNote'
 import { previewOffer, PreviewTestCard, usePreviewTest } from './factory/review/PreviewTestCard'
+import { isOldTest } from './hub/autoPreview'
 import { mergeStageOf } from './hub/previewTest'
 import { StepTagLine } from './factory/review/StepTags'
 import { useSteps } from './factory/review/useSteps'
@@ -1393,7 +1394,10 @@ export const App = () => {
     )
   const previewOffered = previewTest.view?.offered === true
   // Approving a frontend PR with a preview tests it there; it never queues the merge. The card holds Merge.
-  const testOnPreview = () =>
+  const previewTested = data !== null && previewTest.view?.test != null && !isOldTest(previewTest.view, data.pr.headSha)
+  // Testing says nothing about the code, so it does not approve it.
+  const testOnPreview = () => saying(previewTest.start().then(() => setToast({ id: Date.now(), message: 'Checking first, then testing on the preview' })))
+  const approveAndTest = () =>
     saying(
       (isApproved ? Promise.resolve(true) : review.approve())
         .then((approved) => (approved ? previewTest.start() : Promise.reject(new Error('The approval could not be saved, so the test did not start'))))
@@ -1416,7 +1420,7 @@ export const App = () => {
     ],
     prIsOpen
       ? [
-          ...(previewOffered && !mergeQueued ? [item('preview-test', isApproved ? 'Test on preview' : 'Approve · test on preview', testOnPreview, { hint: 'Checks the backend and the preview, then tests this PR on its preview. It never merges: Merge is beside the results.' })] : []),
+          ...(previewOffered && !mergeQueued ? [item('preview-test', 'Test on preview', testOnPreview, { hint: 'Checks the backend and the preview, then tests this PR on its preview. It never merges: Merge is beside the results.' })] : []),
           ...(isMine && !mergeQueued && previewOffered ? [item('approve-merge-untested', isApproved ? 'Merge without preview test' : 'Approve & merge without preview test', approveAndMerge, { hint: `${isApproved ? 'Merges the PR' : 'Approves this commit and merges the PR'} when it can, without the preview test. The page notes that it was not tested.` })] : []),
           ...(isMine && !mergeQueued && !previewOffered ? [item('approve-merge', isApproved ? 'Merge when ready' : 'Approve and merge', approveAndMerge, { hint: `${isApproved ? 'The' : 'Approves this commit. The'} app merges it once the pull requests before it are merged, nothing is in conflict and the checks pass. You can close this page.` })] : []),
           ...(isApproved ? [] : [item('approve', mergeQueued ? 'Approve the new changes' : 'Approve only', approveOnly)]),
@@ -1578,7 +1582,7 @@ export const App = () => {
           demo,
           project: hubProject ? `${hubProject.ticket} ${hubProject.title}` : null,
           preReview: preReview.view ? (preReview.running ? 'running' : 'done') : null,
-          preview: previewOffered ? { tested: previewTest.view?.test != null } : null,
+          preview: previewOffered ? { tested: previewTested, passed: previewTested && previewTest.view?.mergeEnabled === true } : null,
           machineDown: down ? { name: down.name } : null,
           updateStopped: stoppedUpdate ? { note: stoppedUpdate.reason, canShow: stoppedUpdate.excerpt !== '' && !conflictShown } : null,
           parentMerged: parentMergedOf(hubProject ?? null, hubPr),
@@ -1659,6 +1663,7 @@ export const App = () => {
     'next-step': nextStep,
     'approve-merge': approveAndMerge,
     'preview-test': testOnPreview,
+    'approve-test': approveAndTest,
     approve: approveOnly,
     'open-parent': () => openPage(prLink({ repo: hubRepo, number: openParent ?? 0 })),
     merge: approveAndMerge,
@@ -1678,7 +1683,7 @@ export const App = () => {
     onAsk: (_finding, text) => askFor(FROM_FIRST_CHECK, text),
     inState: barState !== null && [barState, ...barState.more].some((shown) => shown.id === 'checks-running'),
   })
-  const previewNotice = previewOffer({ control: previewTest, mine: isMine, onMerge: approveAndMerge, merge: prFacts ? mergeStageOf(prFacts) : null, onStart: testOnPreview, approved: isApproved })
+  const previewNotice = previewOffer({ control: previewTest, mine: isMine, onMerge: approveAndMerge, merge: prFacts ? mergeStageOf(prFacts) : null, onStart: testOnPreview })
   // What went wrong on this page leads the strip, whatever state the PR is in.
   const failure = (id: string, label: string, sub: string, actions: Notice['actions'] = []): Notice => ({ id, label, sub, actions, shape: 'stopped', leadsFrom: 'machine-down' })
   const failures: Notice[] = [
@@ -1903,8 +1908,7 @@ export const App = () => {
               mine={isMine}
               onMerge={approveAndMerge}
               merge={prFacts ? mergeStageOf(prFacts) : null}
-              onStart={testOnPreview}
-              approved={isApproved}
+              headSha={data.pr.headSha}
               onAddToReview={(text) => askFor('From the preview test', text)}
               asked={askedTexts}
             />
