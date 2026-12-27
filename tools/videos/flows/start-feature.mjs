@@ -16,7 +16,7 @@ export const newFeature = (dir) => {
   fs.rmSync(path.join(dir, 'data/work/w-aaaa00009301.json'))
   const file = path.join(dir, 'answers.json')
   fs.writeFileSync(file, JSON.stringify([
-    { match: 'He asks about one row', delayMs: 700, text: 'More than 100 are sent in the next run, 10 minutes later.' },
+    { match: 'asks about one row', delayMs: 700, text: 'More than 100 are sent in the next run, 10 minutes later.' },
     { match: 'Start these slices now: S1 ', delayMs: 1500, text: json(`Part 1 is building on dev-vm.\n[session] ${JSON.stringify({ machine: 'dev-vm', name: 'ancr-9301-s1', branch: 'resend-s1', base: 'master', prompt: 'Build S1' })}`, { started: ['S1'] }) },
     { match: 'Step: (read|understand)', stepMs: 450, tools: reads('services/billing/overdue.go', 'services/email/invoice.go', 'web/invoices/list.tsx'), delayMs: 300, text: json('I read the ticket and the code. I will write a spec next.', { understand: { summary: 'A vendor can resend every overdue invoice at once.', parts: [], edgeCases: [], unclear: [] } }) },
     { match: "Matan's own answer, word for word", text: json('Your answers are in the spec.', { questions: [] }) },
