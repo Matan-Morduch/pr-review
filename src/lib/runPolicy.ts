@@ -1,5 +1,6 @@
 import type { JobKind } from '../hub/jobs'
 import type { StepName } from '../work/work'
+import { ownerName } from './owner'
 
 export type Tier = 'ask' | 'read' | 'local-test' | 'test-writes' | 'qa-e2e' | 'one-write' | 'one-branch' | 'code' | 'as-you'
 
@@ -14,7 +15,7 @@ export interface RunPolicy {
   curl: 'no' | 'checked' | 'all'
   webFetch: boolean
   forceWithLease: boolean
-  /** Matan types the request in this run, so it may mark a pull request ready when he asks for it. Merging stays denied. */
+  /** The owner types the request in this run, so it may mark a pull request ready when asked to. Merging stays denied. */
   markReady: boolean
   /** The page of this run is shown in the app and goes nowhere else: no artifact tool at all. */
   noArtifacts?: true
@@ -47,7 +48,7 @@ const E2E_SHIP = policy('qa-e2e', { edits: 'outside', curl: 'checked', git: 'shi
 // A fix for a bug the preview dev test found: it commits on the PR's own branch, and only the app's push tool pushes, to that branch alone.
 const ONE_BRANCH = policy('one-branch', { edits: 'all', curl: 'checked', webFetch: true, git: 'branch' })
 const CODE = policy('code', { linear: 'all', edits: 'all', curl: 'all', webFetch: true })
-const CODE_WITH_MATAN: RunPolicy = { ...CODE, slack: 'all', forceWithLease: true, markReady: true }
+const CODE_WITH_OWNER: RunPolicy = { ...CODE, slack: 'all', forceWithLease: true, markReady: true }
 const CODE_ONLY: RunPolicy = { ...CODE, linear: [] }
 
 export const AS_YOU = policy('as-you', { linear: 'all', slack: 'all', edits: 'all', curl: 'all', webFetch: true })
@@ -98,8 +99,8 @@ const STEP_POLICY: Record<StepName, RunPolicy> = {
   split: CODE,
   fix: CODE,
   launch: { ...CODE, forceWithLease: true },
-  ask: CODE_WITH_MATAN,
-  'task-run': CODE_WITH_MATAN,
+  ask: CODE_WITH_OWNER,
+  'task-run': CODE_WITH_OWNER,
 }
 
 const prefixed = (prefix: string, policies: Record<string, RunPolicy>) => Object.fromEntries(Object.entries(policies).map(([kind, found]) => [`${prefix}${kind}`, found]))
@@ -110,7 +111,7 @@ export const RUN_POLICIES: Readonly<Record<string, RunPolicy>> = {
   'pre-review': READ,
   'pre-review-fix': CODE_ONLY,
   'rule-pr': CODE_ONLY,
-  chat: CODE_WITH_MATAN,
+  chat: CODE_WITH_OWNER,
   restack: { ...CODE_ONLY, forceWithLease: true },
   btw: ASK,
   explain: PAGE,
@@ -123,11 +124,11 @@ export const RUN_POLICIES: Readonly<Record<string, RunPolicy>> = {
   'waits-ping': oneWrite({ slack: SEND }),
   'hand-over-dm': oneWrite({ slack: SEND }),
   orchestrator: oneWrite({ slack: SEND }),
-  'orchestrator-lead': CODE_WITH_MATAN,
+  'orchestrator-lead': CODE_WITH_OWNER,
   'merge-judge': READ,
   'merge-fix': CODE_ONLY,
   'merge-checks': CODE_ONLY,
-  'herdr-session': CODE_WITH_MATAN,
+  'herdr-session': CODE_WITH_OWNER,
   ...prefixed('job:', JOB_POLICY),
   ...prefixed('work:', STEP_POLICY),
 }
@@ -145,7 +146,7 @@ export const policyOf = (kind: string): RunPolicy => {
 
 export const tierOf = (kind: string): Tier => policyOf(kind).tier
 
-export const withReadyRule = (kind: string, prompt: string): string => (policyOf(kind).markReady ? `${prompt}\n\n(From the PR review app: ${READY_WHEN_ASKED})` : prompt)
+export const withReadyRule = (kind: string, prompt: string): string => (policyOf(kind).markReady ? `${prompt}\n\n(From the PR review app: ${READY_WHEN_ASKED()})` : prompt)
 
 const BROWSER_KIND = /^(?:review|order|chat|restack|(?:ask|reply):\d{1,20}|(?:explain|fields):[^\u0000-\u001f]{1,500})$/
 
@@ -209,11 +210,11 @@ const NO_MERGE = [
 const NO_READY = ['gh pr ready *', 'gh api *markPullRequestReadyForReview*'].map(bash)
 const noMergeFor = (found: RunPolicy) => (found.markReady ? NO_MERGE : [...NO_MERGE, ...NO_READY])
 
-export const MARK_READY_RULE = 'Mark a pull request ready for review only when Matan asks for it in this conversation.'
-export const READY_WHEN_ASKED = `${MARK_READY_RULE} This replaces any earlier rule in this session that said never to mark one ready. Merging stays blocked.`
+export const MARK_READY_RULE = () => `Mark a pull request ready for review only when ${ownerName()} asks for it in this conversation.`
+export const READY_WHEN_ASKED = () => `${MARK_READY_RULE()} This replaces any earlier rule in this session that said never to mark one ready. Merging stays blocked.`
 
-// Commands the repo leaves to Matan's own hands: the app never offers them as "Run it for me".
-const KEPT_FOR_MATAN = ['update-baseline', '* update-baseline', '* update-baseline *', '* run update-baseline*', '*/update-baseline*', '*update-baseline.*'].map(bash)
+// Commands the repo leaves to the owner's own hands: the app never offers them as "Run it for me".
+const KEPT_FOR_OWNER = ['update-baseline', '* update-baseline', '* update-baseline *', '* run update-baseline*', '*/update-baseline*', '*update-baseline.*'].map(bash)
 
 const NO_BASELINE = ['yarn update-baseline*', 'yarn * update-baseline*', 'npm run update-baseline*', 'pnpm *update-baseline*'].map(bash)
 
@@ -301,7 +302,7 @@ const e2eDenies = (found: RunPolicy): string[] => [
 ]
 
 export const denyRules = (found: RunPolicy): string[] => {
-  if (found.tier === 'as-you') return [...KEPT_FOR_MATAN, ...noMergeFor(found), ...NO_RISKY_PUSH]
+  if (found.tier === 'as-you') return [...KEPT_FOR_OWNER, ...noMergeFor(found), ...NO_RISKY_PUSH]
   if (found.tier === 'qa-e2e') return e2eDenies(found)
   if (found.git === 'branch') return branchDenies(found)
   return [

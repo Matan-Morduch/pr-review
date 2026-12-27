@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { parseTaskReport } from './task'
 import { taskRunPrompt } from './prompts'
 import { parseActions } from '../hub/orchestrator'
-import { commandRunOf, keptForMatan, parseRunAsYou } from './runAsYou'
+import { commandRunOf, keptForOwner, parseRunAsYou } from './runAsYou'
 
 const asked = { cwd: '/home/m/pr-review-work/w-1/go', command: 'go run ./go-infra/lint/cmd/anchorlint -accept-rule testfiletwin', why: 'Baselines the 30 split files' }
 
@@ -33,8 +33,8 @@ describe('commands the repo keeps for Matan', () => {
   const kept = ['yarn update-baseline', 'cd packages && yarn update-baseline --all', 'npm run update-baseline', 'yarn workspace web update-baseline', './scripts/update-baseline.sh', "bash -lc 'yarn update-baseline'", 'gh pr merge 12 --squash', 'gh pr ready 12', 'git push origin master', 'git push --force']
 
   it('are refused, and others are not', () => {
-    for (const command of kept) expect([command, keptForMatan(command) !== null]).toEqual([command, true])
-    for (const command of [asked.command, 'make lint', 'git push origin my-branch', 'git log --grep baseline']) expect([command, keptForMatan(command)]).toEqual([command, null])
+    for (const command of kept) expect([command, keptForOwner(command) !== null]).toEqual([command, true])
+    for (const command of [asked.command, 'make lint', 'git push origin my-branch', 'git log --grep baseline']) expect([command, keptForOwner(command)]).toEqual([command, null])
   })
 
   it('are never offered, in a task or by the orchestrator', () => {

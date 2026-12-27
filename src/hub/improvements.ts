@@ -1,4 +1,5 @@
 import { untrusted } from '../lib/untrusted'
+import { ownerName } from '../lib/owner'
 
 export type RequestStatus = 'todo' | 'undecided' | 'built' | 'declined'
 
@@ -87,7 +88,7 @@ export const mergeFound = (known: Improvement[], found: FoundRequest[], now: str
 export const STATUS_LABEL: Record<RequestStatus, string> = { todo: 'To do', undecided: 'Undecided', built: 'Built', declined: 'Declined' }
 
 export const knownForPrompt = (known: Improvement[]): string =>
-  known.length === 0 ? '' : known.map((item) => `- ${item.id} [${item.status}${item.ignored ? ', Matan is not interested' : ''}] ${item.title}${item.link ? ` (${item.link})` : ''}`).join('\n')
+  known.length === 0 ? '' : known.map((item) => `- ${item.id} [${item.status}${item.ignored ? `, ${ownerName()} is not interested` : ''}] ${item.title}${item.link ? ` (${item.link})` : ''}`).join('\n')
 
 export type ImprovementStage = 'researching' | 'building' | 'pr' | 'researched' | 'failed' | 'open'
 
@@ -123,10 +124,10 @@ const STAGE_FOR_ORCHESTRATOR: Record<ImprovementStage, string> = {
 
 const forOrchestrator = (item: Improvement, jobs: StageJob[]): string => {
   const stage = stageOf(item, jobs)
-  const head = `- ${item.id} [${STATUS_LABEL[item.status]}; ${STAGE_FOR_ORCHESTRATOR[stage]}${item.ignored ? '; Matan is not interested' : ''}] ${item.title}`
+  const head = `- ${item.id} [${STATUS_LABEL[item.status]}; ${STAGE_FOR_ORCHESTRATOR[stage]}${item.ignored ? `; ${ownerName()} is not interested` : ''}] ${item.title}`
   const lines = [head, item.detail ? `  Asked: ${item.detail}` : '', item.link ? `  Source: ${item.link}` : '', item.prUrl ? `  Pull request: ${item.prUrl}` : '']
   const research = item.research && !item.ignored && item.status !== 'declined' ? item.research.trim() : ''
-  const shown = research.length > RESEARCH_SHOWN ? `${research.slice(0, RESEARCH_SHOWN)}\n[research cut here; Matan has the full text in the app]` : research
+  const shown = research.length > RESEARCH_SHOWN ? `${research.slice(0, RESEARCH_SHOWN)}\n[research cut here; ${ownerName()} has the full text in the app]` : research
   return [...lines.filter(Boolean), shown ? `  Research:\n${shown.replace(/^/gm, '    ')}` : ''].filter(Boolean).join('\n')
 }
 

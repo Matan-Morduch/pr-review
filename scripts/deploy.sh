@@ -7,7 +7,7 @@ cd "$(dirname "$0")/.."
 COMMON="$(cd "$(git rev-parse --git-common-dir)" && pwd)"
 if [ "$(git rev-parse --show-toplevel)" != "$(dirname "$COMMON")" ] || [ "$(git branch --show-current)" != "main" ]; then
   echo "Not deploying: deploy only from the main checkout ($(dirname "$COMMON")) on branch main."
-  echo "Open a pull request; once Matan merged it, run git pull --ff-only there and deploy. A deploy ships exactly main."
+  echo "Open a pull request; once it is merged, run git pull --ff-only there and deploy. A deploy ships exactly main."
   exit 1
 fi
 git fetch -q origin main || { echo "Not deploying: could not reach GitHub to check main"; exit 1; }

@@ -1,4 +1,5 @@
 import type { QueuedMessage, WorkItem } from './work'
+import { ownerName } from '../lib/owner'
 
 type LeadCandidate = Pick<WorkItem, 'id' | 'kind' | 'ticket' | 'archived' | 'started' | 'sessionId' | 'slices' | 'createdAt' | 'freshLead'>
 
@@ -40,6 +41,6 @@ export const takeQueue = (queued: readonly QueuedMessage[]): { send: { to: Queue
   const first = queued[0]
   if (!first) return { send: null, rest: [] }
   const taken = queued.filter((message) => message.to === first.to)
-  const text = taken.length === 1 ? taken[0].text : ['Matan sent these while you were working:', ...taken.map((message, index) => `${index + 1}. ${message.text}`)].join('\n\n')
+  const text = taken.length === 1 ? taken[0].text : [`${ownerName()} sent these while you were working:`, ...taken.map((message, index) => `${index + 1}. ${message.text}`)].join('\n\n')
   return { send: { to: first.to, text }, rest: queued.filter((message) => message.to !== first.to) }
 }

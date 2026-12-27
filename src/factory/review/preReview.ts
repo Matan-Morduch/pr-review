@@ -3,6 +3,7 @@ import { prId } from '../ids'
 import type { PreReviewFact } from '../inboxTypes'
 import { extractJson } from '../../review/sections'
 import { untrusted, UNTRUSTED_RULE } from '../../lib/untrusted'
+import { ownerName } from '../../lib/owner'
 
 export interface Finding {
   path: string | null
@@ -199,7 +200,7 @@ const placeOf = ({ path, line }: Finding) => (path ? `${path}${line ? `:${line}`
 
 export const fixFindingsPrompt = (pr: PreReviewPr, findings: readonly Finding[]): string =>
   [
-    `A fresh Claude session read ${pr.repo}#${pr.number} at commit ${pr.headSha} before Matan reviews it, and found this:`,
+    `A fresh Claude session read ${pr.repo}#${pr.number} at commit ${pr.headSha} before ${ownerName()} reviews it, and found this:`,
     '',
     ...findings.map((finding, at) => `${at + 1}. ${placeOf(finding)}: ${finding.text}`),
     '',

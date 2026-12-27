@@ -1,5 +1,5 @@
 import type { ActionStatus, Handoff, OrchestratorAction, OrchestratorMessage } from '../../hub/orchestrator'
-import { keptForMatan } from '../../work/runAsYou'
+import { keptForOwner } from '../../work/runAsYou'
 import type { Tone } from '../ui/kit'
 
 export interface AskButton {
@@ -49,7 +49,7 @@ const ofAction = (action: OrchestratorAction, index: number): LeadAsk => {
   const [tone, state] = ACTION[action.status]
   const open = action.status === 'proposed' || action.status === 'failed'
   const isCommand = action.kind === 'command'
-  const kept = isCommand && keptForMatan(action.text)
+  const kept = isCommand && keptForOwner(action.text)
   const go = action.status === 'failed' ? 'Try again' : action.kind === 'state' ? `Move to ${action.state}` : GO[action.kind]
   return {
     id: `action:${index}`,

@@ -28,6 +28,7 @@ import { type E2eKind, e2eInputProblem, e2eSlug, e2eSubject, filedBugsOf, isE2eK
 import { attachPr } from './attachedPrs.ts'
 import { e2eReadiness, machineForE2e, prepareE2e } from './featureE2e.ts'
 import { askSteps, DAILY, dueAtHours, followUps, type Job, JOB_TITLE, type JobKind, jobPrompt, type JobRequest, jobSummary, laterSteps, keepsSession, laneOf, monitorDue, nextToStart, usesDemo, needsYou, parseJobResult, postedQuestions, failureLine, retryPrompt, rewritePrompt, keepStateOf, moveTargetOf } from '../src/hub/jobs.ts'
+import { ownerName } from '../src/lib/owner.ts'
 
 const FILE = path.join(DATA_DIR, 'jobs.json')
 const TICK_MS = 60_000
@@ -123,7 +124,7 @@ export const jobSteps = async (id: string) => {
 const KINDS = new Set<string>(Object.keys(JOB_TITLE))
 
 export const addJob = async (ticket: string, request: JobRequest, by: Job['by'], action?: ActionId): Promise<Job | null> => {
-  // A feature E2E job starts only from Matan's click: nothing the app does by itself may add one.
+  // A feature E2E job starts only from the owner's click: nothing the app does by itself may add one.
   if (isE2eKind(request.kind) && !mayStartE2e(by)) {
     console.warn(`[pr-review] refused to add ${request.kind} for ${ticket}: it starts only from your click`)
     return null
@@ -420,7 +421,7 @@ export const findJob = async (id: string): Promise<Job> => {
 export const retryAgent = async (body: Record<string, unknown>) => {
   const job = await findJob(typeof body.id === 'string' ? body.id : '')
   if (job.state !== 'failed') throw new HttpError(409, 'Only work that failed or stopped can start again')
-  const reason = job.stopped ? 'Matan stopped it.' : failureLine(job.answer)
+  const reason = job.stopped ? `${ownerName()} stopped it.` : failureLine(job.answer)
   await changeJob(job.id, (before) => ({ ...before, state: 'queued', by: 'you', retryReason: reason, startedAt: null, finishedAt: null, result: null, answer: null, seen: false, stopped: false, reached: {} }))
   await pump(job.ticket)
   return { ok: true }
@@ -497,7 +498,7 @@ export const rewriteReport = async (body: Record<string, unknown>) => {
   return continueJob(job, rewritePrompt(mediaDirOf(job.id)))
 }
 
-const messagePrompt = (text: string) => `Message from Matan:\n${text}\n\n${AFTER_MESSAGE}`
+const messagePrompt = (text: string) => `Message from ${ownerName()}:\n${text}\n\n${AFTER_MESSAGE}`
 
 const sendWaitingMessage = async (job: Job): Promise<boolean> => {
   if (!job.waitingMessage || job.stopped || !job.sessionId || !job.cwd) return false

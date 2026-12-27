@@ -1,5 +1,6 @@
 import { DOC_FILE, type Anchor } from './planBlocks'
 import { PART_LABEL, type PartState, type ReviewPart } from './planReview'
+import { ownerName } from '../lib/owner'
 
 export interface PlanMessage {
   id: string
@@ -34,7 +35,10 @@ export interface WorkFacts {
 
 export type ThreadState = 'question' | 'answering' | 'draft' | 'queued' | 'working' | 'sent' | 'addressed' | 'resolved'
 
-export const REVIEW_OPENING = 'Matan reviews the plan before the build and leaves'
+const REVIEWS = 'reviews the plan before the build and leaves'
+export const REVIEW_OPENING = () => `${ownerName()} ${REVIEWS}`
+// A review that waits was written with the name of that time.
+const REVIEW_SENT = new RegExp(`^.{1,80} ${REVIEWS}`)
 
 export const MAX_THREADS = 200
 const MAX_MESSAGES = 40
@@ -140,7 +144,7 @@ export const threadState = (thread: PlanThread, facts: WorkFacts): ThreadState =
   const last = lastSent(thread)
   if (!last?.sentAt) return thread.messages.some((message) => message.side) ? 'answering' : 'question'
   const sentAt = last.sentAt
-  if (facts.queued.some((message) => message.at >= sentAt && message.text.startsWith(REVIEW_OPENING))) return 'queued'
+  if (facts.queued.some((message) => message.at >= sentAt && REVIEW_SENT.test(message.text))) return 'queued'
   if (leadReply(thread, facts)) return 'addressed'
   if (facts.running) return 'working'
   return facts.messages.some((message) => message.role === 'claude' && message.at > sentAt) ? 'addressed' : 'sent'
@@ -214,7 +218,7 @@ export const reviewMessage = (drafts: readonly Draft[], specDir: string | null):
     return `${head}${row}\n${quoted(message.text.trim(), '   ')}`
   })
   return [
-    `${REVIEW_OPENING} ${plural(drafts.length, 'comment')}, each on a row of a document. Change the documents so they follow each comment, keep the other documents consistent with them, and say in a few lines what you changed for each, by number. If the slices change, answer with the whole new slices list.`,
+    `${REVIEW_OPENING()} ${plural(drafts.length, 'comment')}, each on a row of a document. Change the documents so they follow each comment, keep the other documents consistent with them, and say in a few lines what you changed for each, by number. If the slices change, answer with the whole new slices list.`,
     '',
     items.join('\n\n'),
   ]
@@ -225,16 +229,16 @@ export const reviewMessage = (drafts: readonly Draft[], specDir: string | null):
 export const threadPrompt = (thread: PlanThread, question: string, specDir: string | null): string => {
   const earlier: string[] = []
   for (const message of thread.messages) {
-    if (message.kind === 'question') earlier.push(`He asked: ${message.text}`)
+    if (message.kind === 'question') earlier.push(`${ownerName()} asked: ${message.text}`)
     else if (message.kind === 'answer' && !message.side && !message.failed) earlier.push(`You answered: ${message.text.slice(0, 3000)}`)
-    else if (message.kind === 'comment') earlier.push(`His review comment: ${message.text}`)
+    else if (message.kind === 'comment') earlier.push(`Review comment from ${ownerName()}: ${message.text}`)
   }
   const row = thread.anchor.doc === 'design' ? '' : `\n\n> ${thread.anchor.quote}`
   return [
-    `Matan reviews the plan before the build. He asks about one row of the ${PART_LABEL[thread.part].toLowerCase()} part, in ${where(thread, specDir)}:${row}`,
+    `${ownerName()} reviews the plan before the build and asks about one row of the ${PART_LABEL[thread.part].toLowerCase()} part, in ${where(thread, specDir)}:${row}`,
     ...(earlier.length > 0 ? ['', 'Earlier in this thread:', earlier.join('\n')] : []),
     '',
-    `His question: ${question}`,
+    `The question: ${question}`,
     '',
     'Answer from what you know of this work: the ticket, the spec, the plan and tasks, the design boards and the code. This is a question, not a change request: do not change spec.md, plan.md, tasks.md, work-split.md or any other file.',
   ].join('\n')

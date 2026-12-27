@@ -1,5 +1,6 @@
 import type { Audit, WorkItem } from './work'
 import { checkPurpose } from './auditWords.ts'
+import { ownerName } from '../lib/owner'
 
 type Audited = Pick<WorkItem, 'audits'>
 
@@ -29,5 +30,5 @@ export const withSplitAudits = (audits: readonly Audit[], fresh: readonly Audit[
 
 export const auditAnswersText = ({ audits }: Audited): string => {
   const answered = audits.filter((audit) => audit.status !== 'pass' && audit.answer)
-  return answered.length === 0 ? '' : ['Matan answered the open audits. Follow his answers in the build, and write them into plan.md or tasks.md where they belong:', ...answered.map((audit) => `- ${audit.name}${audit.note ? ` (${audit.note})` : ''}: ${audit.answer}`)].join('\n')
+  return answered.length === 0 ? '' : [`${ownerName()} answered the open audits. Follow these answers in the build, and write them into plan.md or tasks.md where they belong:`, ...answered.map((audit) => `- ${audit.name}${audit.note ? ` (${audit.note})` : ''}: ${audit.answer}`)].join('\n')
 }

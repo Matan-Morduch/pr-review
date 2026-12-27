@@ -137,7 +137,7 @@ for (const entry of prs) {
 save('world.json', { viewer: 'alex', viewerName: 'Alex Reviewer', people: ['Dana Frontend', 'Pat Product', 'Quinn Tester'], tickets, prs })
 
 /* ---------- the app's own files ---------- */
-data('config.json', { linearApiKey: 'lin_api_sandbox', qaCreators: [{ id: 'user-Quinn Tester', name: 'Quinn Tester' }] })
+data('config.json', { owner: { name: 'Matan', fullName: 'Matan Morduch', login: 'you' }, linearApiKey: 'lin_api_sandbox', qaCreators: [{ id: 'user-Quinn Tester', name: 'Quinn Tester' }] })
 data('projects.json', { projects: ['ANCR-5737', 'ANCR-8052', 'ANCR-8725', 'ANCR-6668', 'ANCR-7001'].map((ticket) => ({ ticket, addedAt: ago(20 * DAY) })) })
 data('machines.json', { machines: [{ id: 'anchor-mac', name: 'anchor-mac', host: 'anchor-mac', account: 'mine' }, { id: 'homebox', name: 'homebox', host: 'homebox', account: 'mine' }], projects: { 'ANCR-8052': 'homebox' }, prs: { [`${REPO}#14740`]: 'homebox', [`${REPO}#14140`]: 'homebox' }, investigations: 'anchor-mac' })
 data('favorites.json', { items: [{ kind: 'ticket', id: 'ANCR-5737' }, { kind: 'ticket', id: 'ANCR-8052' }] })

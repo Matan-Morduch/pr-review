@@ -47,7 +47,7 @@ export const useShellTools = (commands: PaletteEntry[]): { openPalette: () => vo
     return () => void stop()
   }, [])
   useEffect(() => {
-    // Before the page links of pageHistory: a run opens over the page, so closing it leaves him where he was.
+    // Before the page links of pageHistory: a run opens over the page, so closing it leaves the reader at the same place.
     const onClick = (event: MouseEvent) => {
       if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
       const anchor = (event.target as Element | null)?.closest?.('a[href]')

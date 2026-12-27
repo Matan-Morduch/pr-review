@@ -1,3 +1,5 @@
+import { branchPrefix, ownerName } from '../lib/owner'
+
 export type QuestionState = 'open' | 'answered' | 'withdrawn'
 
 export interface QuestionOption {
@@ -47,7 +49,7 @@ interface ChatMessage {
 
 const MAX_TEXT = 1000
 const MAX_OPTION = 300
-const ASK_BLOCK = /<ask-matan ticket="([A-Z][A-Z0-9]*-\d+)"((?:\s+(?:key|recommend)="[^"<>\n]{0,60}")*)\s*>([\s\S]*?)<\/ask-matan>/g
+const ASK_BLOCK = /<ask-([a-z0-9-]+) ticket="([A-Z][A-Z0-9]*-\d+)"((?:\s+(?:key|recommend)="[^"<>\n]{0,60}")*)\s*>([\s\S]*?)<\/ask-\1>/g
 const SETTLED_BLOCK = /<question-settled ticket="([A-Z][A-Z0-9]*-\d+)"((?:\s+key="[^"<>\n]{0,60}")?)\s*>([\s\S]*?)<\/question-settled>/g
 const OPTION_LINE = /^\s*(?:[-*]\s*)?\(?([A-Z])\)?[:.)]\s+(.+)$/
 const attr = (attrs: string, name: string) => new RegExp(`${name}="([^"]*)"`).exec(attrs)?.[1]?.trim() || null
@@ -63,7 +65,7 @@ export const parseQuestions = (answer: string): { text: string; asks: QuestionAs
   const asks: QuestionAsk[] = []
   const settled: QuestionSettled[] = []
   const text = answer
-    .replace(ASK_BLOCK, (whole, ticket: string, attrs: string, body: string) => {
+    .replace(ASK_BLOCK, (whole, _name: string, ticket: string, attrs: string, body: string) => {
       const lines = body.split('\n')
       const options = lines.flatMap((line) => {
         const option = OPTION_LINE.exec(line)
@@ -173,15 +175,15 @@ export const withAnswer = (question: OpenQuestion, choice: string | null, at: st
 
 export const withdrawn = (question: OpenQuestion, at: string): OpenQuestion => ({ ...question, state: 'withdrawn', answer: 'Not needed any more (you said so)', answeredAt: at })
 
-export const QUESTION_RULE = [
-  'When Matan has to decide something before a ticket can go on, ask it as a question block, never only in your prose: <ask-matan ticket="ANCR-123" recommend="A">the question in one sentence',
+export const QUESTION_RULE = () => [
+  `When ${ownerName()} has to decide something before a ticket can go on, ask it as a question block, never only in your prose: <ask-${branchPrefix()} ticket="ANCR-123" recommend="A">the question in one sentence`,
   'A: one line, what A means',
-  'B: one line, what B means</ask-matan>',
-  'Use the ticket the decision is about (a sub-ticket when it is about one). recommend and the lettered lines are optional: leave them out for an open question. The app keeps the question on that ticket\'s page, on the project page and in Matan\'s Inbox until he answers, and his answer comes back to you as his message.',
-  'To ask again, or to change the question, send the same block for the same ticket: it updates the open question, it does not add one. For a second question on the same ticket add key="a-short-name" to both blocks. When a question no longer needs his answer, add <question-settled ticket="ANCR-123">one line why</question-settled>.',
+  `B: one line, what B means</ask-${branchPrefix()}>`,
+  `Use the ticket the decision is about (a sub-ticket when it is about one). recommend and the lettered lines are optional: leave them out for an open question. The app keeps the question on that ticket's page, on the project page and in ${ownerName()}'s Inbox until it is answered, and the answer comes back to you as a message from ${ownerName()}.`,
+  'To ask again, or to change the question, send the same block for the same ticket: it updates the open question, it does not add one. For a second question on the same ticket add key="a-short-name" to both blocks. When a question no longer needs an answer, add <question-settled ticket="ANCR-123">one line why</question-settled>.',
 ].join('\n')
 
 export const openQuestionsText = (questions: readonly OpenQuestion[]): string => {
   const open = questions.filter((question) => question.state === 'open')
-  return open.length === 0 ? '' : ['Questions you asked Matan that he has not answered yet (the app shows them to him; do not ask them again in prose):', ...open.map((question) => `- ${question.ticket}: ${question.text}${question.options.length > 0 ? ` (${question.options.map((option) => `${option.key}: ${option.text}`).join('; ')})` : ''}`)].join('\n')
+  return open.length === 0 ? '' : [`Questions you asked ${ownerName()} that have no answer yet (the app shows them; do not ask them again in prose):`, ...open.map((question) => `- ${question.ticket}: ${question.text}${question.options.length > 0 ? ` (${question.options.map((option) => `${option.key}: ${option.text}`).join('; ')})` : ''}`)].join('\n')
 }

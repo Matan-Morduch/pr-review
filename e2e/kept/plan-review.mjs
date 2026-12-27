@@ -13,7 +13,7 @@ writeFileSync(path.join(path.dirname(spec), 'tasks.md'), '- [ ] T001 Find the ov
 const file = path.join(folder, 'data', 'work', 'w-aaaa00009301.json')
 writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), worktree, audits: [] }))
 answers([
-  { match: 'He asks about one row', text: 'The ticket says admins manage billing.' },
+  { match: 'and asks about one row', text: 'The ticket says admins manage billing.' },
   { match: 'reviews the plan before the build and leaves', delayMs: 2500, text: json('spec.md is changed.', {}) },
 ])
 

@@ -1,5 +1,6 @@
 import type { DeskCandidate } from './desk'
 import { parseJobResult } from './jobs'
+import { ownerFullName, ownerName } from '../lib/owner'
 
 export type WaitState = 'waiting' | 'answered' | 'timeout'
 
@@ -92,7 +93,7 @@ export const checkPrompt = (waits: readonly Wait[]): string => {
   if (watched.length === 0) return ''
   return [
     'Read only: change nothing, post nothing, add no reaction.',
-    'With your Slack tools, read each thread below and list the replies posted after the given time that were not written by Matan (Matan Morduch). For each reply give who wrote it, when (ISO time), its text (up to 500 characters) and a label: approved (they say yes or go ahead), question (they ask something back), declined (they say no or not yet), or other.',
+    `With your Slack tools, read each thread below and list the replies posted after the given time that were not written by ${ownerName()}${ownerFullName() === ownerName() ? '' : ` (${ownerFullName()})`}. For each reply give who wrote it, when (ISO time), its text (up to 500 characters) and a label: approved (they say yes or go ahead), question (they ask something back), declined (they say no or not yet), or other.`,
     ...watched.map((wait) => `- ${wait.thread} (replies after ${wait.since})`),
     'End your answer with one line of JSON and nothing after it, in exactly this shape:',
     '{"threads": [{"thread": "the link as given", "replies": [{"who": "", "at": "", "text": "", "label": "approved"}]}]}',
@@ -137,7 +138,7 @@ export const applyComments = (waits: readonly Wait[], ticket: string, comments: 
 
 export const pingPrompt = (thread: string, text: string): string =>
   [
-    'Matan approved this reply in the app. Post exactly this text, once, as a reply in the Slack thread below, with your Slack tool, as Matan. Change nothing else.',
+    `${ownerName()} approved this reply in the app. Post exactly this text, once, as a reply in the Slack thread below, with your Slack tool, as ${ownerName()}. Change nothing else.`,
     `Thread: ${thread}`,
     `Text:\n${text}`,
     'End your answer with one line of JSON and nothing after it: {"posted": "the link of the reply"}',

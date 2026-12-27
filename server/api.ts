@@ -63,6 +63,7 @@ import { addProject, currentFingerprint, hubNow, loadHub, orderProjects, publicC
 import { loadDesk, markDesk } from './desk.ts'
 import { loadFavorites, saveFavorites } from './favorites.ts'
 import { loadNames, saveNames } from './names.ts'
+import { loadOwner } from './owner.ts'
 import { loadTypeIndex } from './typeindex.ts'
 import { afterExplain, EXPLAIN_PAGE_HEADERS, explainKey, isExplainFollowUp, loadExplain, readExplainPage, runExplain, stopExplain } from './explain.ts'
 import { loadEvidencePlugin } from './testEvidence.ts'
@@ -883,6 +884,7 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   if (url.pathname === '/desk/mark' && req.method === 'POST') return markDesk(await requireJson(req))
   if (url.pathname === '/favorites' && req.method === 'GET') return loadFavorites()
   if (url.pathname === '/favorites' && req.method === 'PUT') return saveFavorites(await requireJson(req))
+  if (url.pathname === '/owner' && req.method === 'GET') return loadOwner()
   if (url.pathname === '/names' && req.method === 'GET') return loadNames()
   if (url.pathname === '/names' && req.method === 'PUT') return saveNames(await requireJson(req))
   if (url.pathname === '/hub/projects' && req.method === 'DELETE') return removeProject(url.searchParams.get('ticket'))

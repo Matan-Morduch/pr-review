@@ -11,7 +11,7 @@ import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
 import { repoRoot, runAsUser } from './vm.ts'
 import { workSession, continueBuild, drainQueue, findLead, findLeads, type Lead, leadIntro, leadWorktree, markLeadStarted, openRequestedSessions, queueMessage, sessionsPromptFor, setLeadSender, stopWork } from './work.ts'
 import type { HubProject } from '../src/hub/hub.ts'
-import { keptForMatan } from '../src/work/runAsYou.ts'
+import { keptForOwner } from '../src/work/runAsYou.ts'
 import { answerText, mergeAsked, type OpenQuestion, openQuestionsOf, openQuestionsText, parseQuestions, questionsInChat, withAnswer, withdrawn } from '../src/hub/openQuestions.ts'
 import {
   fromPrKey,
@@ -347,7 +347,7 @@ const doAction = async (ticket: string, at: string, position: number): Promise<v
       return
     }
     if (action.kind === 'command') {
-      const kept = keptForMatan(action.text)
+      const kept = keptForOwner(action.text)
       if (kept) throw new HttpError(403, kept)
       void runCommand(ticket, at, position, action)
       return

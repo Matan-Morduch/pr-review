@@ -78,6 +78,7 @@ import { reportUnknownAction } from '../../components/NewVersionWatch'
 import { DeployChip } from '../../deploy/DeployChip'
 import { e2eOffered } from '../../hub/featureE2e'
 import { FeatureE2e, RUN_ROW, useE2eStart } from './FeatureE2e'
+import { ownerName } from '../../lib/owner'
 
 const showChoices = () => {
   const card = document.getElementById('task-options')
@@ -288,7 +289,7 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
       case 'report':
         return document.getElementById('report')?.scrollIntoView({ block: 'start' })
       case 'fix':
-        return item.workId ? stepWithNote('fix', info.cause ? `Fix this cause: ${info.cause}` : '') : withNote(item.id, (note) => job({ kind: 'fix', subject: bug, input: { bug, ...(note ? { note } : {}), context: [finding?.summary ?? '', info.cause ? `Matan picked this cause to fix: ${info.cause}` : ''].filter(Boolean).join('\n\n') } }))
+        return item.workId ? stepWithNote('fix', info.cause ? `Fix this cause: ${info.cause}` : '') : withNote(item.id, (note) => job({ kind: 'fix', subject: bug, input: { bug, ...(note ? { note } : {}), context: [finding?.summary ?? '', info.cause ? `${ownerName()} picked this cause to fix: ${info.cause}` : ''].filter(Boolean).join('\n\n') } }))
       case 'fix-again': {
         const check = allJobs.findLast((candidate) => candidate.kind === 'verify' && candidate.input.pr === info.pr)
         return withNote(item.id, (note) => job({ kind: 'fix', subject: bug, input: { bug, ...(note ? { note } : {}), context: `The fix in pull request #${info.pr} did not solve it on demo: ${String(check?.result?.detail ?? '')}` } }))

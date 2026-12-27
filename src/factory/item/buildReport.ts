@@ -16,7 +16,7 @@ const OPEN_LINKS = 4
 const prRowsOf = (rows: readonly PrRow[]) => rows.filter((row) => row.kind === 'pr' && row.number !== null)
 const stateOf = (row: PrRow): PrState => (row.status === 'merged' ? 'merged' : row.status === 'closed' ? 'closed' : row.draft ? 'draft' : 'open')
 
-// What a run said at its end is shown only when it asks for Matan, is stuck, or is the result itself (a task with no PR).
+// What a run said at its end is shown only when it asks for the owner, is stuck, or is the result itself (a task with no PR).
 // A report about PRs only repeats what the stack already shows, so it is not shown at all.
 export const showsReport = (report: Pick<TaskReport, 'status' | 'prUrl'>, rows: readonly PrRow[]): boolean => report.status !== 'done' || (prRowsOf(rows).length === 0 && !report.prUrl)
 

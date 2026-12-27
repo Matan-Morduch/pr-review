@@ -1,5 +1,5 @@
 import { commandResultText } from '../src/hub/orchestrator.ts'
-import { type CommandRun, commandRunOf, keptForMatan } from '../src/work/runAsYou.ts'
+import { type CommandRun, commandRunOf, keptForOwner } from '../src/work/runAsYou.ts'
 import type { WorkItem } from '../src/work/work.ts'
 import { mayRunCommands } from './autopilot.ts'
 import { machineById } from './machines.ts'
@@ -19,7 +19,7 @@ export const runTaskCommand = async (id: string) => {
   const report = view.task?.report ?? null
   const asked = report?.status === 'waiting' ? report.runAsYou : undefined
   if (!view.task || !asked) throw new HttpError(400, 'Claude asks for no command here')
-  const kept = keptForMatan(asked.command)
+  const kept = keptForOwner(asked.command)
   if (kept) throw new HttpError(403, kept)
   if (!(await mayRunCommands(view.ticket))) throw new HttpError(409, '"Run a command I approve" is set to Never in Autopilot')
   if (isLive(commandRunOf(view.task), Date.now())) throw new HttpError(409, 'The command is already running')
