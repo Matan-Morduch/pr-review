@@ -410,7 +410,7 @@ const prRows = (context: Context, taken: ReadonlySet<string>): HoldingRow[] =>
         since: facts.prSince[id],
         effort: reviewMinutes(gate?.unreadLines ?? pr.additions + pr.deletions),
         why: changed ? undefined : waits > 0 ? 'it is ready for your review and other work waits on it' : undefined,
-        primary: open(redChecks ? 'Open' : hasBugs ? 'See the bugs' : changed ? 'Review changes' : reviewing ? 'Continue' : 'Start review', prLink(pr)),
+        primary: open(redChecks ? 'Open' : hasBugs ? 'See the bugs' : changed ? 'Review changes' : reviewing ? 'Continue' : 'Start review', hasBugs ? `${prLink(pr)}&tab=preview` : prLink(pr)),
         ...(redChecks || hasBugs ? { tone: 'stopped' as const } : {}),
         signature: `${pr.status}|${pr.headSha}${redChecks ? '|red' : hasBugs ? '|bugs' : ''}`,
       }),

@@ -464,7 +464,7 @@ await scene('A passing run shows its pictures under every green line and all of 
   const folder = path.join(process.env.E2E_SANDBOX, 'data', 'media', run)
   mkdirSync(folder, { recursive: true })
   for (const file of ['tc-001-flag.png', 'tc-002-tooltip.png', 'tc-002-menu-open.png']) writeFileSync(path.join(folder, file), PIXEL)
-  await go('/?pr=15434')
+  await go('/?pr=15434&tab=preview')
   const tooltip = line('Owner row shows the roles tooltip')
   await until('green', async () => (await tooltip.getAttribute('class')) === 'pt-line green')
   await tooltip.locator('summary').click()
@@ -481,6 +481,15 @@ await scene('A passing run shows its pictures under every green line and all of 
   await see('TC-002 · Owner row shows the roles tooltip · 3 of 3', viewer)
   await viewer.getByRole('button', { name: 'Close' }).click()
   await viewer.waitFor({ state: 'detached' })
+})
+
+await scene('The chat with Claude has the window for itself: the test is in its own tab', async () => {
+  await go('/?pr=15434&tab=claude')
+  const write = page.locator('.console textarea').first()
+  await write.waitFor()
+  const box = await write.boundingBox()
+  if (!box || box.y + box.height > page.viewportSize().height) throw new Error('the box to write to Claude is below the window')
+  is(await card.count(), 0, 'the test on the Claude tab')
 })
 
 await finish()

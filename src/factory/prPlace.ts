@@ -2,7 +2,7 @@ import { shortPrTitle } from '../lib/prTitle'
 import type { HubPr, HubProject } from '../hub/hub'
 import { nextUp, treeRows } from '../hub/hub'
 
-export type PrTab = 'changes' | 'claude' | 'github' | 'walkthrough'
+export type PrTab = 'changes' | 'claude' | 'github' | 'walkthrough' | 'preview'
 export type ClaudeView = 'chat' | 'cycles' | 'ordering'
 export type ChangesView = 'files' | 'review'
 
@@ -26,6 +26,7 @@ const TABS: Record<string, Partial<PrPlace>> = {
   conversation: { tab: 'github' },
   walkthrough: { tab: 'walkthrough' },
   explain: { tab: 'walkthrough' },
+  preview: { tab: 'preview' },
 }
 
 const changesView = (value: string | null): ChangesView | null => (value === 'files' ? 'files' : value === 'review' || value === 'steps' ? 'review' : null)

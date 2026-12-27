@@ -61,11 +61,14 @@ await scene('While it runs Work asks nothing of you, and the pull requests of th
   await see('Testing first')
 })
 
-await scene('With a bug it says Not ready, and the PR page shows the bug on top without your approval', async () => {
+await scene('With a bug it says Not ready, and the PR page leads to the bug in its own tab without your approval', async () => {
   await until('the test finished', async () => (await view()).score.includes('1 bug') && !(await view()).working)
   await goWork()
   await see('Not ready: 1 bug')
   await go('/?pr=15451')
+  await page.getByRole('button', { name: 'Preview test · 1 bug' }).or(page.getByRole('radio', { name: 'Preview test · 1 bug' })).or(page.getByRole('tab', { name: 'Preview test · 1 bug' })).first().waitFor()
+  await page.screenshot({ path: `${process.env.E2E_SHOTS ?? '/tmp'}/tab-changes.png` })
+  await page.getByRole('region', { name: 'State of this PR' }).getByRole('button', { name: 'See the bugs' }).click()
   const card = page.getByRole('region', { name: 'Preview test' })
   await see('1 of 2 pass · 1 bug', card)
   await card.getByText('Badge shows on invited contacts').first().click()
@@ -73,6 +76,14 @@ await scene('With a bug it says Not ready, and the PR page shows the bug on top 
   await tick('jobs')
   if (tests().length !== 1) throw new Error('it was tested twice')
   if (outward().some((entry) => entry.to === 'github' && /approve|merge/.test(entry.action ?? ''))) throw new Error('it approved or merged')
+})
+
+await scene('On a phone the five tabs fit or scroll by themselves, not the page', async () => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await go('/?pr=15451&tab=preview')
+  await page.getByRole('region', { name: 'Preview test' }).waitFor()
+  const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+  if (wide > 0) throw new Error(`the page is ${wide} px too wide`)
 })
 
 await finish()
