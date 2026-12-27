@@ -70,6 +70,7 @@ A project is the parent ticket; a sub-ticket never looks like a project. A ticke
    - which walkthrough you look at, From the code or From the tests, per PR (`pr-review.walkthrough-kind`); both pages (server, `data/explain/` and `data/evidence/`)
    - last tab per PR (`pr-review.last-tab`), current step, Steps or Files, and the view of the Claude tab (URL); old tab names still open, see `src/factory/prPlace.ts`
    - failed runs whose log you opened (`pr-review.seen-runs`): they are no longer the state of the PR
+   - your place in the first setup and what you skipped there (URL and server, `data/setup.json`); the practice review, per browser tab (`pr-review.setup-practice` in `sessionStorage`)
    - full screen on or off, per browser tab (`pr-review.full-screen` in `sessionStorage`)
    - width of the comment and question boxes in full screen (`pr-review.comment-width`)
    - context lines hidden by hand, per PR and file (`pr-review.hidden-context`)
