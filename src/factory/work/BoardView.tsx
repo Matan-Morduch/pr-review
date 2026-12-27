@@ -32,6 +32,7 @@ import { usePlaces } from '../usePlaces'
 import { useUntracked } from '../useUntracked'
 import { type Board, boardOf, groupText, groupTone, isToRead, type ItemGroupLine, placeOfItem, readOpen, type RowGroup, shownRows, speakerOf, withoutWaited } from './board'
 import { ItemRow } from './ItemRow'
+import { FinishSetup } from '../setup/FinishSetup'
 import { ShowMenu } from './ShowMenu'
 import { WaitRow } from './WaitRow'
 import { areaWord, isBugRow, type Show } from './workList'
@@ -490,6 +491,7 @@ export const BoardView = ({ items, itemsError, show, onShow, tabs }: { items: Wo
           )}
         </>
       )}
+      {show === 'open' && picked === null && <FinishSetup />}
       {picking && <SnoozeSheet title={picking.title} snooze={(until, label) => snooze(picking, until, label)} onClose={() => setPicking(null)} />}
       {later && (
         <Sheet title="Later" wide onClose={() => setLater(false)}>

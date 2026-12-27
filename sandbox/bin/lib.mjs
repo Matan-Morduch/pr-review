@@ -11,6 +11,8 @@ export const readJson = (name, fallback) => {
   const file = path.join(root, name)
   return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : fallback
 }
+// What is missing on this machine for the setup (sandbox/new.mjs).
+export const setupFake = () => readJson('setup-fake.json', {})[host] ?? {}
 export const log = (entry) => appendFileSync(path.join(root, 'outward.jsonl'), `${JSON.stringify({ at: new Date().toISOString(), host, ...entry })}\n`)
 export const stdin = () => {
   try {

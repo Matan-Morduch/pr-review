@@ -193,12 +193,24 @@ Each work item (`?item=work:<id>`) has one Claude conversation for its whole lif
 
 Data: one file per work item in `data/work/<id>.json`, files and saved design boards in `data/work/<id>/`, the alert list in `data/work-alerts.json`, the day of the last daily check in `data/work-check.json`. Code: `server/work.ts`, `src/work/`.
 
+## The first setup
+
+`/?at=setup` walks a new person through five steps, without the usual sidebar: **This computer**, **Linear and Slack**, **More machines**, **How much Claude may do** and **Practice review**. It opens by itself only on a copy the installer made (`PR_REVIEW_INSTALLED=1`), only at the bare address, and only until it was finished or left. Any copy opens it from **Settings › How to use › Open the setup again**.
+
+- **This computer** checks the default machine: `gh` signed in and able to read the default repo, Claude Code signed in, and the folder of the repo (**Change** saves it on the machine, as Settings › Connections does; a folder that is not a clone of the repo is said). What is missing has the exact command, Copy and Check again. **Continue** opens when all is ready; **Continue anyway** goes on without.
+- **Linear and Slack** takes the Linear key and says whether Claude's own connections work. It runs `claude mcp list` on the default machine and sends only connected, sign in, failed or missing to the page, because a line of that list can hold a key.
+- **More machines** adds a machine as Settings does, and marks which line about a sleeping Mac is true for this copy.
+- **How much Claude may do** is the Autopilot choice, with what Alerts, Test on demo and Deploy need.
+- **Practice review** is made up and stays in the browser tab. Nothing is sent or saved.
+
+Your place is in the address (`&step=<id>`) and in `data/setup.json`, with what you skipped. Work shows that under **Finish setting up** until **Hide this list**, only on an installed copy. Code: `src/factory/setup/`, `server/setup.ts`.
+
 ## Parameters
 
 - `PR_REVIEW_DEFAULT_REPO` — repo used for a bare PR number. Default `anchor-g/mono`.
 - `PR_REVIEW_SSH_HOST` — how the app reaches the default machine: what you type after `ssh`. Default `dev-vm`. The reserved word `local` means the machine the app itself runs on: the same commands run there with `bash -lc`, without ssh (`server/localRun.ts`).
 - `PR_REVIEW_MACHINE_NAME` — what the pages call the default machine, such as `This Mac`. Default: the ssh host.
-- `PR_REVIEW_INSTALLED=1` — this copy was made by the installer.
+- `PR_REVIEW_INSTALLED=1` — this copy was made by the installer: the first setup opens by itself. Never set it on another copy.
 
 ## Data
 
@@ -383,6 +395,7 @@ An ordering run that never reported back is marked "lost" under Claude → Histo
 - `node sandbox/from-data.mjs <copy of data> <folder>` makes a sandbox from a copy of real data instead.
 - With `--real-reads`, and the app started with `PR_REVIEW_SANDBOX_REAL_READS=1` and `PR_REVIEW_SANDBOX_LINEAR_CONFIG=<a config.json with the key>`, that sandbox reads the real pull requests, diffs and tickets. Only a GET, or a GraphQL query without a mutation, reaches GitHub or Linear (`server/sandbox/realReads.ts`, tested in `src/lib/realReads.test.ts`); every other request gets a made-up answer and is told in the server's log as `faked write`. Answers are kept for ten minutes in `reads/`, because GitHub's hourly limit is shared with the live app.
 - `scripts/sandbox.sh --scale` uses the large data set (`sandbox/scale.mjs`): 40 projects, stacks of 1 to 48 pull requests and about 240 rows on Work, the same every time. Use it to see whether a page still works for a person with a full day.
+- `scripts/sandbox.sh --new` is a copy the installer just made (`sandbox/new.mjs`), so the first setup opens. `setup-fake.json` in the sandbox folder says what is missing on a machine; `PR_REVIEW_MACHINE_NAME=dev-vm` makes it a copy on a VM. `node e2e/factory/run.mjs setup` walks all five steps.
 - `node e2e/pages.mjs` opens every page headless, takes screenshots and fails on an error. `node e2e/layout.mjs` fails when text is squeezed or runs off the page. Both take `E2E_URL` for another port.
 - `node e2e/ui/run.mjs [page...]` measures alignment, gaps, text sizes, contrast and touch areas of every page at desktop and phone width on the large data set. What only one area needs is in `e2e/ui/areas/`. Sizes and colours come from `src/ui/tokens.css`; `src/ui/tokens.test.ts` fails on a raw value (`docs/factory/UI-AUDIT.md`).
 - `node e2e/speed.mjs` measures how long each page needs to show its content on the large data set, with GitHub and Linear answering after 300 ms (`PR_REVIEW_SANDBOX_DELAY_MS`). It fails above one second and lists every slow API answer; `--later` also measures after a minute, when the app reads GitHub and Linear again. Pages show the last reading at once (`shownHub` in `server/hub.ts`); whatever decides or writes asks `loadHub`, which waits.

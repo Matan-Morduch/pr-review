@@ -52,6 +52,7 @@ const PATHS: Record<string, readonly string[]> = {
   '/proposals': ['proposals'],
   '/runs/active': ['runs'],
   '/review-steps/folds': ['step-tags'],
+  '/setup': ['setup', 'hub'],
   '/send-queue': ['send-queue', 'autopilot'],
   '/timers': ['timers'],
   '/updates': ['updates-stopped', 'hub'],
