@@ -2,10 +2,10 @@ import { registerTimer } from './timers.ts'
 import { spawn } from 'node:child_process'
 import { spawnSsh } from './sshGate.ts'
 import { mkdir, readdir, rm, stat } from 'node:fs/promises'
-import { createReadStream } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import path from 'node:path'
 import { safeMediaFile } from '../src/hub/devtest.ts'
+import { serveFile, serveOrSay } from './serveFile.ts'
 import { DATA_DIR, HttpError } from './store.ts'
 import { sshArgs } from './vm.ts'
 
@@ -51,31 +51,13 @@ const fileOf = (id: string, file: string): string => {
 }
 
 export const serveMedia = (req: IncomingMessage, res: ServerResponse, id: string, file: string): void => {
-  void (async () => {
-    const full = fileOf(id, file)
-    const info = await stat(full).catch(() => null)
-    if (!info?.isFile()) throw new HttpError(404, 'Not here (yet): pictures are copied when the run finishes')
-    const type = TYPES[path.extname(full).toLowerCase()] ?? 'application/octet-stream'
-    const headers = { 'Content-Type': type, 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff', 'Accept-Ranges': 'bytes' }
-    const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? '')
-    if (range && (range[1] !== '' || range[2] !== '')) {
-      const start = range[1] === '' ? Math.max(0, info.size - Number(range[2])) : Number(range[1])
-      const end = range[1] !== '' && range[2] !== '' ? Math.min(Number(range[2]), info.size - 1) : info.size - 1
-      if (start > end || start >= info.size) {
-        res.writeHead(416, { 'Content-Range': `bytes */${info.size}` })
-        res.end()
-        return
-      }
-      res.writeHead(206, { ...headers, 'Content-Range': `bytes ${start}-${end}/${info.size}`, 'Content-Length': end - start + 1 })
-      createReadStream(full, { start, end }).pipe(res)
-      return
-    }
-    res.writeHead(200, { ...headers, 'Content-Length': info.size })
-    createReadStream(full).pipe(res)
-  })().catch((error: unknown) => {
-    res.writeHead(error instanceof HttpError ? error.status : 500, { 'Content-Type': 'text/plain' })
-    res.end(error instanceof Error ? error.message : 'failed')
-  })
+  serveOrSay(
+    res,
+    (async () => {
+      const full = fileOf(id, file)
+      await serveFile(req, res, full, TYPES[path.extname(full).toLowerCase()] ?? 'application/octet-stream', 'Not here (yet): pictures are copied when the run finishes')
+    })(),
+  )
 }
 
 // The pictures a finished job brought back, by file name: read only, so a page can show the ones its answer did not name.

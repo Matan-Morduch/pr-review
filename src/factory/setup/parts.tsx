@@ -1,9 +1,10 @@
 import { type ReactNode, useState } from 'react'
-import { type FlowId, videoOf } from '../../help/howToUse'
+import type { FlowId } from '../../help/howToUse'
 import { copyText } from '../../lib/copyText'
 import { useMachines } from '../../lib/machines'
 import type { SetupView } from '../../../server/setup'
-import { Btn, LinkBtn, Pill } from '../ui/kit'
+import { Btn, Pill } from '../ui/kit'
+import { WatchVideo } from '../ui/WatchVideo'
 import type { SetupChange } from './setupState'
 
 export interface StepProps {
@@ -59,26 +60,19 @@ export const Command = ({ text, children }: { text: string | null; children?: Re
   )
 }
 
-export const Frame = ({ title, sub, video, foot, children }: { title: string; sub: ReactNode; video: FlowId; foot: ReactNode; children: ReactNode }) => {
-  const watch = videoOf(video)
-  return (
-    <>
-      <header className="su-head">
-        <h1>{title}</h1>
-        <p className="sf-muted">{sub}</p>
-      </header>
-      {children}
-      <footer className="su-foot">
-        {watch && (
-          <LinkBtn look="ghost" href={watch} external>
-            Watch this step
-          </LinkBtn>
-        )}
-        <div className="su-foot-end">{foot}</div>
-      </footer>
-    </>
-  )
-}
+export const Frame = ({ title, sub, video, foot, children }: { title: string; sub: ReactNode; video: FlowId; foot: ReactNode; children: ReactNode }) => (
+  <>
+    <header className="su-head">
+      <h1>{title}</h1>
+      <p className="sf-muted">{sub}</p>
+    </header>
+    {children}
+    <footer className="su-foot">
+      <WatchVideo flow={video}>Watch this step</WatchVideo>
+      <div className="su-foot-end">{foot}</div>
+    </footer>
+  </>
+)
 
 export const Continue = ({ onClick, children = 'Continue' }: { onClick: () => unknown; children?: ReactNode }) => (
   <Btn look="primary" onClick={onClick}>

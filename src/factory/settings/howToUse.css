@@ -1,4 +1,7 @@
-.sf-how > li { border-top: 1px solid var(--line); }
+.sf-how > li { border-top: 1px solid var(--line); position: relative; }
+/* Beside the line, not in it: a button inside a line that opens would also open it. */
+.sf-how > li > .sf-btn { position: absolute; top: var(--sp-12); right: var(--sp-16); }
+.sf-how-title { padding-right: 72px; }
 .sf-how > li:first-child { border-top: 0; }
 .sf-how details > summary { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-12); padding: var(--sp-8) var(--sp-16); cursor: pointer; list-style: none; }
 .sf-how details > summary::-webkit-details-marker { display: none; }

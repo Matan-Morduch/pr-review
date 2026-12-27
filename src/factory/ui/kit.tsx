@@ -255,7 +255,7 @@ const keepFocusInside = (event: KeyboardEvent<HTMLDivElement>) => {
 }
 
 // `focusField` false keeps the focus on the sheet itself, so a field is not focused unless it says autoFocus.
-export const Sheet = ({ title, children, actions, onClose, wide, focusField = true }: { title: string; children: ReactNode; actions?: ReactNode; onClose: () => void; wide?: boolean; focusField?: boolean }) => {
+export const Sheet = ({ title, children, actions, onClose, wide, className, focusField = true }: { title: string; children: ReactNode; actions?: ReactNode; onClose: () => void; wide?: boolean; className?: string; focusField?: boolean }) => {
   const id = useId()
   const box = useRef<HTMLDivElement>(null)
   const body = useRef<HTMLDivElement>(null)
@@ -299,7 +299,7 @@ export const Sheet = ({ title, children, actions, onClose, wide, focusField = tr
         onClose()
       }}
     >
-      <div ref={box} className={wide ? 'sf-sheet sf-wide' : 'sf-sheet'} role="dialog" aria-modal="true" aria-labelledby={id} tabIndex={-1} onKeyDown={keepFocusInside}>
+      <div ref={box} className={['sf-sheet', wide && 'sf-wide', className].filter(Boolean).join(' ')} role="dialog" aria-modal="true" aria-labelledby={id} tabIndex={-1} onKeyDown={keepFocusInside}>
         <h2 id={id}>{title}</h2>
         <div ref={body} className="sf-sheet-body">
           {children}

@@ -103,6 +103,7 @@ import { afterBtw, askBtw, handSideTurns, isBtwFollowUp, listBtw, onSideAnswer, 
 import { withAnswer } from '../src/review/answers.ts'
 import { listAgents } from './agents.ts'
 import { serveMedia } from './media.ts'
+import { readyVideo, serveVideo } from './videos.ts'
 import { afterJob, devtestStates, dismissBug, rewriteReport, isJobFollowUp, jobNotices, retryAgent, listJobs, markJobSeen, onFixOpenedPr, requestJob, stopJob } from './jobs.ts'
 import { markBuildersApplied, publicSkipReview, readSkipReview, saveSkipReview } from './skipReview.ts'
 import { type AfterReview, isAfterReview } from '../src/review/afterReview.ts'
@@ -884,6 +885,7 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   if (url.pathname === '/desk/mark' && req.method === 'POST') return markDesk(await requireJson(req))
   if (url.pathname === '/favorites' && req.method === 'GET') return loadFavorites()
   if (url.pathname === '/favorites' && req.method === 'PUT') return saveFavorites(await requireJson(req))
+  if (url.pathname === '/videos' && req.method === 'GET') return readyVideo(url.searchParams.get('flow') ?? '')
   if (url.pathname === '/owner' && req.method === 'GET') return loadOwner()
   if (url.pathname === '/names' && req.method === 'GET') return loadNames()
   if (url.pathname === '/names' && req.method === 'PUT') return saveNames(await requireJson(req))
@@ -1123,6 +1125,10 @@ export const apiMiddleware = (req: IncomingMessage, res: ServerResponse) => {
       })
       return
     }
+  }
+  if (url.pathname === '/videos/file' && req.method === 'GET') {
+    serveVideo(req, res, url.searchParams.get('name') ?? '')
+    return
   }
   if (url.pathname === '/media' && req.method === 'GET') {
     serveMedia(req, res, url.searchParams.get('job') ?? '', url.searchParams.get('file') ?? '')
