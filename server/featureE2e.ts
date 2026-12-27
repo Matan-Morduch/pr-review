@@ -25,7 +25,7 @@ const fs = require('fs'), path = require('path'), os = require('os'), cp = requi
 ${LS_REMOTE}
 const home = os.homedir()
 const out = { claude: false, plugin: null, namespace: null, root: false, reach: false, gh: false, push: false, lanes: false }
-const sh = (command) => cp.spawnSync('bash', ['-lc', command], { encoding: 'utf8', timeout: 20000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GH_PROMPT_DISABLED: '1' } })
+const sh = (command) => cp.spawnSync('bash', ['-lc', 'PATH="$PATH:$FOUND_PATH"; ' + command], { encoding: 'utf8', timeout: 20000, env: { ...process.env, FOUND_PATH: process.env.PATH, GIT_TERMINAL_PROMPT: '0', GH_PROMPT_DISABLED: '1' } })
 out.claude = sh('command -v claude').status === 0
 try {
   const installed = JSON.parse(fs.readFileSync(path.join(home, '.claude', 'plugins', 'installed_plugins.json'), 'utf8'))

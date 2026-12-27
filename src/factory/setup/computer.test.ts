@@ -4,7 +4,7 @@ import { type ComputerFacts, computerRows, firstName, headline, placeOfApp, shor
 const mac = placeOfApp({ host: 'local', name: 'This Mac', appOn: 'danas-mac' })
 const vm = placeOfApp({ host: 'local', name: 'dev-vm', appOn: 'dev-vm-1' })
 const apart = placeOfApp({ host: 'dev-vm', name: 'dev-vm', appOn: 'homebox' })
-const ready: ComputerFacts = { gh: { installed: true, signedIn: true, login: 'dana-dev', name: 'Dana Dev', canRead: true }, claude: { installed: true, signedIn: true }, repo: 'anchor-g/mono', repoFolder: '/Users/dana/Projects/mono', home: '/Users/dana' }
+const ready: ComputerFacts = { gh: { installed: true, signedIn: true, login: 'dana-dev', name: 'Dana Dev', canRead: true }, claude: { installed: true, signedIn: true }, repo: 'anchor-g/mono', repoFolder: '/Users/dana/Projects/mono', chosenFolder: null, home: '/Users/dana' }
 const fixOf = (id: string, facts: ComputerFacts, place = mac) => computerRows(facts, place).find((row) => row.id === id)?.fix
 
 describe('where the app runs', () => {
@@ -41,6 +41,14 @@ describe('what this computer has', () => {
     expect(gh({ canRead: false })?.text).toMatch(/^dana-dev cannot read anchor-g\/mono/)
     expect(fixOf('claude', { ...ready, claude: { installed: false, signedIn: false } })?.command).toMatch(/claude\.ai\/install\.sh/)
     expect(fixOf('repo', { ...ready, repoFolder: null })?.command).toBe('gh repo clone anchor-g/mono ~/mono')
+  })
+  it('says when the folder you chose is not the repo, also when the app found the repo elsewhere', () => {
+    const wrong = computerRows({ ...ready, chosenFolder: '~/notes' }, mac)
+    expect(wrong[2].fix).toEqual({ text: '~/notes is not a clone of anchor-g/mono. Press Change and type the right folder, or leave it empty to let the app look for it.', command: null })
+    expect(wrong[2].text).toBe('The code Claude reads and works on.')
+    expect(waitingFor(wrong)).toBe('Continue opens once the repo folder is found')
+    expect(fixOf('repo', { ...ready, chosenFolder: '~/Projects/mono' })).toBeNull()
+    expect(fixOf('repo', { ...ready, chosenFolder: '/Users/dana/Projects/mono' })).toBeNull()
   })
   it('counts more than one missing thing', () => {
     const rows = computerRows({ ...ready, repoFolder: null, claude: { installed: true, signedIn: false } }, mac)

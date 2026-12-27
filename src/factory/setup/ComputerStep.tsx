@@ -1,19 +1,18 @@
 import { useState } from 'react'
-import { call } from '../shell/api'
+import { saveRepoFolder } from '../../api'
+import { repoFolderFrom } from '../../hub/machineSettings'
 import { Field, FormSheet } from '../settings/parts'
 import { Btn, Group, Trouble } from '../ui/kit'
 import { type ComputerFacts, computerRows, firstName, headline, waitingFor } from './computer'
 import { Checking, Command, Continue, Frame, NeedsYou, Ready, SetupRow, type StepProps } from './parts'
 import { useCheck } from './useCheck'
 
-// Stand-in: PUT /machines/repo-folder {name, folder} takes over once the app keeps a folder per machine (server/setupStandIn.ts).
-const REPO_FOLDER_PATH = '/setup/repo-folder'
-
 const RepoFolder = ({ machine, now, onSaved, onClose }: { machine: string; now: string; onSaved: () => Promise<unknown>; onClose: () => void }) => {
   const [folder, setFolder] = useState(now)
+  const typed = folder.trim()
   return (
-    <FormSheet title="Repo folder" saveText="Use this folder" canSave={folder.trim() !== ''} onSave={() => call(REPO_FOLDER_PATH, { name: machine, folder: folder.trim() }, 'PUT').then(onSaved)} onClose={onClose}>
-      <Field label={`Folder on ${machine}`} note="The folder of your clone. Claude makes its own copies from it and never works in it.">
+    <FormSheet title="Repo folder" saveText={typed ? 'Use this folder' : 'Let the app look'} canSave={typed === '' || repoFolderFrom(typed) !== null} onSave={() => saveRepoFolder(machine, typed || null).then(onSaved)} onClose={onClose}>
+      <Field label={`Folder on ${machine}`} note="The whole path of your clone, like ~/Projects/mono. Leave it empty to let the app look for it. Claude never works in this folder.">
         <input autoFocus spellCheck={false} autoCapitalize="none" value={folder} placeholder="~/mono" onChange={(event) => setFolder(event.target.value)} />
       </Field>
     </FormSheet>
@@ -83,7 +82,7 @@ export const ComputerStep = ({ view, next }: StepProps) => {
           ))}
         </Group>
       )}
-      {choosing && <RepoFolder machine={place.machine} now={check.data?.repoFolder ?? ''} onSaved={check.again} onClose={() => setChoosing(false)} />}
+      {choosing && <RepoFolder machine={place.machine} now={check.data?.chosenFolder ?? check.data?.repoFolder ?? ''} onSaved={check.again} onClose={() => setChoosing(false)} />}
     </Frame>
   )
 }

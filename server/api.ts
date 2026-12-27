@@ -76,7 +76,7 @@ import { builderFindings } from '../src/lib/builderCheck.ts'
 import { checkAllVpns } from './vpn.ts'
 import { e2eRoute } from './featureE2eRoutes.ts'
 import { afterConflictFix, isPreviewConflictFollowUp, previewTestRoute } from './previewTests.ts'
-import { addMachine, hostOfPr, listMachines, machineById, machineLoads, machineOfProject, machineStatuses, pinPrMachine, removeMachine, setInvestigationMachine, setMachineSettings, setPrMachine, setProjectMachine } from './machines.ts'
+import { addMachine, hostOfPr, listMachines, machineById, machineLoads, machineOfProject, machineStatuses, pinPrMachine, removeMachine, setInvestigationMachine, setMachineSettings, setPrMachine, setProjectMachine, setRepoFolder } from './machines.ts'
 import { afterHandoff, afterOrchestrator, answerQuestion, isHandoffFollowUp, isOrchestratorFollowUp, listFromPr, relayOrchestratorAnswer, sendFromPr, orchestratorAction,
   sendOrchestratorHandoff, loadOrchestrator, orchestratorKey, requireTicket, runKeyOf, resetOrchestrator, runOrchestrator, stopOrchestrator } from './orchestrator.ts'
 import { afterRollout, automationNotices, dismissNotice, hideRollouts, isRolloutFollowUp, loadAutomation, pollNow, recheckRollouts, saveAutomationSettings, saveHold } from './automation.ts'
@@ -872,6 +872,7 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   if (url.pathname === '/machines/pr' && req.method === 'PUT') return setPrMachine(requireRef(url), await requireJson(req))
   if (url.pathname === '/machines/project' && req.method === 'PUT') return setProjectMachine(await requireJson(req))
   if (url.pathname === '/machines/settings' && req.method === 'PUT') return setMachineSettings(await requireJson(req)).then(withVpnCheck)
+  if (url.pathname === '/machines/repo-folder' && req.method === 'PUT') return setRepoFolder(await requireJson(req))
   if (url.pathname === '/machines/investigations' && req.method === 'PUT') return setInvestigationMachine(await requireJson(req))
   if (url.pathname === '/hub' && req.method === 'GET') return remote(url.searchParams.get('fresh') === '1' ? loadHub(true) : shownHub())
   if (url.pathname === '/stack/restack' && req.method === 'POST') return remote(startStackUpdate(String((await requireJson(req)).ticket ?? '')))

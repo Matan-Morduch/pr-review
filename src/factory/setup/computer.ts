@@ -1,3 +1,5 @@
+import { LOCAL_HOST } from '../../lib/sshCommand.ts'
+
 // Where this copy of the app runs, and what its default machine has.
 export interface AppPlace {
   // 'mac' and 'vm': the app and the default machine are the same computer. 'apart': the app runs on another one, `appOn`.
@@ -10,13 +12,13 @@ export interface ComputerFacts {
   gh: { installed: boolean; signedIn: boolean; login: string | null; name: string | null; canRead: boolean }
   claude: { installed: boolean; signedIn: boolean }
   repo: string
+  // Where the app found the code. When the chosen folder does not hold it, that is another one.
   repoFolder: string | null
+  chosenFolder: string | null
   home: string
 }
 
 const THIS_MAC = 'This Mac'
-// The reserved host of an installed copy: this machine, without ssh.
-export const LOCAL_HOST = 'local'
 
 export const placeOfApp = ({ host, name, appOn }: { host: string; name: string; appOn: string }): AppPlace => {
   if (host !== LOCAL_HOST) return { kind: 'apart', machine: name, appOn }
@@ -30,7 +32,7 @@ export const shortFolder = (folder: string, home: string): string => (home && fo
 
 export interface Fix {
   text: string
-  command: string
+  command: string | null
 }
 
 export interface ComputerRow {
@@ -58,8 +60,14 @@ const claudeFix = ({ claude }: ComputerFacts, place: AppPlace): Fix | null => {
   return claude.signedIn ? null : { text: `Claude Code is not signed in on ${on(place)}. Run this in a terminal, sign in, then check again.`, command: typedAt(place, 'claude') }
 }
 
-const repoFix = ({ repo, repoFolder }: ComputerFacts, place: AppPlace): Fix | null =>
-  repoFolder ? null : { text: `The app did not find ${repo} on ${on(place)}. Do you have it already? Press Change and type its folder. If not, this gets it.`, command: typedAt(place, `gh repo clone ${repo} ~/${repo.split('/')[1]}`) }
+const wrongFolder = ({ chosenFolder, repoFolder, home }: ComputerFacts): string | null => (chosenFolder && chosenFolder.replace(/^~(?=\/)/, home) !== repoFolder ? chosenFolder : null)
+
+const repoFix = (facts: ComputerFacts, place: AppPlace): Fix | null => {
+  const { repo, repoFolder } = facts
+  const wrong = wrongFolder(facts)
+  if (wrong) return { text: `${shortFolder(wrong, facts.home)} is not a clone of ${repo}. Press Change and type the right folder, or leave it empty to let the app look for it.`, command: null }
+  return repoFolder ? null : { text: `The app did not find ${repo} on ${on(place)}. Do you have it already? Press Change and type its folder. If not, this gets it.`, command: typedAt(place, `gh repo clone ${repo} ~/${repo.split('/')[1]}`) }
+}
 
 const placeText = (place: AppPlace): string => {
   if (place.kind === 'mac') return 'This Mac. Work pauses while it sleeps and goes on when it wakes.'
@@ -70,7 +78,7 @@ const placeText = (place: AppPlace): string => {
 export const computerRows = (facts: ComputerFacts, place: AppPlace): ComputerRow[] => [
   { id: 'github', name: 'GitHub', text: facts.gh.canRead && facts.gh.login ? `Signed in as ${facts.gh.login}. Can read ${facts.repo}.` : 'Your pull requests, reviews and merges.', fix: githubFix(facts, place), waits: 'GitHub is ready' },
   { id: 'claude', name: 'Claude Code', text: claudeFix(facts, place) ? 'Reviews use your own Claude account and plan.' : 'Signed in with your own account. Reviews use your plan.', fix: claudeFix(facts, place), waits: 'Claude Code is signed in' },
-  { id: 'repo', name: 'Repo folder', text: facts.repoFolder ? `${shortFolder(facts.repoFolder, facts.home)} · Claude works in its own copies, never in this folder.` : 'The code Claude reads and works on.', fix: repoFix(facts, place), waits: 'the repo folder is found' },
+  { id: 'repo', name: 'Repo folder', text: facts.repoFolder && !wrongFolder(facts) ? `${shortFolder(facts.repoFolder, facts.home)} · Claude works in its own copies, never in this folder.` : 'The code Claude reads and works on.', fix: repoFix(facts, place), waits: 'the repo folder is found' },
   { id: 'place', name: 'Runs on', text: placeText(place), fix: null, waits: '' },
 ]
 

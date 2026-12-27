@@ -1,20 +1,23 @@
 import { readFile, stat } from 'node:fs/promises'
+import { homedir, hostname } from 'node:os'
 import { rebootNotice, stuckRebootText } from '../src/lib/machineHealth.ts'
 import { sshGateState } from './sshGate.ts'
-import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
 import { bump } from './topics.ts'
-import { knownStatus, readLoad, recentStatus, SSH_HOST, SSH_TARGET, vmStatus, type VmStatus } from './vm.ts'
+import { hostLabel, knownStatus, MACHINE_NAME, readLoad, recentStatus, SSH_HOST, SSH_TARGET, useRepoFolders, vmStatus, type VmStatus } from './vm.ts'
 import { type MachineLoad, recommendMachine, roomFor } from '../src/hub/machinePick.ts'
 import { canHostSessions } from '../src/work/sessions.ts'
-import { machineFrom, type MachineSettings, SettingsError, settingsFrom, type StoredMachine, withSettings } from '../src/hub/machineSettings.ts'
+import { LOCAL_HOST } from '../src/lib/sshCommand.ts'
+import { freeMachineId, machineCalled } from '../src/hub/machineNames.ts'
+import { machineFrom, type MachineSettings, repoFolderFrom, SettingsError, settingsFrom, type StoredMachine, withSettings } from '../src/hub/machineSettings.ts'
 import type { PrRef } from '../src/lib/prRef.ts'
 import { type BuiltOn, builtOn, ownersFrom, prMachineOf, type SessionOwner } from '../src/work/builtOn.ts'
 
 const FILE = path.join(DATA_DIR, 'machines.json')
 const LOAD_FRESH_MS = 30_000
-const MACHINE_NAME = /^[A-Za-z0-9][A-Za-z0-9 ._-]{0,39}$/
+const NAME_SHAPE = /^[A-Za-z0-9][A-Za-z0-9 ._-]{0,39}$/
 const TICKET_ID = /^[A-Z][A-Z0-9]*-\d+$/
 export const DEFAULT_MACHINE = 'dev-vm'
 
@@ -25,11 +28,18 @@ interface Stored {
   projects: Record<string, string>
   prs: Record<string, string>
   investigations?: string
-  // The default machine is not saved with the others; this is the one setting it can have.
+  // The default machine is not saved with the others; these are the settings it can have.
   builtInVpn?: string
+  builtInRepoFolder?: string
 }
 
-const builtIn = (vpnCheck?: string): Machine => ({ id: DEFAULT_MACHINE, name: SSH_HOST, host: SSH_HOST, ...(vpnCheck ? { vpnCheck } : {}) })
+const builtIn = (stored: Pick<Stored, 'builtInVpn' | 'builtInRepoFolder'> = {}): Machine => ({
+  id: DEFAULT_MACHINE,
+  name: MACHINE_NAME,
+  host: SSH_HOST,
+  ...(stored.builtInVpn ? { vpnCheck: stored.builtInVpn } : {}),
+  ...(stored.builtInRepoFolder ? { repoFolder: stored.builtInRepoFolder } : {}),
+})
 
 const machinesIn = (raw: unknown): Machine[] => (Array.isArray(raw) ? raw.flatMap((value) => machineFrom(value) ?? []).filter((machine) => SSH_TARGET.test(machine.host)) : [])
 
@@ -39,10 +49,12 @@ const idMap = (value: unknown): Record<string, string> =>
 const shaped = (raw: unknown): Stored => {
   const stored = (raw ?? {}) as Partial<Stored>
   const added = machinesIn(stored.machines).filter((machine) => machine.id !== DEFAULT_MACHINE)
-  const builtInVpn = machineFrom({ id: DEFAULT_MACHINE, name: SSH_HOST, host: SSH_HOST, vpnCheck: stored.builtInVpn })?.vpnCheck
-  const machines = [builtIn(builtInVpn), ...added]
+  const builtInVpn = machineFrom({ id: DEFAULT_MACHINE, name: MACHINE_NAME, host: SSH_HOST, vpnCheck: stored.builtInVpn })?.vpnCheck
+  const builtInRepoFolder = repoFolderFrom(stored.builtInRepoFolder)
+  const ofBuiltIn = { ...(builtInVpn ? { builtInVpn } : {}), ...(builtInRepoFolder ? { builtInRepoFolder } : {}) }
+  const machines = [builtIn(ofBuiltIn), ...added]
   const investigations = machines.some((machine) => machine.id === stored.investigations) ? stored.investigations : undefined
-  return { machines, projects: idMap(stored.projects), prs: idMap(stored.prs), ...(investigations ? { investigations } : {}), ...(builtInVpn ? { builtInVpn } : {}) }
+  return { machines, projects: idMap(stored.projects), prs: idMap(stored.prs), ...(investigations ? { investigations } : {}), ...ofBuiltIn }
 }
 
 const read = async (): Promise<Stored> => shaped(await readJson(FILE))
@@ -56,6 +68,8 @@ const readNow = (): Stored => {
     throw new HttpError(500, 'data/machines.json could not be read, so the app does not know where this belongs')
   }
 }
+
+useRepoFolders((host) => readNow().machines.find((machine) => machine.host === host && machine.repoFolder)?.repoFolder ?? null)
 
 let writing: Promise<unknown> = Promise.resolve()
 const change = (work: (stored: Stored) => Stored): Promise<Stored> => {
@@ -159,17 +173,16 @@ export const allMachines = async (): Promise<Machine[]> => (await read()).machin
 
 export const listMachines = async (ref: PrRef | null) => view(await read(), ref)
 
-const slug = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
-
 export const addMachine = async (body: Record<string, unknown>) => {
   const name = String(body.name ?? '').trim()
   const host = String(body.host ?? '').trim()
-  if (!MACHINE_NAME.test(name)) throw new HttpError(400, 'Give the machine a short name: letters, digits, spaces, dots, dashes')
-  if (!SSH_TARGET.test(host)) throw new HttpError(400, 'The ssh host must look like homebox or user@homebox')
-  const id = slug(name)
+  if (!NAME_SHAPE.test(name)) throw new HttpError(400, 'Give the machine a short name: letters, digits, spaces, dots, dashes')
+  if (!SSH_TARGET.test(host)) throw new HttpError(400, 'The ssh host must look like my-server or user@my-server')
+  if (host === LOCAL_HOST) throw new HttpError(400, `"${LOCAL_HOST}" means the machine the app runs on. Type what you write after "ssh" to reach the other machine`)
   const settings = settingsOf(body)
   const stored = await change((before) => {
-    if (id === '' || before.machines.some((machine) => machine.id === id)) throw new HttpError(409, `A machine named ${name} already exists`)
+    const id = freeMachineId(name, before.machines)
+    if (id === '' || before.machines.some((machine) => machine.name.toLowerCase() === name.toLowerCase())) throw new HttpError(409, `A machine named ${name} already exists`)
     return { ...before, machines: [...before.machines, { id, name, host, ...(body.account === 'team' ? { account: 'team' as const } : {}), ...settings }] }
   })
   return view(stored, null)
@@ -192,7 +205,26 @@ export const setMachineSettings = async (body: Record<string, unknown>) => {
       const { builtInVpn: _before, ...rest } = before
       return { ...rest, ...(settings.vpnCheck ? { builtInVpn: settings.vpnCheck } : {}) }
     }
-    return { ...before, machines: before.machines.map((machine) => (machine.id === id ? { id: machine.id, name: machine.name, host: machine.host, ...(machine.account ? { account: machine.account } : {}), ...settings } : machine)) }
+    return { ...before, machines: before.machines.map((machine) => (machine.id === id ? { id: machine.id, name: machine.name, host: machine.host, ...(machine.account ? { account: machine.account } : {}), ...(machine.repoFolder ? { repoFolder: machine.repoFolder } : {}), ...settings } : machine)) }
+  })
+  return view(stored, null)
+}
+
+export const setRepoFolder = async (body: Record<string, unknown>) => {
+  const cleared = body.folder === null || body.folder === ''
+  const folder = cleared ? null : repoFolderFrom(body.folder)
+  if (!cleared && !folder) throw new HttpError(400, 'Type the whole path of the folder, like ~/Projects/mono. Letters, digits, dots, dashes and _ only')
+  const stored = await change((before) => {
+    const machine = machineCalled(String(body.name ?? ''), before.machines)
+    if (!machine) throw new HttpError(400, 'Unknown machine')
+    // What the last look found was in the old folder.
+    loads.delete(machine.id)
+    if (machine.id === DEFAULT_MACHINE) {
+      const { builtInRepoFolder: _before, ...rest } = before
+      return { ...rest, machines: [builtIn({ ...rest, ...(folder ? { builtInRepoFolder: folder } : {}) }), ...before.machines.filter((one) => one.id !== DEFAULT_MACHINE)], ...(folder ? { builtInRepoFolder: folder } : {}) }
+    }
+    const { repoFolder: _before, ...rest } = machine
+    return { ...before, machines: before.machines.map((one) => (one.id === machine.id ? { ...rest, ...(folder ? { repoFolder: folder } : {}) } : one)) }
   })
   return view(stored, null)
 }
@@ -243,7 +275,7 @@ export const setProjectMachine = async (body: Record<string, unknown>) => {
   if (!TICKET_ID.test(ticket)) throw new HttpError(400, 'Enter a ticket id like ANCR-1234')
   const stored = await change((before) => {
     const id = requireMachine(before, body.machine)
-    if (before.projects[ticket] && before.projects[ticket] !== id) throw new HttpError(409, `${ticket} already works on ${before.projects[ticket]}`)
+    if (before.projects[ticket] && before.projects[ticket] !== id) throw new HttpError(409, `${ticket} already works on ${nameIn(before, before.projects[ticket])}`)
     return { ...before, projects: { ...before.projects, [ticket]: id } }
   })
   return view(stored, null)
@@ -251,7 +283,7 @@ export const setProjectMachine = async (body: Record<string, unknown>) => {
 
 const plainReason = (error: unknown, host: string) => {
   const firstLine = (error instanceof Error ? error.message : String(error)).split('\n')[0]
-  const withoutHost = firstLine.split(': ').filter((part) => part !== host && part !== host.split('@').pop())
+  const withoutHost = firstLine.split(': ').filter((part) => part !== hostLabel(host) && part !== host.split('@').pop())
   return withoutHost.join(': ').slice(0, 200) || 'does not answer'
 }
 
@@ -270,7 +302,8 @@ const measured = (machine: Machine, repo: string, fresh: boolean): Promise<Machi
     .catch(
       (error: unknown): MachineLoad => ({
         id: machine.id,
-        reachable: false,
+        // The machine the app runs on always answers; only the look at it can fail.
+        reachable: machine.host === LOCAL_HOST,
         problems: [plainReason(error, machine.host)],
         cpus: 0,
         load1: 0,
@@ -349,19 +382,23 @@ export interface MachineStatus extends VmStatus {
 
 const REBOOT_REQUIRED = '/var/run/reboot-required'
 
+// The owner of a machine behind Google's tunnel may have a login script of their own; it is what the notice names when it is there.
+const loginCommand = () => (existsSync(path.join(homedir(), '.local', 'bin', 'vm-login')) ? '~/.local/bin/vm-login' : 'gcloud auth login')
+
 const updatesNotice = async (): Promise<string | null> => {
   const required = await stat(REBOOT_REQUIRED).then(() => true, () => false)
   const packages = required ? (await readFile(`${REBOOT_REQUIRED}.pkgs`, 'utf8').catch(() => '')).split('\n').map((line) => line.trim()).filter(Boolean) : []
-  return rebootNotice(required, [...new Set(packages)])
+  return rebootNotice(SSH_HOST === LOCAL_HOST ? MACHINE_NAME : hostname(), process.env.PR_REVIEW_INSTALLED !== '1', required, [...new Set(packages)])
 }
 
-export const machineStatuses = async (fresh: boolean): Promise<{ statuses: MachineStatus[]; notices: string[] }> => {
+export const machineStatuses = async (fresh: boolean): Promise<{ statuses: MachineStatus[]; notices: string[]; loginCommand: string }> => {
   const stored = await read()
   const used = new Set([DEFAULT_MACHINE, ...Object.values(stored.projects), ...Object.values(stored.prs)])
   const watched = stored.machines.filter((machine) => used.has(machine.id))
   const notice = await updatesNotice()
   return {
     notices: notice ? [notice] : [],
+    loginCommand: loginCommand(),
     statuses: await Promise.all(
       watched.map(async (machine) => {
         const status = await vmStatus(fresh, machine.host)

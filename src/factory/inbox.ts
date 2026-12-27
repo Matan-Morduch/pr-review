@@ -468,7 +468,7 @@ const workRows = (context: Context): HoldingRow[] =>
     const base = { item: id, name, project: ticket ?? item.project ?? null, since: item.step?.finishedAt ?? item.updatedAt, deskKey: `work:${item.id}`, subject: name }
     if (item.running) {
       const investigating = item.kind === 'alert' && !item.alert
-      return investigating ? [rowOf({ ...base, key: `bug:${item.id}`, rule: 'new-bug', bucket: 'new', what: 'New bug from Slack', subject: name, detail: `${ticket ?? 'no ticket yet'} · Claude looks into it on ${item.machine}`, was: `${ticket ?? 'no ticket yet'} · investigating on ${item.machine}`, since: item.createdAt, tone: 'moving', primary: open('Open', href) })] : []
+      return investigating ? [rowOf({ ...base, key: `bug:${item.id}`, rule: 'new-bug', bucket: 'new', what: 'New bug from Slack', subject: name, detail: `${ticket ?? 'no ticket yet'} · Claude looks into it on ${item.machineName ?? item.machine}`, was: `${ticket ?? 'no ticket yet'} · investigating on ${item.machineName ?? item.machine}`, since: item.createdAt, tone: 'moving', primary: open('Open', href) })] : []
     }
     if (item.step?.status === 'error')
       return [rowOf({ ...base, key: `step:${item.id}`, rule: 'failed-step', bucket: 'blocked', what: 'Claude could not finish', detail: `${STEP_LABEL[item.step.name] ?? item.step.name}: ${item.step.error || 'it stopped'}`, was: `${STEP_LABEL_THEN[item.step.name] ?? STEP_LABEL[item.step.name] ?? item.step.name}: ${item.step.error || 'it stopped'}`, tone: 'stopped', primary: open('Open', href) })]

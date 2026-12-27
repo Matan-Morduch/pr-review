@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { MachineInfo } from '../../api'
 import { isReady, loadSummary, type MachineLoad } from '../../hub/machinePick'
 import { checkMachineLoads } from '../../lib/machines'
@@ -52,6 +52,14 @@ export const MachinesStep = ({ view, next }: StepProps) => {
   const { place } = view
   const { own, others, loads, loadsLoading } = machines
   const here = sleepCaseOf(place, others.length)
+  // A machine added while the first check still ran is not in its answer. It is asked for once, so a failing check does not repeat itself.
+  const unasked = others.filter((machine) => loads && !loads.some((load) => load.id === machine.id)).map((machine) => machine.id).join(' ')
+  const askedFor = useRef('')
+  useEffect(() => {
+    if (loadsLoading || unasked === '' || askedFor.current === unasked) return
+    askedFor.current = unasked
+    checkMachineLoads(false)
+  }, [loadsLoading, unasked])
   // While a new check runs, an old "does not answer" must not stay on screen.
   const shown = (load: MachineLoad | null | undefined) => (load && (isReady(load) || !loadsLoading) ? load : undefined)
   return (

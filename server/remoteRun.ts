@@ -55,6 +55,16 @@ export const reattachCommand = (runId: string, linesReceived: number) =>
     follow(linesReceived + 1, '"$(cat "$out.pid")"'),
   ].join('\n')
 
+// On the machine of the app itself: the shell of the run leads a process group, so what Claude started ends with it. Its process id may belong
+// to somebody else by now, so the run's own id must be on its command line.
+export const stopHereCommand = (runId: string, sessionId: string) =>
+  [
+    outputOf(runId),
+    'first="$(cat "$out.pid" 2>/dev/null)"',
+    `case "$(ps -ww -o command= -p "\${first:-0}" 2>/dev/null)" in *${runId}*) group="$(ps -o pgid= -p "$first" | tr -d ' ')"; [ -z "$group" ] || kill -TERM -- "-$group";; esac`,
+    `pkill -f ${shellQuote(sessionId)} || true`,
+  ].join('\n')
+
 export const continueCommand = (runId: string, linesReceived: number) =>
   [
     outputOf(runId),

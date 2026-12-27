@@ -4,9 +4,9 @@ import { type AppPlace, type ComputerFacts, placeOfApp } from '../src/factory/se
 import { type ClaudeTools, readClaudeTools } from '../src/factory/setup/claudeTools.ts'
 import { changedSetup, opensByItself, readSetup, type SetupState, type StepId, startStep, type ToDo, toDoAfterSetup } from '../src/factory/setup/setupState.ts'
 import { publicConfig } from './hub.ts'
-import { chooseRepoFolder, foundRepo, machineName } from './setupStandIn.ts'
+import { allMachines, DEFAULT_MACHINE } from './machines.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
-import { GH_LOGGED_IN, runRemoteNode, SSH_HOST } from './vm.ts'
+import { GH_LOGGED_IN, MACHINE_NAME, repoRoot, runRemoteNode, SSH_HOST } from './vm.ts'
 
 const FILE = path.join(DATA_DIR, 'setup.json')
 const REPO = process.env.PR_REVIEW_DEFAULT_REPO ?? 'anchor-g/mono'
@@ -31,7 +31,7 @@ export interface SetupView {
   toDo: ToDo[]
 }
 
-const placeNow = () => placeOfApp({ host: SSH_HOST, name: machineName(), appOn: hostname().replace(/\.local$/, '') })
+const placeNow = () => placeOfApp({ host: SSH_HOST, name: MACHINE_NAME, appOn: hostname().replace(/\.local$/, '') })
 
 const ownerName = async (): Promise<string | null> => {
   const name = ((await readJson(path.join(DATA_DIR, 'config.json'))) as { owner?: { name?: unknown } } | null)?.owner?.name
@@ -85,12 +85,12 @@ execFile('bash', ['-lc', 'claude mcp list 2>/dev/null'], { encoding: 'utf8', tim
 `
 
 const checkComputer = async (): Promise<ComputerFacts> => {
-  const [found, repoFolder] = await Promise.all([runRemoteNode<Pick<ComputerFacts, 'gh' | 'claude' | 'home'>>(COMPUTER_SCRIPT, { repo: REPO }, SSH_HOST, COMPUTER_TIMEOUT_MS), foundRepo(REPO)])
-  return { ...found, repo: REPO, repoFolder }
+  const [found, { root }, machines] = await Promise.all([runRemoteNode<Pick<ComputerFacts, 'gh' | 'claude' | 'home'>>(COMPUTER_SCRIPT, { repo: REPO }, SSH_HOST, COMPUTER_TIMEOUT_MS), repoRoot(REPO, SSH_HOST), allMachines()])
+  return { ...found, repo: REPO, repoFolder: root, chosenFolder: machines.find((machine) => machine.id === DEFAULT_MACHINE)?.repoFolder ?? null }
 }
 
 const checkTools = async (): Promise<ClaudeTools> => {
-  const folder = await foundRepo(REPO).catch(() => null)
+  const folder = await repoRoot(REPO, SSH_HOST).then(({ root }) => root, () => null)
   const { listing, answered } = await runRemoteNode<{ listing: string; answered: boolean }>(TOOLS_SCRIPT, { folder }, SSH_HOST, TOOLS_TIMEOUT_MS)
   if (!answered) throw new HttpError(502, 'Claude Code did not list its connections')
   return readClaudeTools(listing)
@@ -116,7 +116,7 @@ const said = async <T>(work: Promise<T>): Promise<T> => {
   try {
     return await work
   } catch (error) {
-    throw error instanceof HttpError ? error : new HttpError(502, `${machineName()} could not be checked: ${error instanceof Error ? error.message : String(error)}`)
+    throw error instanceof HttpError ? error : new HttpError(502, `${MACHINE_NAME} could not be checked: ${error instanceof Error ? error.message : String(error)}`)
   }
 }
 
@@ -126,6 +126,5 @@ export const setupRoute = async (method: string, url: URL, body: () => Promise<R
   if (url.pathname === '/setup' && method === 'PUT') return viewOf(await change(await body()))
   if (url.pathname === '/setup/computer' && method === 'GET') return said(computer(fresh))
   if (url.pathname === '/setup/claude-tools' && method === 'GET') return said(tools(fresh))
-  if (url.pathname === '/setup/repo-folder' && method === 'PUT') return said(chooseRepoFolder(REPO, (await body()).folder))
   throw new HttpError(404, 'Unknown setup route')
 }

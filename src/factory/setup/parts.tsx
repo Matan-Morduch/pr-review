@@ -41,18 +41,18 @@ export const SetupRow = ({ name, text, end, children }: { name: ReactNode; text:
   </li>
 )
 
-export const Command = ({ text, children }: { text: string; children?: ReactNode }) => {
+export const Command = ({ text, children }: { text: string | null; children?: ReactNode }) => {
   const [copied, setCopied] = useState(false)
   const copy = async () => {
-    await copyText(text)
+    await copyText(text ?? '')
     setCopied(true)
     window.setTimeout(() => setCopied(false), 1500)
   }
   return (
     <>
-      <code className="su-command">{text}</code>
+      {text && <code className="su-command">{text}</code>}
       <div className="su-buttons">
-        <Btn onClick={copy}>{copied ? 'Copied' : 'Copy'}</Btn>
+        {text && <Btn onClick={copy}>{copied ? 'Copied' : 'Copy'}</Btn>}
         {children}
       </div>
     </>
