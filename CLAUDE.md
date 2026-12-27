@@ -20,6 +20,15 @@ Since 2 Dec 2026 the app the user reviews in does **not** run from this folder.
 
 Server files are `vite.config.ts`, everything under `server/`, and every `src/` file a server file imports (find them with `grep -rhno "from '\.\./src/[^']*'" server | sort -u` and follow their imports). They only matter for what a change can break; all files deploy the same way.
 
+## Copies made with ./install
+
+Teammates run their own copies, made with `./install` (`installer/`, see "Install your own copy" in `README.md`). Matan's copy on homebox is not one of them and never gets `PR_REVIEW_INSTALLED`.
+
+1. Never run `./install`, `launchctl` or `systemctl` on Matan's machines to test the installer. The tests in `src/install/` use a temporary home and stand-ins for every program that reaches the computer; a new program the installer calls gets a stand-in there first.
+2. `installer/worker.mjs` is sent to a VM as text, so it imports nothing but Node's own modules. `installer/` runs before `npm ci`, so it has no dependencies at all.
+3. A service must let children live through a restart: `KillMode=process` in the systemd unit, `AbandonProcessGroup` in the LaunchAgent. Runs of Claude on the app's own machine are its children.
+4. An update runs new code on data that older code wrote, on machines we cannot look at. Read old shapes.
+
 ## Several Claude sessions work on this app at once
 
 **Applies to:** every session, since 9 Dec 2026. Two to four sessions may be changing this app at the same time.
