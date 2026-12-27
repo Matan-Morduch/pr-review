@@ -1,20 +1,5 @@
 // Settings › How to use: one short video per flow, in the order a new teammate needs them.
-// To add a video, paste its YouTube link (Unlisted) on its line below. A flow without a link shows only its written steps.
-export const VIDEO_LINKS: Record<FlowId, string> = {
-  'app-in-one-minute': '',
-  connect: '',
-  'start-feature': '',
-  'follow-build': '',
-  review: '',
-  merge: '',
-  bug: '',
-  alerts: '',
-  'task-or-idea': '',
-  autopilot: '',
-  'test-on-demo': '',
-  deploy: '',
-}
-
+// The video of a flow is <id>.mp4 in the release `videos` of the app's repository (server/videos.ts).
 export type FlowId = 'app-in-one-minute' | 'connect' | 'start-feature' | 'follow-build' | 'review' | 'merge' | 'bug' | 'alerts' | 'task-or-idea' | 'autopilot' | 'test-on-demo' | 'deploy'
 
 export const FLOW_GROUPS = ['Start here', 'Every day', 'When you need it'] as const
@@ -221,13 +206,5 @@ export const FLOWS: Flow[] = [
     ],
   },
 ]
-
-const YOUTUBE = /^https:\/\/(?:www\.)?(?:youtube\.com\/watch\?v=|youtu\.be\/)[\w-]{6,}(?:[?&][\w=&.-]*)?$/
-
-// Only a real YouTube address gets a Watch button: a typo never turns into a broken link.
-export const videoOf = (id: FlowId, links: Readonly<Record<FlowId, string>> = VIDEO_LINKS): string | null => {
-  const link = links[id].trim()
-  return YOUTUBE.test(link) ? link : null
-}
 
 export const flowsIn = (group: FlowGroup): Flow[] => FLOWS.filter((flow) => flow.group === group)

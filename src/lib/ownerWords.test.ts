@@ -4,6 +4,8 @@ import { expect, it } from 'vitest'
 
 // Every copy of the app belongs to somebody else: use ownerName(), ownerFullName() and branchPrefix() of src/lib/owner.ts.
 const ALLOWED: Record<string, string[]> = {
+  // Where the app itself lives on GitHub, for every copy.
+  'server/videos.ts': ['repos/Matan-Morduch/pr-review/releases'],
   'src/deploy/deployState.ts': ["path: '/Users/matanmorduch/Desktop/Projects/Anchor/anchor-deployment'"],
   'src/work/prompts.ts': ["['Matan', 'the owner', ownerName()]"],
 }

@@ -1,6 +1,7 @@
 // Must be the first import of vite.config.ts: other modules read the environment when they load.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
+import { FLOWS } from '../../src/help/howToUse.ts'
 import { githubAnswer, linearAnswer } from './answers.ts'
 import { fakedWrite, outwardOf, readTokens, realReads } from './realReads.ts'
 import { worldStore } from './world.ts'
@@ -29,6 +30,13 @@ export const sandboxFetch = (root: string): typeof fetch => {
     const json = (status: number, value: unknown) =>
       typeof value === 'string' ? new Response(value, { status }) : new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json' } })
     if (url.hostname === 'api.linear.app') return json(200, linearAnswer(store, body as { query: string }))
+    // One small made-up video for every flow but Deploy, whose video is missing.
+    const videos = 'https://api.github.com/repos/Matan-Morduch/pr-review/releases'
+    if (url.href.startsWith(videos) && !store.read().githubDown) {
+      const movie = readFileSync(path.resolve('sandbox/video.mp4'))
+      if (url.href === `${videos}/assets/1`) return new Response(movie)
+      return json(200, { assets: FLOWS.filter((flow) => flow.id !== 'deploy').map((flow) => ({ id: 1, name: `${flow.id}.mp4`, size: movie.length, url: `${videos}/assets/1` })) })
+    }
     if (url.hostname === 'api.github.com') {
       const answer = githubAnswer(store, method, url, body)
       return json(answer.status, answer.body)
