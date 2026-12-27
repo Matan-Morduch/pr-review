@@ -13,6 +13,7 @@ import type { ItemAction, ItemDetail, RowFilter, StackRow, TicketRow } from '../
 import { ROW_FILTERS, STAGE_LABEL, STAGES } from '../itemTypes'
 import { Btn, Chips, Label, LinkBtn, Mark, Pill, Problem, Segmented, Sheet, showToast, Strip, Switch } from '../ui/kit'
 import { stackPrs, updatePlan } from '../itemFeature'
+import { FoldRow } from '../ui/FoldRow'
 import { NamedTicket } from '../ui/ProjectPath'
 import { useKept } from './store'
 import { foldStack } from './stackFold'
@@ -74,19 +75,6 @@ export const shownRows = (rows: StackRow[], on: ReadonlySet<RowFilter>): StackRo
   const kept = new Map(repos.flatMap((repo) => keepingPrs(numbered.filter((row) => row.repo === repo), (row) => on.has(row.filter))).map((row) => [row.id, row.parent]))
   return rows.filter((row) => kept.has(row.id)).map((row) => ({ ...row, parent: kept.get(row.id) ?? null }))
 }
-
-const FoldRow = ({ summary, open, onToggle }: { summary: string; open: boolean; onToggle: () => void }) => (
-  <li className="sf-row sf-ticket-head sf-stack-fold">
-    <button type="button" aria-expanded={open} aria-label={`${summary}: ${open ? 'hide' : 'show'} every PR`} onClick={onToggle}>
-      <span className="sf-stack-chevron" aria-hidden="true">
-        ›
-      </span>
-      <Mark tone="done" />
-      <span className="sf-row-title">{summary}</span>
-      <Pill tone="done">Merged</Pill>
-    </button>
-  </li>
-)
 
 const TicketGroup = ({ ticket, rows, item, act }: { ticket: string | null; rows: StackRow[]; item: ItemDetail; act: (action: ItemAction) => unknown }) => {
   const found = item.tickets.find((candidate) => candidate.id === ticket)
@@ -262,7 +250,7 @@ export const Stack = ({ item, act, updating, setUpdating }: { item: ItemDetail; 
   const isFolded = prs > 0 && fold.summary !== null && stackOpen !== 'yes'
   const rows = isFolded ? fold.open : shownRows(item.rows, on)
   const depths = depthsOf(rows)
-  const foldRow = fold.summary !== null && prs > 0 && <FoldRow summary={fold.summary} open={!isFolded} onToggle={() => setStackOpen(isFolded ? 'yes' : '')} />
+  const foldRow = fold.summary !== null && prs > 0 && <FoldRow tone="done" title={fold.summary} end={<Pill tone="done">Merged</Pill>} label={`${fold.summary}: ${isFolded ? 'show' : 'hide'} every PR`} open={!isFolded} onToggle={() => setStackOpen(isFolded ? 'yes' : '')} />
   const names = (ids: string[]) => ids.map((id) => item.rows.find((row) => row.id === id)).filter((row): row is StackRow => row !== undefined)
   const ticketOf = (row: StackRow) => row.tickets.find((id) => id !== item.ticket && item.tickets.some((ticket) => ticket.id === id)) ?? null
   const mergedIn = (ticket: string | null) => rows.every((row) => ticketOf(row) !== ticket || row.status === 'merged')
