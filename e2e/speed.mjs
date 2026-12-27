@@ -68,8 +68,8 @@ const bare = (title) => title.replace(/^S\d+ /, '').replace(/\s*\[[A-Z]+-\d+\]$/
 // name: [address, what has to be on the page, how many of it, words that have to be there too]
 const PAGES = {
   work: ['/?at=work', '.sf-main .sf-row', 20],
-  'work pull requests': ['/?at=work&view=pulls', '.sf-main a[href*="pr="]', 20],
-  'work tickets': ['/?at=work&view=tickets', '.sf-main .sf-row', 5],
+  'work pull requests': ['/?at=work&view=pulls', '.sf-main .sf-fold', 5],
+  'work tickets': ['/?at=work&view=tickets', '.sf-main .sf-fold', 1],
   'activity now': ['/?at=activity&view=now', '.sf-main .sf-row', 5],
   'activity history': ['/?at=activity&view=history', '.sf-main .sf-row', 20],
   settings: ['/?at=settings', '.sf-main h2, .sf-main label', 2],
