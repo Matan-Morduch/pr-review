@@ -96,7 +96,7 @@ export const viewOfPr = (pr: HubPr, facts: PrFacts, stage: ChildStage): PrView =
         return { who: 'you', urgency: 2, tone: 'you', statusText: 'In review', detail: pr.detail, filter: 'you', verb: 'finish the review of', action: open(pr, 'Continue') }
       case 'ready':
         if (facts.preview?.state === 'running') return { who: 'app', urgency: 2, tone: 'moving', statusText: 'Testing first', detail: facts.preview.note, filter: 'claude', verb: 'test the preview of', action: null }
-        if (facts.preview?.state === 'bugs') return { who: 'you', urgency: 1, tone: 'stopped', statusText: `Not ready: ${facts.preview.note}`, detail: `not ready to review · the test on its preview found ${facts.preview.note}`, filter: 'you', verb: 'look at the preview test of', action: open(pr, 'See the bugs') }
+        if (facts.preview?.state === 'bugs') return { who: 'you', urgency: 1, tone: 'stopped', statusText: `Not ready: ${facts.preview.note}`, detail: `not ready to review · the test on its preview found ${facts.preview.note}`, filter: 'you', verb: 'look at the preview test of', action: { ...open(pr, 'See the bugs'), href: `${prHref(pr)}&tab=preview` } }
         return { who: 'you', urgency: 2, tone: 'you', statusText: 'Ready to review', detail: ['ready to review', previewWords(facts.preview)].filter(Boolean).join(' · '), filter: 'you', verb: 'review', action: open(pr, 'Start review') }
       default:
         return { who: 'nobody', urgency: 2, tone: 'waiting', statusText: 'Waiting', detail: pr.parent === null ? 'waiting' : `waits for #${pr.parent}`, filter: 'waiting', verb: '', action: pr.draft ? null : open(pr, 'Start review') }

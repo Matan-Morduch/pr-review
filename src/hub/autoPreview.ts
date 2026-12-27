@@ -49,6 +49,20 @@ export const isOnHead = (test: Pick<PreviewTest, 'testedSha'> | undefined, headS
 export const isOldTest = (view: { test: Pick<PreviewTest, 'testedSha' | 'phase'> | null; lines: readonly Pick<Line, 'state'>[]; working: boolean }, headSha: string): boolean =>
   view.test !== null && view.test.phase === 'testing' && !view.working && !isOnHead(view.test, headSha) && !view.lines.some((line) => line.state === 'yellow')
 
+type TabView = { test: PreviewTest | null; lines: readonly Pick<Line, 'state'>[]; working: boolean; mergeEnabled: boolean }
+
+export const bugsOf = (view: Pick<TabView, 'lines'>): string | null => {
+  const bugs = view.lines.filter((line) => line.state === 'red').length
+  return bugs > 0 ? plural(bugs, 'bug') : null
+}
+
+/** The name of its tab on the PR page: the result shows on every tab. */
+export const previewTabLabel = (view: TabView, headSha: string): string => {
+  const { test } = view
+  const news = !test ? null : view.working ? 'testing' : (bugsOf(view) ?? (test.phase === 'blocked' || blockedByConflict(test) ? 'did not start' : isOldTest(view, headSha) ? 'older commit' : view.mergeEnabled ? 'passed' : null))
+  return news ? `Preview test · ${news}` : 'Preview test'
+}
+
 const runsToday = (test: PreviewTest | undefined, now: number) => (test?.autoRuns ?? []).filter((at) => now - Date.parse(at) < DAY_MS)
 export const autoRunsWith = (test: PreviewTest | undefined, now: number): string[] => [...runsToday(test, now), new Date(now).toISOString()]
 const isCapped = (test: PreviewTest | undefined, now: number) => runsToday(test, now).length >= MAX_AUTO_TESTS_A_DAY

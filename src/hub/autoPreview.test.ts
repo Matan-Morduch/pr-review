@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PreReviewFact } from '../factory/inboxTypes'
-import { type AutoFacts, autoPreviewCandidates, type FactInput, HOLD_MS, isOldTest, MAX_AUTO_TESTS_A_DAY, nextSeen, previewFactOf, type SeenPr } from './autoPreview'
+import { type AutoFacts, autoPreviewCandidates, type FactInput, HOLD_MS, isOldTest, MAX_AUTO_TESTS_A_DAY, nextSeen, previewFactOf, previewTabLabel, type SeenPr } from './autoPreview'
 import type { HubPr } from './hub'
 import type { PreviewJob, PreviewTest } from './previewTest'
 
@@ -76,6 +76,21 @@ describe('a test of an older commit', () => {
   it('is not old while it runs, or while its own fix waits for the retest', () => {
     expect(isOldTest({ ...view, working: true }, 'bbb')).toBe(false)
     expect(isOldTest({ ...view, lines: [{ state: 'yellow' as const }] }, 'bbb')).toBe(false)
+  })
+})
+
+describe('the name of its tab', () => {
+  const view = { test: test(), lines: [{ state: 'green' as const }], working: false, mergeEnabled: true }
+  it.each<[string, Partial<typeof view> | { test: null }, string, string]>([
+    ['no test yet', { test: null }, 'aaa', 'Preview test'],
+    ['all green', {}, 'aaa', 'Preview test · passed'],
+    ['a test of an older commit', {}, 'bbb', 'Preview test · older commit'],
+    ['it runs', { working: true }, 'aaa', 'Preview test · testing'],
+    ['a check stopped it', { test: test({ phase: 'blocked' }), lines: [], mergeEnabled: false }, 'aaa', 'Preview test · did not start'],
+    ['a line that could not be tested', { mergeEnabled: false }, 'aaa', 'Preview test'],
+  ])('%s', (_what, over, head, wanted) => expect(previewTabLabel({ ...view, ...over }, head)).toBe(wanted))
+  it('counts the bugs', () => {
+    expect(previewTabLabel({ ...view, lines: [{ state: 'red' }, { state: 'green' }, { state: 'red' }], mergeEnabled: false }, 'aaa')).toBe('Preview test · 2 bugs')
   })
 })
 

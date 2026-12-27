@@ -21,6 +21,8 @@ describe('where a PR link opens', () => {
     ['pr=1', 'claude:ordering', 'claude/ordering/review'],
     ['pr=1&tab=conversation', null, 'github/chat/review'],
     ['pr=1&tab=explain', null, 'walkthrough/chat/review'],
+    ['pr=1&tab=preview', null, 'preview/chat/review'],
+    ['pr=1', 'preview', 'preview/chat/review'],
     ['pr=1', 'cycles', 'claude/cycles/review'],
     ['pr=1&view=review', 'console', 'claude/chat/review'],
     ['pr=1', 'nonsense', 'changes/chat/review'],

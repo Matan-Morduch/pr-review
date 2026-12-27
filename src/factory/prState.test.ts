@@ -18,7 +18,7 @@ describe('a mono frontend PR with a preview', () => {
   })
   it('once approved, it offers the test until there is one, and never Merge when ready', () => {
     expect(prState({ ...quiet, approval: 'current', preview })).toMatchObject({ id: 'approved', primary: { id: 'preview-test', label: 'Test on preview' } })
-    expect(prState({ ...quiet, approval: 'current', preview: { tested: true } })).toMatchObject({ id: 'approved', primary: null, sub: 'Merge from the preview test below' })
+    expect(prState({ ...quiet, approval: 'current', preview: { tested: true } })).toMatchObject({ id: 'approved', primary: { id: 'open-preview' }, sub: 'Merge is in the Preview test tab' })
     expect(prState({ ...quiet, approval: 'current', openParent: 14736, preview }).side.map((action) => action.id)).not.toContain('merge')
   })
 })

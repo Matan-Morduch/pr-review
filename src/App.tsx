@@ -16,8 +16,8 @@ import { OrderHistory } from './components/OrderHistory'
 import { prFactsOf } from './factory/prFacts'
 import { FROM_FIRST_CHECK } from './factory/review/preReview'
 import { usePreReview, usePreReviewNotice } from './factory/review/PreReviewNote'
-import { previewOffer, PreviewTestCard, usePreviewTest } from './factory/review/PreviewTestCard'
-import { isOldTest } from './hub/autoPreview'
+import { NoPreviewTest, previewBugs, previewOffer, PreviewTestCard, usePreviewTest } from './factory/review/PreviewTestCard'
+import { isOldTest, previewTabLabel } from './hub/autoPreview'
 import { mergeStageOf } from './hub/previewTest'
 import { StepTagLine } from './factory/review/StepTags'
 import { useSteps } from './factory/review/useSteps'
@@ -411,7 +411,7 @@ export const App = () => {
   const loadingRef = useRef(false)
   const tabRef = useRef(tab)
   const beforeClaude = useRef<Tab>('changes')
-  const scrollByTab = useRef<Record<Tab, number>>({ changes: 0, claude: 0, github: 0, walkthrough: 0 })
+  const scrollByTab = useRef<Record<Tab, number>>({ changes: 0, claude: 0, github: 0, walkthrough: 0, preview: 0 })
   const scopedRef = useRef<ReadonlyMap<string, ParsedDiff> | null>(null)
 
   const parsed = useMemo(() => {
@@ -1393,15 +1393,24 @@ export const App = () => {
         .then(() => setToast({ id: Date.now(), message: `${isApproved ? '' : 'Approved · '}in the merge queue: the app merges it when it can` })),
     )
   const previewOffered = previewTest.view?.offered === true
-  // Approving a frontend PR with a preview tests it there; it never queues the merge. The card holds Merge.
+  // Approving a frontend PR with a preview tests it there; it never queues the merge. Its tab holds Merge.
   const previewTested = data !== null && previewTest.view?.test != null && !isOldTest(previewTest.view, data.pr.headSha)
   // Testing says nothing about the code, so it does not approve it.
-  const testOnPreview = () => saying(previewTest.start().then(() => setToast({ id: Date.now(), message: 'Checking first, then testing on the preview' })))
+  const testOnPreview = () =>
+    saying(
+      previewTest.start().then(() => {
+        switchTab('preview')
+        setToast({ id: Date.now(), message: 'Checking first, then testing on the preview' })
+      }),
+    )
   const approveAndTest = () =>
     saying(
       (isApproved ? Promise.resolve(true) : review.approve())
         .then((approved) => (approved ? previewTest.start() : Promise.reject(new Error('The approval could not be saved, so the test did not start'))))
-        .then(() => setToast({ id: Date.now(), message: `${isApproved ? '' : 'Approved · '}checking first, then testing on the preview` })),
+        .then(() => {
+          switchTab('preview')
+          setToast({ id: Date.now(), message: `${isApproved ? '' : 'Approved · '}checking first, then testing on the preview` })
+        }),
     )
   const stopMerging = () => saying(merges.cancel(ref).then(() => setToast({ id: Date.now(), message: 'Out of the merge queue. Your approval stays.' })))
   const retryMerge = (hint: string) => saying(merges.retry(ref, hint))
@@ -1664,6 +1673,7 @@ export const App = () => {
     'approve-merge': approveAndMerge,
     'preview-test': testOnPreview,
     'approve-test': approveAndTest,
+    'open-preview': () => switchTab('preview'),
     approve: approveOnly,
     'open-parent': () => openPage(prLink({ repo: hubRepo, number: openParent ?? 0 })),
     merge: approveAndMerge,
@@ -1683,7 +1693,10 @@ export const App = () => {
     onAsk: (_finding, text) => askFor(FROM_FIRST_CHECK, text),
     inState: barState !== null && [barState, ...barState.more].some((shown) => shown.id === 'checks-running'),
   })
+  // A link to the tab opens it on any PR; the tab itself then says that there is nothing to test.
+  const hasPreviewTab = tab === 'preview' || ((offer.review || offer.end === 'merged') && (previewOffered || previewTest.view?.test != null))
   const previewNotice = previewOffer({ control: previewTest, mine: isMine, onMerge: approveAndMerge, merge: prFacts ? mergeStageOf(prFacts) : null, onStart: testOnPreview })
+  const previewBugsNotice = tab === 'preview' ? null : previewBugs({ control: previewTest, starting: barState?.id !== 'ready-to-send' && (barState?.id !== 'in-review' || readProgress.share === 0), onOpen: () => switchTab('preview') })
   // What went wrong on this page leads the strip, whatever state the PR is in.
   const failure = (id: string, label: string, sub: string, actions: Notice['actions'] = []): Notice => ({ id, label, sub, actions, shape: 'stopped', leadsFrom: 'machine-down' })
   const failures: Notice[] = [
@@ -1719,6 +1732,7 @@ export const App = () => {
               },
             ]
           : []),
+        ...(previewBugsNotice && offer.review ? [previewBugsNotice] : []),
         ...(preReviewNotice && offer.review ? [preReviewNotice] : []),
         ...(builderProblems.length > 0
           ? [
@@ -1867,6 +1881,7 @@ export const App = () => {
                   { value: 'claude', label: 'Claude' },
                   { value: 'github', label: 'GitHub' },
                   { value: 'walkthrough', label: walkthrough.news === 'ready' && tab !== 'walkthrough' ? 'Walkthrough · ready' : 'Walkthrough' },
+                  ...(hasPreviewTab ? [{ value: 'preview' as const, label: previewTest.view ? previewTabLabel(previewTest.view, data.pr.headSha) : 'Preview test' }] : []),
                 ]}
                 value={tab}
                 onChange={(next) => switchTab(next, next === 'claude' ? 'chat' : undefined)}
@@ -1901,19 +1916,6 @@ export const App = () => {
           )}
           {mergeFormOpen && mergeEntry && <MergeAnswer note={mergeEntry.lastFix ?? mergeEntry.note} decision={mergeEntry.decision ?? null} onRetry={retryMerge} onCommitPastHook={(tree) => saying(merges.commitPastHook(ref, tree))} onClose={() => setAnsweringMerge(false)} />}
 
-          {!focus && (offer.review || offer.end === 'merged') && data && (
-            <PreviewTestCard
-              refKey={formatPrRef(data.ref)}
-              control={previewTest}
-              mine={isMine}
-              onMerge={approveAndMerge}
-              merge={prFacts ? mergeStageOf(prFacts) : null}
-              headSha={data.pr.headSha}
-              onAddToReview={(text) => askFor('From the preview test', text)}
-              asked={askedTexts}
-            />
-          )}
-
           <div hidden={tab !== 'github'}>
             <PrMeta data={data} />
             <Conversation data={data} items={timeline} error={timelineError} />
@@ -1936,6 +1938,22 @@ export const App = () => {
             </div>
           )}
           {tab === 'walkthrough' && <ExplainTab data={data} walkthrough={walkthrough} worktreePath={review.worktreePath} focus={explainFocus} onToggleFocus={toggleExplainFocus} />}
+
+          {tab === 'preview' && (
+            <>
+              <NoPreviewTest control={previewTest} canStart={offer.review && !mergeQueued} onStart={testOnPreview} />
+            <PreviewTestCard
+              refKey={formatPrRef(data.ref)}
+              control={previewTest}
+              mine={isMine}
+              onMerge={approveAndMerge}
+              merge={prFacts ? mergeStageOf(prFacts) : null}
+              headSha={data.pr.headSha}
+              onAddToReview={(text) => askFor('From the preview test', text)}
+              asked={askedTexts}
+            />
+            </>
+          )}
 
           {tab === 'claude' && claudeView === 'chat' && (
             <ConsoleTab review={review} pr={prKey} onBack={() => switchTab(beforeClaude.current)} focus={consoleFocus} onToggleFocus={toggleExplainFocus} />

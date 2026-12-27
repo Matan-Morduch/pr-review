@@ -3,7 +3,7 @@ import type { JobView } from '../../api'
 import { AskAboutBug } from '../../hub/AskAboutBug'
 import { bugContext } from '../../hub/devtest'
 import type { JobRequest } from '../../hub/jobs'
-import { isOldTest } from '../../hub/autoPreview'
+import { bugsOf, isOldTest } from '../../hub/autoPreview'
 import { MediaStrip } from '../../hub/MediaViewer'
 import { blockedByConflict, cardActionsOf, CHECK_LABEL, type Check, type ConflictFixShown, galleryOf, type Line, type MergeStage, mergeNoteOf, notGreenOf, phaseWords, type PreviewTest, reviewCommentOf, untestedMergeOf } from '../../hub/previewTest'
 import { closeDraft, draftId, draftText, openDraft, writeDraft } from '../../lib/drafts'
@@ -303,6 +303,37 @@ export const previewOffer = ({ control, mine, onMerge, merge, onStart }: Pick<Pr
     shape: 'waiting',
     actions: merge ? [] : [...(untested ? [{ label: untested.label, look: 'ghost' as const, hint: MERGE_ANYWAY_HINT, run: onMerge }] : []), { label: view.soon ? 'Test it now' : 'Test on preview', leaves: true, run: onStart }],
   }
+}
+
+/** The bugs it found, for whoever is on another tab. */
+export const previewBugs = ({ control, starting, onOpen }: { control: Props['control']; starting: boolean; onOpen: () => unknown }): Notice | null => {
+  const bugs = control.view && !control.view.working ? bugsOf(control.view) : null
+  if (!bugs) return null
+  // Once you review, the next step stays the main button.
+  return { id: 'preview-bugs', label: `Not ready: ${bugs}`, sub: 'found by the test on its preview', shape: 'needs-you', ...(starting ? { leadsFrom: 'no-order' as const } : {}), actions: [{ label: 'See the bugs', look: 'primary', leaves: true, run: onOpen }] }
+}
+
+/** The tab before there is a test. */
+export const NoPreviewTest = ({ control, canStart, onStart }: { control: Props['control']; canStart: boolean; onStart: () => unknown }) => {
+  const { view } = control
+  if (view?.test) return null
+  return (
+    <section className="sf sf-card preview-test" aria-label="Preview test">
+      <b>{!view ? 'Loading…' : view.offered ? 'Not tested yet' : 'Nothing to test here'}</b>
+      {view && (
+        <p className="sf-muted pt-none">
+          {!view.offered ? 'Only a pull request with frontend code and no backend code has a preview that can be tested.' : view.soon ? `Starts by itself: ${view.soon}.` : 'Claude opens the preview, tries what this pull request changes, and shows each result here with pictures.'}
+        </p>
+      )}
+      {view?.offered && canStart && (
+        <div>
+          <Btn look="primary" onClick={onStart}>
+            {view.soon ? 'Test it now' : 'Test on preview'}
+          </Btn>
+        </div>
+      )}
+    </section>
+  )
 }
 
 export const PreviewTestCard = ({ refKey, control, mine, onMerge, merge, headSha, onAddToReview, asked }: Props) => {
