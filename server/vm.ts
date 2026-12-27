@@ -6,6 +6,7 @@ import { LOCAL_HOST } from '../src/lib/sshCommand.ts'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { ClaudeProcess } from '../src/factory/activity/machineSessions.ts'
+import { BUG_SKILLS } from '../src/hub/bugSkills.ts'
 import type { UncommittedFile } from '../src/review/ownChanges.ts'
 
 export const SSH_HOST = process.env.PR_REVIEW_SSH_HOST ?? 'dev-vm'
@@ -619,6 +620,9 @@ const claudeSessions = (claudes) => {
 }
 `
 
+// An expression for a script on a machine: which of the bug skills Claude does not find there.
+export const MISSING_SKILLS = String.raw`${JSON.stringify(BUG_SKILLS)}.filter((name) => !require('fs').existsSync(require('path').join(require('os').homedir(), '.claude', 'skills', name, 'SKILL.md')))`
+
 export const LOAD_SCRIPT = String.raw`${COMMON}
 const sh = (command, timeout = 20000) => {
   // A login shell may drop folders this script was started with, such as the one node came from.
@@ -662,7 +666,7 @@ const claudes = (sh('ps -ww -eo pid=,etime=,pcpu=,args=') || '').split('\n').fla
   return path.basename(words[0]) === 'claude' ? [{ pid: Number(found[1]), etime: found[2], cpu: Number(found[3].replace(',', '.')), words }] : []
 })
 const sessions = claudes.length
-finish({ problems, repoRoot, cpus: os.cpus().length, load1: os.loadavg()[0], freeMemBytes: freeMem, totalMemBytes: os.totalmem(), freeDiskBytes: freeDisk, sessions, cpuUsed, herdr, claude: claudeSessions(claudes) })
+finish({ problems, repoRoot, cpus: os.cpus().length, load1: os.loadavg()[0], freeMemBytes: freeMem, totalMemBytes: os.totalmem(), freeDiskBytes: freeDisk, sessions, cpuUsed, herdr, claude: claudeSessions(claudes), missingSkills: ${MISSING_SKILLS} })
 `
 
 export interface RemoteLoad {
@@ -677,6 +681,7 @@ export interface RemoteLoad {
   cpuUsed?: number
   herdr: boolean
   claude?: ClaudeProcess[]
+  missingSkills?: string[]
 }
 
 const LOAD_TIMEOUT_MS = 45_000

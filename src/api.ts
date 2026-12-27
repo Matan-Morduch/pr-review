@@ -435,6 +435,8 @@ export const saveMachineSettings = (id: string, settings: MachineSettings) => re
 
 export const saveRepoFolder = (name: string, folder: string | null) => request<MachinesView>('/api/machines/repo-folder', { method: 'PUT', ...json({ name, folder }) })
 
+export const addBugSkills = (machine: string) => request<{ added: string[] }>('/api/machines/bug-skills', { method: 'POST', ...json({ machine }) })
+
 export const removeMachine = (id: string) => request<MachinesView>(`/api/machines?id=${encodeURIComponent(id)}`, { method: 'DELETE' })
 
 export const fetchMachineLoads = (fresh: boolean) => request<{ loads: MachineLoad[] }>(`/api/machines/load${fresh ? '?fresh=1' : ''}`)

@@ -7,6 +7,7 @@ import { BUG_TICKET_FORMAT } from '../hub/jobs'
 import type { SideTurn } from '../lib/btw'
 import type { Answer, DesignBoard, LaunchMode, Question, Slice, WorkItem } from './work'
 import { answersText } from './work'
+import { ASSESS_BY_HAND, FIX_BY_HAND, NEVER_COMMIT_NOTES } from './bugFlow'
 import { ownerName } from '../lib/owner'
 
 export const SAFETY = () =>
@@ -334,6 +335,7 @@ export const investigatePrompt = (access = '') =>
     'Step: investigate and assess. First add the :eyes: reaction (eyes) to the top message of the alert thread in the links, so the team sees someone is on it; that is the only thing you write in Slack. Apart from it this step is read only: change no code, no data, no settings, post nothing.',
     ...(access ? [access] : []),
     'Use the investigate skill on the alert in the links (Sentry, logs, the read-only database, recent changes, demo). Then run the speckit-bug-assess skill (Spec Kit’s bug flow, non-interactive: pick the slug yourself) so the assessment lands in .specify/bugs/<slug>/assessment.md in your worktree.',
+    ASSESS_BY_HAND,
     `Say plainly how sure you are. Suggest the next step: fix (small and clear), ticket (someone else should take it), idea (it needs a real change), or nothing (not a bug). Draft a short reply for the alert thread; it is only sent if ${ownerName()} clicks Send.`,
     ANSWER_LAST,
     ALERT_FIELDS(),
@@ -343,7 +345,8 @@ export const investigatePrompt = (access = '') =>
 export const fixPrompt = (slug: string) =>
   [
     `Step: fix and test. ${ownerName()} chose to fix it.`,
-    `Follow the Spec Kit bug flow for .specify/bugs/${slug}/: run the speckit-bug-fix skill with a failing test first, then the speckit-bug-test skill: reproduce, verify. Commit with the repo's commit format and open a draft pull request. Do not commit the .specify/bugs folder.`,
+    `Follow the Spec Kit bug flow for .specify/bugs/${slug}/: run the speckit-bug-fix skill with a failing test first, then the speckit-bug-test skill: reproduce, verify. Commit with the repo's commit format and open a draft pull request. ${NEVER_COMMIT_NOTES}`,
+    FIX_BY_HAND,
     ANSWER_LAST,
     'Put in "ticket" the Linear ticket the pull requests are for (the one in their titles).',
     `When you create a Linear bug ticket for it, or the ticket has no steps to reproduce yet: ${BUG_TICKET_FORMAT}`,

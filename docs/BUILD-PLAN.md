@@ -46,7 +46,7 @@ on anchor-mac (team account). It follows Spec Kit's bug flow: assess, fix, test.
 - anchor-mac (Tailscale name `anchor-mac`, 100.66.28.80) is logged in to the team Claude account.
   It reads team design canvases and runs alert investigations.
 - dev-vm stays the default for ticket and idea work (personal account).
-- Spec Kit's bug extension is installed only for Matan, outside the mono repo.
+- Spec Kit's bug extension is installed only for Matan, outside the mono repo. (Changed on 27 Dec 2026: see 8.2 under Status.)
 - No automatic investigation for now.
 - A fix that changes behaviour still asks for a new approval.
 
@@ -257,7 +257,7 @@ Not done, and why:
 
 - 0.6: done. The Mac repo has the code (commits 6925e6d and 1ddc669); work continues there.
 - 1.2: done. Team-account Claude and gh work over ssh on anchor-mac; it read ANCR-8052's handoff canvas (23 boards) with the app's own design prompt.
-- 8.2: done. The three commands from github.com/github/spec-kit (extensions/bug v1.0.2) are personal skills on anchor-mac and dev-vm (~/.claude/skills/speckit-bug-*), not in mono.
+- 8.2: done. The three commands from github.com/github/spec-kit (extensions/bug v1.0.2) are personal skills on anchor-mac and dev-vm (~/.claude/skills/speckit-bug-*), not in mono. Since 27 Dec 2026 the app brings them (`skills/spec-kit`) and adds them to a machine that lacks them, and the fix of a bug ticket under a project uses them too.
 - 11: done 2026-12-05 after Matan accepted the designs: design-system colours and fonts everywhere, blue primary buttons, navigation in the drawer, new Today and Merge queue pages. Layouts of the review, project, bugs and improvements pages are unchanged apart from colours.
 - No step has been run for real on a ticket, idea or alert yet: the first real run is Matan's.
 

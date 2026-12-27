@@ -1,5 +1,5 @@
 // The first setup on a copy the installer just made (sandbox/new.mjs): all five steps, with something missing, and what stays on Work.
-import { readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { startFlow } from './scene.mjs'
 
@@ -13,6 +13,8 @@ const outward = () => {
     return 0
   }
 }
+const skillOf = (host, step) => path.join(root, 'home', host, '.claude', 'skills', `speckit-bug-${step}`)
+const skillsOn = (host) => ['assess', 'fix', 'test'].filter((step) => existsSync(path.join(skillOf(host, step), 'SKILL.md'))).length
 const LINEAR = 'claude.ai Linear: https://mcp.linear.app/mcp - ✔ Connected'
 const SLACK = 'claude.ai Slack: https://mcp.slack.com/mcp - '
 
@@ -60,6 +62,24 @@ await scene('A folder that is not the repo needs you, the right one is ready', a
   await see('~/mono ·')
   await row('Repo folder').getByText('Ready').waitFor()
 })
+await scene('When the bug skills cannot be added, the page says why and waits', async () => {
+  await see('When you go on, the app adds them to ~/.claude/skills on this Mac.')
+  if (skillsOn('local') !== 0) throw new Error('Opening the page added the skills')
+  mkdirSync(path.dirname(skillOf('local', 'fix')), { recursive: true })
+  chmodSync(path.dirname(skillOf('local', 'fix')), 0o555)
+  await button('Continue').click()
+  await see('The bug skills could not be added on This Mac:')
+  await see('You can go on without them')
+  await at('computer')
+})
+await scene('Try again adds them, beside a skill that was there', async () => {
+  chmodSync(path.dirname(skillOf('local', 'fix')), 0o755)
+  mkdirSync(skillOf('local', 'fix'))
+  writeFileSync(path.join(skillOf('local', 'fix'), 'SKILL.md'), 'my own')
+  await button('Try again').click()
+  await row('Bug skills').getByText('Ready').waitFor()
+  if (skillsOn('local') !== 3 || readFileSync(path.join(skillOf('local', 'fix'), 'SKILL.md'), 'utf8') !== 'my own') throw new Error('The skills are not as they should be')
+})
 await scene('Linear and Slack: the page is there while Claude Code still looks', async () => {
   await button('Continue').click()
   await at('connect')
@@ -92,6 +112,11 @@ await scene('Another machine changes what goes on while the Mac sleeps', async (
   await page.getByRole('dialog').waitFor({ state: 'hidden' })
   await row('dev-vm').getByText('Ready', { exact: true }).waitFor()
   await row('App on the Mac, Claude on a VM').getByText('This copy').waitFor()
+  for (let tries = 0; skillsOn('dev-vm') < 3; tries += 1) {
+    if (tries > 100) throw new Error('The bug skills did not reach the new machine')
+    await page.waitForTimeout(100)
+  }
+  await gone('skills for fixing bugs are not on it')
 })
 await scene('Your place survives a reload, and the bare address goes on there', async () => {
   await page.reload()
@@ -152,5 +177,17 @@ await scene('Settings opens the setup again, at the first step', async () => {
   await at('computer')
   await button('Leave the setup').click()
   await atWork()
+})
+await scene('Settings says when a machine lacks the bug skills', async () => {
+  rmSync(skillOf('dev-vm', 'test'), { recursive: true })
+  await go('/?at=settings&section=connections')
+  await button('Check now').click()
+  await see('skills for fixing bugs are not on it')
+  if (skillsOn('dev-vm') !== 2) throw new Error('Looking added the skill')
+})
+await scene('A click adds them', async () => {
+  await button('Add them').click()
+  await gone('skills for fixing bugs are not on it')
+  if (skillsOn('dev-vm') !== 3) throw new Error('The skill was not added')
 })
 await finish()

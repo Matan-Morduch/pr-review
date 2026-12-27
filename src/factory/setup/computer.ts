@@ -16,6 +16,8 @@ export interface ComputerFacts {
   repoFolder: string | null
   chosenFolder: string | null
   home: string
+  // Spec Kit's bug skills that are not there yet.
+  missingSkills: string[]
 }
 
 const THIS_MAC = 'This Mac'
@@ -81,6 +83,15 @@ export const computerRows = (facts: ComputerFacts, place: AppPlace): ComputerRow
   { id: 'repo', name: 'Repo folder', text: facts.repoFolder && !wrongFolder(facts) ? `${shortFolder(facts.repoFolder, facts.home)} · Claude works in its own copies, never in this folder.` : 'The code Claude reads and works on.', fix: repoFix(facts, place), waits: 'the repo folder is found' },
   { id: 'place', name: 'Runs on', text: placeText(place), fix: null, waits: '' },
 ]
+
+export type SkillsState = 'there' | 'missing' | 'failed'
+
+const SKILLS_NOTE: Record<SkillsState, (place: AppPlace) => string> = {
+  there: () => 'Claude uses them for every bug it fixes.',
+  missing: (place) => `When you go on, the app adds them to ~/.claude/skills on ${on(place)}. It changes nothing that is there.`,
+  failed: (place) => `They belong in ~/.claude/skills on ${on(place)}.`,
+}
+export const bugSkillsText = (state: SkillsState, place: AppPlace): string => `Spec Kit’s three steps for a bug: assess, fix, test. ${SKILLS_NOTE[state](place)}`
 
 export const waitingFor = (rows: readonly ComputerRow[]): string | null => {
   const open = rows.filter((row) => row.fix)

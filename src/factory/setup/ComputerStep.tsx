@@ -1,9 +1,10 @@
-import { useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import { saveRepoFolder } from '../../api'
 import { repoFolderFrom } from '../../hub/machineSettings'
-import { Field, FormSheet } from '../settings/parts'
-import { Btn, Group, Trouble } from '../ui/kit'
-import { type ComputerFacts, computerRows, firstName, headline, waitingFor } from './computer'
+import { Field, FormSheet, messageOf } from '../settings/parts'
+import { call } from '../shell/api'
+import { Btn, Group, Pill, Problem, Trouble } from '../ui/kit'
+import { bugSkillsText, type ComputerFacts, computerRows, firstName, headline, type SkillsState, waitingFor } from './computer'
 import { Checking, Command, Continue, Frame, NeedsYou, Ready, SetupRow, type StepProps } from './parts'
 import { useCheck } from './useCheck'
 
@@ -19,7 +20,9 @@ const RepoFolder = ({ machine, now, onSaved, onClose }: { machine: string; now: 
   )
 }
 
-const NAMES = ['GitHub', 'Claude Code', 'Repo folder', 'Runs on']
+const NAMES = ['GitHub', 'Claude Code', 'Repo folder', 'Runs on', 'Bug skills']
+
+const SKILLS_PILL: Record<SkillsState, ReactNode> = { there: <Ready />, missing: <Pill>Will be added</Pill>, failed: <Pill tone="stopped">Not added</Pill> }
 
 export const ComputerStep = ({ view, next }: StepProps) => {
   const check = useCheck<ComputerFacts>('/setup/computer')
@@ -29,6 +32,23 @@ export const ComputerStep = ({ view, next }: StepProps) => {
   const waits = rows && waitingFor(rows)
   const name = firstName(view.owner ?? check.data?.gh.name ?? null)
   const machine = place.kind === 'mac' ? 'this Mac' : place.machine
+  const [skills, setSkills] = useState<{ isAdded: boolean; problem: string | null }>({ isAdded: false, problem: null })
+  const skillsState: SkillsState = skills.isAdded || !check.data?.missingSkills.length ? 'there' : skills.problem ? 'failed' : 'missing'
+  const addSkills = async (): Promise<boolean> => {
+    try {
+      await call('/setup/bug-skills', {})
+      setSkills({ isAdded: true, problem: null })
+      return true
+    } catch (failure) {
+      setSkills({ isAdded: false, problem: messageOf(failure) })
+      return false
+    }
+  }
+  // A failure is said on the page first; the next press goes on without them.
+  const go = async (skipped: boolean) => {
+    if (skillsState === 'missing' && !(await addSkills())) return
+    await next({ computer: skipped })
+  }
   const isReady = rows !== null && waits === null
   return (
     <Frame
@@ -37,11 +57,11 @@ export const ComputerStep = ({ view, next }: StepProps) => {
       video="app-in-one-minute"
       foot={
         isReady ? (
-          <Continue onClick={() => next({ computer: false })} />
+          <Continue onClick={() => go(false)} />
         ) : (
           <>
             {waits && <span className="sf-muted">{waits}</span>}
-            <Btn look="ghost" onClick={() => next({ computer: true })}>
+            <Btn look="ghost" onClick={() => go(true)}>
               Continue anyway
             </Btn>
           </>
@@ -80,6 +100,21 @@ export const ComputerStep = ({ view, next }: StepProps) => {
               )}
             </SetupRow>
           ))}
+          {rows && (
+            <SetupRow name="Bug skills" text={bugSkillsText(skillsState, place)} end={SKILLS_PILL[skillsState]}>
+              {skills.problem && (
+                <>
+                  <Problem>{skills.problem}</Problem>
+                  <p>You can go on without them: Claude takes the same steps itself.</p>
+                  <div className="su-buttons">
+                    <Btn busyText="Adding…" onClick={addSkills}>
+                      Try again
+                    </Btn>
+                  </div>
+                </>
+              )}
+            </SetupRow>
+          )}
         </Group>
       )}
       {choosing && <RepoFolder machine={place.machine} now={check.data?.chosenFolder ?? check.data?.repoFolder ?? ''} onSaved={check.again} onClose={() => setChoosing(false)} />}

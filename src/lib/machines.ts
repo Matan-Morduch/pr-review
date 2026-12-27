@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useSyncExternalStore } from 'react'
-import { addMachine, fetchMachineLoads, fetchMachines, type MachineInfo, type MachinesView, removeMachine, saveInvestigationMachine, saveMachineSettings, savePrMachine, saveProjectMachine, saveRepoFolder } from '../api'
+import { addBugSkills, addMachine, fetchMachineLoads, fetchMachines, type MachineInfo, type MachinesView, removeMachine, saveInvestigationMachine, saveMachineSettings, savePrMachine, saveProjectMachine, saveRepoFolder } from '../api'
 import type { MachineLoad } from '../hub/machinePick'
 import type { MachineSettings } from '../hub/machineSettings'
 
@@ -13,9 +13,11 @@ interface Store {
   loaded: boolean
   loads: MachineLoad[] | null
   loadsLoading: boolean
+  // Why the bug skills could not be added, per machine.
+  skillProblems: Record<string, string>
 }
 
-let store: Store = { machines: [], defaultMachine: 'dev-vm', projects: {}, prMachines: {}, prBuilt: {}, investigations: null, loaded: false, loads: null, loadsLoading: false }
+let store: Store = { machines: [], defaultMachine: 'dev-vm', projects: {}, prMachines: {}, prBuilt: {}, investigations: null, loaded: false, loads: null, loadsLoading: false, skillProblems: {} }
 const listeners = new Set<() => void>()
 
 const publish = (change: Partial<Store>) => {
@@ -64,6 +66,16 @@ export const checkMachineLoads = (fresh: boolean) => {
     })
 }
 
+export const putBugSkills = async (id: string): Promise<void> => {
+  const { [id]: _before, ...others } = store.skillProblems
+  try {
+    await addBugSkills(id)
+    publish({ skillProblems: others, loads: store.loads?.map((load) => (load.id === id ? { ...load, missingSkills: [] } : load)) ?? null })
+  } catch (failure) {
+    publish({ skillProblems: { ...others, [id]: failure instanceof Error ? failure.message : String(failure) } })
+  }
+}
+
 export const useMachines = (ref: string | null = null) => {
   const current = useSyncExternalStore(
     (listener) => {
@@ -82,7 +94,10 @@ export const useMachines = (ref: string | null = null) => {
     nameOf: (id: string | null) => current.machines.find((machine) => machine.id === (id ?? current.defaultMachine))?.name ?? (current.loaded ? (id ?? current.defaultMachine) : 'its machine'),
     choosePr,
     chooseProject: (ticket: string, machine: string) => saveProjectMachine(ticket, machine).then((view) => take(view, null)),
-    add: (name: string, host: string, team = false, settings: MachineSettings = {}) => addMachine(name, host, team, settings).then((view) => take(view, null)),
+    add: (name: string, host: string, team = false, settings: MachineSettings = {}) => addMachine(name, host, team, settings).then((view) => {
+        take(view, null)
+        return view.machines.find((machine) => machine.name === name)?.id ?? null
+      }),
     setSettings: (id: string, settings: MachineSettings) => saveMachineSettings(id, settings).then((view) => take(view, null)),
     setRepoFolder: (name: string, folder: string | null) => saveRepoFolder(name, folder).then((view) => take(view, null)),
     chooseInvestigations: (machine: string | null) => saveInvestigationMachine(machine).then((view) => take(view, null)),

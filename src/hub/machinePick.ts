@@ -16,6 +16,8 @@ export interface MachineLoad {
   herdr?: boolean
   // Each Claude process there; older answers and a machine that does not answer have none.
   claude?: ClaudeProcess[]
+  // Spec Kit's bug skills that are not there. Work runs without them too, so they are no problem of the machine.
+  missingSkills?: string[]
   checkedAt: string
   downSince?: string
   // From Settings → Connections: no new work at or above this CPU share.

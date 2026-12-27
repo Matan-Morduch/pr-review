@@ -68,6 +68,15 @@ export const machineClones = (root, branches, hosts = ['dev-vm', 'anchor-mac', '
   return { git, pointAtMaster: (names) => refs(origin, names.map((name) => `update ${name} master`)), worktree: (host, branch, folder) => git(path.join(root, 'home', host, 'mono'), 'worktree', 'add', '-q', '-B', branch, path.join(root, 'home', host, 'wt', folder), `origin/${branch}`) }
 }
 
+// Machines that were set up before: Spec Kit's bug skills are there.
+export const bugSkillsOn = (root, hosts = ['dev-vm', 'anchor-mac', 'homebox']) => {
+  for (const host of hosts) for (const step of ['assess', 'fix', 'test']) {
+    const folder = path.join(root, 'home', host, '.claude', 'skills', `speckit-bug-${step}`)
+    mkdirSync(folder, { recursive: true })
+    writeFileSync(path.join(folder, 'SKILL.md'), 'A made-up skill.\n')
+  }
+}
+
 // A made-up demo Backoffice token, so the preview dev test's token check passes on this machine.
 export const demoTokenOn = (root, host) => {
   mkdirSync(path.join(root, 'home', host, '.pr-review'), { recursive: true })

@@ -4,6 +4,7 @@ import { rebootNotice, stuckRebootText } from '../src/lib/machineHealth.ts'
 import { sshGateState } from './sshGate.ts'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import path from 'node:path'
+import { addSkillsOn } from './bugSkills.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
 import { bump } from './topics.ts'
 import { hostLabel, knownStatus, MACHINE_NAME, readLoad, recentStatus, SSH_HOST, SSH_TARGET, useRepoFolders, vmStatus, type VmStatus } from './vm.ts'
@@ -290,6 +291,26 @@ const plainReason = (error: unknown, host: string) => {
 const loads = new Map<string, MachineLoad>()
 const loading = new Map<string, Promise<MachineLoad>>()
 
+// A look that began before the skills were added does not know them yet.
+const skillsAdded = new Map<string, { at: number; missing: string[] }>()
+const skillsAddedAfter = (id: string, since: number): Pick<MachineLoad, 'missingSkills'> => {
+  const last = skillsAdded.get(id)
+  return last && last.at >= since ? { missingSkills: last.missing } : {}
+}
+
+export const addBugSkills = async (body: Record<string, unknown>): Promise<{ added: string[] }> => {
+  const stored = await read()
+  const id = requireMachine(stored, body.machine)
+  const { host } = stored.machines.find((machine) => machine.id === id) ?? builtIn(stored)
+  const { added, missing } = await addSkillsOn(host)
+  skillsAdded.set(id, { at: Date.now(), missing })
+  const known = loads.get(id)
+  if (known) loads.set(id, { ...known, missingSkills: missing })
+  bump('machines')
+  if (missing.length > 0) throw new HttpError(409, `${missing.map((name) => `~/.claude/skills/${name}`).join(' and ')} on ${hostLabel(host)} is there without a SKILL.md, and the app never changes a folder it finds`)
+  return { added }
+}
+
 const loadOf = (machine: Machine, repo: string, fresh: boolean): Promise<MachineLoad> => measured(machine, repo, fresh).then((load) => withSettings(machine, load))
 
 const measured = (machine: Machine, repo: string, fresh: boolean): Promise<MachineLoad> => {
@@ -297,8 +318,9 @@ const measured = (machine: Machine, repo: string, fresh: boolean): Promise<Machi
   if (!fresh && known && Date.now() - Date.parse(known.checkedAt) < LOAD_FRESH_MS) return Promise.resolve(known)
   const running = loading.get(machine.id)
   if (running) return running
+  const since = Date.now()
   const check = readLoad(repo, machine.host)
-    .then((load): MachineLoad => ({ id: machine.id, reachable: true, ...load, checkedAt: new Date().toISOString() }))
+    .then((load): MachineLoad => ({ id: machine.id, reachable: true, ...load, ...skillsAddedAfter(machine.id, since), checkedAt: new Date().toISOString() }))
     .catch(
       (error: unknown): MachineLoad => ({
         id: machine.id,

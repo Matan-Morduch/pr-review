@@ -3,6 +3,7 @@ import type { MachineInfo } from '../../api'
 import { isReady, loadSummary, type MachineLoad } from '../../hub/machinePick'
 import { checkMachineLoads } from '../../lib/machines'
 import { AddMachine } from '../settings/Machines'
+import { BugSkills } from '../settings/BugSkills'
 import { saveOr } from '../settings/parts'
 import { Btn, Group, Pill } from '../ui/kit'
 import { SLEEP, sleepCaseOf } from './computer'
@@ -31,6 +32,7 @@ const OtherMachine = ({ machine, load, remove }: { machine: MachineInfo; load?: 
         ))}
       </ul>
     )}
+    <BugSkills machine={machine.id} load={load} />
     {load && !isReady(load) && (
       <>
         <Missing load={load} />
@@ -67,6 +69,7 @@ export const MachinesStep = ({ view, next }: StepProps) => {
       <Group label="Machines">
         <SetupRow name={place.machine} text={place.kind === 'apart' ? 'The default for new work.' : 'Where the app runs. The default for new work.'} end={pillOf(shown(own))}>
           {own && !isReady(own) && !loadsLoading && <Missing load={own} />}
+          <BugSkills machine={machines.defaultMachine} load={shown(own) ?? undefined} />
         </SetupRow>
         {others.map((machine) => (
           <OtherMachine key={machine.id} machine={machine} load={shown(loads?.find((one) => one.id === machine.id))} remove={() => saveOr(machines.remove(machine.id))} />

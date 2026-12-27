@@ -4,9 +4,9 @@ import { type AppPlace, type ComputerFacts, placeOfApp } from '../src/factory/se
 import { type ClaudeTools, readClaudeTools } from '../src/factory/setup/claudeTools.ts'
 import { changedSetup, opensByItself, readSetup, type SetupState, type StepId, startStep, type ToDo, toDoAfterSetup } from '../src/factory/setup/setupState.ts'
 import { publicConfig } from './hub.ts'
-import { allMachines, DEFAULT_MACHINE } from './machines.ts'
+import { addBugSkills, allMachines, DEFAULT_MACHINE } from './machines.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
-import { GH_LOGGED_IN, MACHINE_NAME, repoRoot, runRemoteNode, SSH_HOST } from './vm.ts'
+import { GH_LOGGED_IN, MACHINE_NAME, MISSING_SKILLS, repoRoot, runRemoteNode, SSH_HOST } from './vm.ts'
 
 const FILE = path.join(DATA_DIR, 'setup.json')
 const REPO = process.env.PR_REVIEW_DEFAULT_REPO ?? 'anchor-g/mono'
@@ -73,7 +73,7 @@ const claude = async () => {
   if ((await sh('command -v claude')) === null) return { installed: false, signedIn: false }
   return { installed: true, signedIn: !/"loggedIn":\s*false/.test((await sh('claude auth status 2>/dev/null; true')) || '') }
 }
-Promise.all([github(), claude()]).then(([gh, claude]) => process.stdout.write('\n@@RESULT@@' + JSON.stringify({ gh, claude, home: os.homedir() })))
+Promise.all([github(), claude()]).then(([gh, claude]) => process.stdout.write('\n@@RESULT@@' + JSON.stringify({ gh, claude, home: os.homedir(), missingSkills: ${MISSING_SKILLS} })))
 `
 
 const TOOLS_SCRIPT = String.raw`
@@ -85,7 +85,7 @@ execFile('bash', ['-lc', 'claude mcp list 2>/dev/null'], { encoding: 'utf8', tim
 `
 
 const checkComputer = async (): Promise<ComputerFacts> => {
-  const [found, { root }, machines] = await Promise.all([runRemoteNode<Pick<ComputerFacts, 'gh' | 'claude' | 'home'>>(COMPUTER_SCRIPT, { repo: REPO }, SSH_HOST, COMPUTER_TIMEOUT_MS), repoRoot(REPO, SSH_HOST), allMachines()])
+  const [found, { root }, machines] = await Promise.all([runRemoteNode<Pick<ComputerFacts, 'gh' | 'claude' | 'home' | 'missingSkills'>>(COMPUTER_SCRIPT, { repo: REPO }, SSH_HOST, COMPUTER_TIMEOUT_MS), repoRoot(REPO, SSH_HOST), allMachines()])
   return { ...found, repo: REPO, repoFolder: root, chosenFolder: machines.find((machine) => machine.id === DEFAULT_MACHINE)?.repoFolder ?? null }
 }
 
@@ -99,7 +99,7 @@ const checkTools = async (): Promise<ClaudeTools> => {
 // Two pages that ask at once share one answer, and a good answer is kept for a minute.
 const kept = <T>(check: () => Promise<T>) => {
   let last: { at: number; answer: Promise<T> } | null = null
-  return (fresh: boolean): Promise<T> => {
+  const ask = (fresh: boolean): Promise<T> => {
     if (!fresh && last && Date.now() - last.at < KEPT_MS) return last.answer
     const mine = { at: Date.now(), answer: check() }
     last = mine
@@ -108,6 +108,7 @@ const kept = <T>(check: () => Promise<T>) => {
     })
     return mine.answer
   }
+  return { ask, forget: () => (last = null) }
 }
 const computer = kept(checkComputer)
 const tools = kept(checkTools)
@@ -124,7 +125,11 @@ export const setupRoute = async (method: string, url: URL, body: () => Promise<R
   const fresh = url.searchParams.get('fresh') === '1'
   if (url.pathname === '/setup' && method === 'GET') return viewOf(readSetup(await readJson(FILE)))
   if (url.pathname === '/setup' && method === 'PUT') return viewOf(await change(await body()))
-  if (url.pathname === '/setup/computer' && method === 'GET') return said(computer(fresh))
-  if (url.pathname === '/setup/claude-tools' && method === 'GET') return said(tools(fresh))
+  if (url.pathname === '/setup/computer' && method === 'GET') return said(computer.ask(fresh))
+  if (url.pathname === '/setup/claude-tools' && method === 'GET') return said(tools.ask(fresh))
+  if (url.pathname === '/setup/bug-skills' && method === 'POST') {
+    await body()
+    return addBugSkills({ machine: DEFAULT_MACHINE }).finally(computer.forget)
+  }
   throw new HttpError(404, 'Unknown setup route')
 }
