@@ -1,5 +1,6 @@
 import type { Finding } from './itemBug'
 import type { RowRun } from './rowRun'
+import { ownerName } from '../lib/owner'
 
 export interface HandOverDraft {
   to: string
@@ -40,7 +41,7 @@ export const handOverRows = (ticket: string | null): string[] => [...(ticket ? [
 
 export const dmPrompt = (to: string, text: string): string =>
   [
-    `Matan approved this exact message in the app. Send it once, as a direct message from him to ${to} in Slack, and write nothing else anywhere.`,
+    `${ownerName()} approved this exact message in the app. Send it once, as a direct message from ${ownerName()} to ${to} in Slack, and write nothing else anywhere.`,
     `If you cannot find exactly one active person called ${to}, send nothing and say so.`,
     `Text:\n${text}`,
     'End your answer with one line of JSON and nothing after it: {"sent": "the link of the message"} or {"sent": null, "why": ""}',

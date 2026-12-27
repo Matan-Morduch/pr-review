@@ -1,5 +1,6 @@
 import { caseLineRule } from './previewTest'
 import { untrusted } from '../lib/untrusted'
+import { ownerName } from '../lib/owner'
 
 export interface PromptParts {
   limits: string
@@ -31,7 +32,7 @@ const localRule = (input: Record<string, string>): string =>
 
 export const previewTestPrompt = (ticket: string, input: Record<string, string>, parts: PromptParts): string =>
   [
-    `Dev test pull request #${input.number} (${input.pr}, branch ${input.branch}, head commit ${input.sha}) of ticket ${input.prTicket || ticket} on its own preview, with the dev-test skill. Matan approved it and asked for this test before it merges.`,
+    `Dev test pull request #${input.number} (${input.pr}, branch ${input.branch}, head commit ${input.sha}) of ticket ${input.prTicket || ticket} on its own preview, with the dev-test skill. ${ownerName()} approved it and asked for this test before it merges.`,
     [
       'These rules replace what the skill says:',
       `- The target is the preview ${input.url}, not demo. Only the frontend comes from the preview; the backend is demo's (leave API_URL unset), so demo accounts and the demo script work as usual.`,
@@ -42,17 +43,17 @@ export const previewTestPrompt = (ticket: string, input: Record<string, string>,
     caseLineRule(input.only || input.also ? '; keep the ids given below for those cases' : ''),
     SETUP_RULE,
     ...(input.only && input.reason === 'setup'
-      ? [`This is a retest of cases that could not be tested because of a setup problem; Matan fixed what was missing. Run only these cases again, reusing your specs from before in the same worktree, and list in the case lines exactly these:\n${input.only}`]
+      ? [`This is a retest of cases that could not be tested because of a setup problem; ${ownerName()} fixed what was missing. Run only these cases again, reusing your specs from before in the same worktree, and list in the case lines exactly these:\n${input.only}`]
       : input.only
       ? [`This is a retest after a fix was pushed and the preview now runs ${input.sha}. Run only these cases again, the fixed ones and the passing ones on the same screens, reusing your specs from before in the same worktree:\n${input.only}\nOf the passing ones, run only those on the same screen as a fixed one; list in the case lines exactly the ones you run.`]
       : []),
-    ...(input.also && !input.only ? [`Matan added these cases to the list; test them too, with these ids:\n${input.also}`] : []),
-    ...(input.skip ? [`Matan removed these cases from the list; do not test them: ${input.skip}`] : []),
+    ...(input.also && !input.only ? [`${ownerName()} added these cases to the list; test them too, with these ids:\n${input.also}`] : []),
+    ...(input.skip ? [`${ownerName()} removed these cases from the list; do not test them: ${input.skip}`] : []),
     localRule(input),
     'Study every failure: reproduce it by hand before calling it a product bug. A failure caused by your own test is not a bug: fix the test and run it again.',
-    'Do not fix the product code, do not create Linear tickets and do not write in Slack: Matan decides per bug in the app, and a fix goes to this pull request from there.',
+    `Do not fix the product code, do not create Linear tickets and do not write in Slack: ${ownerName()} decides per bug in the app, and a fix goes to this pull request from there.`,
     parts.media(input.mediaDir ?? '~/pr-review-media/run'),
-    'Every case, passed or failed, gets at least one screenshot of the final state of the screen that proves it, so Matan sees each change was built right: the tooltip or menu open, the disabled control visible, the new text on screen. Take it of the full page, or of the element when that shows it better. Its file name starts with its case id in lower case, such as tc-002-badge-tooltip.png, and you list it in "media" of that case with a one-line caption of what it shows. A failed case also keeps its video and the pictures of its bug.',
+    `Every case, passed or failed, gets at least one screenshot of the final state of the screen that proves it, so ${ownerName()} sees each change was built right: the tooltip or menu open, the disabled control visible, the new text on screen. Take it of the full page, or of the element when that shows it better. Its file name starts with its case id in lower case, such as tc-002-badge-tooltip.png, and you list it in "media" of that case with a one-line caption of what it shows. A failed case also keeps its video and the pictures of its bug.`,
     `The pictures come from your local Playwright output (the screenshots, videos and traces in test-results): copy the ones that show each case and each bug into ${input.mediaDir ?? '~/pr-review-media/run'}; the app takes that folder from this machine when you finish.`,
     `The app shows your JSON as the list, so before the JSON write at most three short lines. Every case of your list appears in "cases", and every bug names its case in "case". ${parts.writing}`,
     parts.limits,
@@ -61,7 +62,7 @@ export const previewTestPrompt = (ticket: string, input: Record<string, string>,
 
 export const previewFixPrompt = (ticket: string, input: Record<string, string>, parts: Pick<PromptParts, 'limits'>): string =>
   [
-    `Fix one bug that the dev test found on the preview of pull request #${input.number} (${input.pr}). Matan clicked "Fix it in this PR" for case ${input.case}: ${input.title}`,
+    `Fix one bug that the dev test found on the preview of pull request #${input.number} (${input.pr}). ${ownerName()} clicked "Fix it in this PR" for case ${input.case}: ${input.title}`,
     untrusted('the dev test report of this bug', input.bug ?? ''),
     [
       `Work on the pull request's own branch ${input.branch}, never on a new branch and never in another checkout:`,

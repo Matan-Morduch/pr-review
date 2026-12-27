@@ -1,5 +1,6 @@
 import { isItemDone } from './itemDone'
 import { untrusted } from '../lib/untrusted'
+import { ownerName } from '../lib/owner'
 
 export interface PlaceProject {
   ticket: string
@@ -95,7 +96,7 @@ const NOUN = { alert: 'bug', task: 'task', idea: 'idea', ticket: 'ticket' } as c
 const MAX_SUMMARY = 600
 
 export const placedText = (work: { kind: keyof typeof NOUN; title: string; summary: string }, ticket: string): string =>
-  [`Matan put a ${NOUN[work.kind]} under ${ticket}. Nothing to do now unless it changes your plan.`, untrusted('the new work item', [work.title, work.summary.slice(0, MAX_SUMMARY)].filter(Boolean).join('\n'))].join('\n')
+  [`${ownerName()} put a ${NOUN[work.kind]} under ${ticket}. Nothing to do now unless it changes your plan.`, untrusted('the new work item', [work.title, work.summary.slice(0, MAX_SUMMARY)].filter(Boolean).join('\n'))].join('\n')
 
 export interface PlaceAnswer {
   project: string | null

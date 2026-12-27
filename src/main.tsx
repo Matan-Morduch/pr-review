@@ -18,6 +18,7 @@ import { DeskWatch } from './hub/DeskPanel'
 import { installClickGuard } from './lib/clickGuard'
 import { installMovedRowGuard } from './lib/movedRow'
 import { showToast } from './factory/ui/kit'
+import { startOwnerOnPage } from './lib/ownerPage'
 import { startSettingsSync } from './lib/settings'
 import { installClickCount } from './lib/countClicks'
 import './components/actionButton.css'
@@ -29,6 +30,7 @@ installClickGuard(document)
 installMovedRowGuard(document, () => showToast('The list just moved, so nothing was pressed. Look again.'))
 installClickCount(document)
 startSettingsSync()
+startOwnerOnPage()
 
 const isEditable = (target: EventTarget | null) =>
   target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement || (target instanceof HTMLElement && target.isContentEditable)

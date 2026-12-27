@@ -5,6 +5,7 @@ import path from 'node:path'
 import { apiMiddleware } from './server/api.ts'
 import { BUILD_ID_FILE, readBuildId, setRunningBuild } from './server/buildId.ts'
 import { alsoOnLoopback } from './server/loopback.ts'
+import { startOwner } from './server/owner.ts'
 import { startTimers } from './server/timers.ts'
 
 const host = process.env.PR_REVIEW_HOST ?? '127.0.0.1'
@@ -25,6 +26,7 @@ export default defineConfig({
         setRunningBuild(buildId)
         server.middlewares.use('/api', apiMiddleware)
         startTimers()
+        startOwner()
         alsoOnLoopback(host, port, server.middlewares)
       },
       configurePreviewServer(server) {
@@ -32,11 +34,12 @@ export default defineConfig({
         setRunningBuild(readBuildId(path.resolve(server.config.root, server.config.build.outDir)))
         server.middlewares.use('/api', apiMiddleware)
         startTimers()
+        startOwner()
         alsoOnLoopback(host, port, server.middlewares)
       },
     },
   ],
   server: { port, host, allowedHosts },
   preview: { port, host, allowedHosts, strictPort: true },
-  test: { include: ['src/**/*.test.ts'] },
+  test: { include: ['src/**/*.test.ts'], setupFiles: ['src/lib/ownerForTests.ts'] },
 })

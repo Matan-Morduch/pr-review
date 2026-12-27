@@ -1,3 +1,5 @@
+import { ownerName } from '../lib/owner'
+
 export type StepState = 'done' | 'now' | 'next' | 'failed' | 'skipped'
 
 export interface StepView {
@@ -92,7 +94,7 @@ export const stepRule = (kind: string): string => {
   const polish = keys.includes('polish')
     ? ' Run the polishing-a-branch skill only once, just before you open the draft pull request for the first time, and write "[step:polish]" when it is done. Never run it again on later changes to the same pull request: it runs once more before merging, not on rework.'
     : ''
-  return `So that Matan can follow your progress in the app, each time you finish a stage write one line on its own, exactly "[step:KEY] a few words". For the ticket stage put the ticket id in the words, for the pull request stage its number. The keys, in this order: ${keys.join(', ')}.${polish}`
+  return `So that ${ownerName()} can follow your progress in the app, each time you finish a stage write one line on its own, exactly "[step:KEY] a few words". For the ticket stage put the ticket id in the words, for the pull request stage its number. The keys, in this order: ${keys.join(', ')}.${polish}`
 }
 
 export const withStepLinks = (steps: StepView[], linearIssueBase: string | null, repo: string): StepView[] =>

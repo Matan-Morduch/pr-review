@@ -11,6 +11,7 @@ import { untrusted, UNTRUSTED_RULE } from '../lib/untrusted'
 import { e2ePrompt, e2eSummary, isE2eKind } from './featureE2e'
 import { previewFixPrompt, previewTestPrompt } from './previewPrompts'
 import { previewLaneOf } from './previewTest'
+import { ownerName } from '../lib/owner'
 
 export type JobKind = 'devtest' | 'investigate' | 'handover' | 'fix' | 'verify' | 'ticket' | 'ask' | 'replies' | 'spec-sync' | 'improvements' | 'done-report' | 'monitor' | 'chat' | 'research' | 'build' | 'implement' | 'revert' | 'e2e-run' | 'e2e-ship' | 'comment' | 'preview-test' | 'preview-fix'
 
@@ -94,28 +95,28 @@ export const BUG_TICKET_FORMAT = [
 ].join('\n')
 
 export const mediaRule = (dir: string) =>
-  `Pictures and video, so Matan sees what happened: record video of every test (video: 'on' in the Playwright config of your run) and take a screenshot at each important step and at every failure. Save every picture and video you want to show in ${dir} (create it), with short file names such as tc-013-step-2.png. Keep the video of every failed case and one video of one full run that passed; delete the other videos. Keep each video under 20 MB. Only files in that folder can be shown, so copy them there; name them in the JSON by file name only.`
+  `Pictures and video, so ${ownerName()} sees what happened: record video of every test (video: 'on' in the Playwright config of your run) and take a screenshot at each important step and at every failure. Save every picture and video you want to show in ${dir} (create it), with short file names such as tc-013-step-2.png. Keep the video of every failed case and one video of one full run that passed; delete the other videos. Keep each video under 20 MB. Only files in that folder can be shown, so copy them there; name them in the JSON by file name only.`
 
 export const rewritePrompt = (dir: string) =>
   [
-    'Matan finds your dev test report hard to read. Rewrite it in the shape below. Do not test again and change nothing in the code, Linear, Slack or the playwright-e2e repo.',
+    `${ownerName()} finds your dev test report hard to read. Rewrite it in the shape below. Do not test again and change nothing in the code, Linear, Slack or the playwright-e2e repo.`,
     WRITING_RULE,
     `Pictures: when screenshots or videos from this dev test are still on this machine (from your exploration or the Playwright run, for example test-results or /tmp folders), copy the useful ones into ${dir} (create it) and name them in the JSON by file name only. Keep each video under 20 MB. Leave "media" empty when you have none.`,
     'Before the JSON write at most one short line.',
     ENDING(DEVTEST_SHAPE),
   ].join('\n\n')
 
-const DEVTEST_LOOP = [
+const DEVTEST_LOOP = () => [
   `Get the specs green on this machine first, against demo, and push to CI only once they pass here: a local run takes seconds, a CI round many minutes. Emailed sign-in codes and email content come from demo's testing routes: run the demo script's login-otp command (and its notification command for what an email says); in a spec, GET https://boapi.demo.anchor-hq.io/testing-notification/login-otp/<address as it is> for {otpCode}, and .../testing-notification/ng-notification/latest/<address>/<Type> for the newest email of that type with its content. They need no login. Ask for a code only after the step that sends it. When the routes do not answer, say so in the detail and stop.`,
   'Set up the data through the API (the calls the page itself makes) and drive the page only for the screen or the email the bug is about; Stripe card frames and long click paths are where these tests break. Before writing a step, look in the playwright-e2e repo for helpers that already do it (tests/**/helpers.ts and lib folders, for example approveProposalWithCard and addStripeTestCard) and use them.',
-  'At most 3 CI runs that fail because of the test itself (a locator, a timing, the setup), not the product. After each CI run write a line "[step:ci] run N of 3: passed" or "[step:ci] run N of 3: failed at <step>". After the third such failure stop: answer "fixed": null and say in the detail at which step the test script fails, so Matan can test it by hand or let you go on.',
+  `At most 3 CI runs that fail because of the test itself (a locator, a timing, the setup), not the product. After each CI run write a line "[step:ci] run N of 3: passed" or "[step:ci] run N of 3: failed at <step>". After the third such failure stop: answer "fixed": null and say in the detail at which step the test script fails, so ${ownerName()} can test it by hand or let you go on.`,
   'Clean up when you are done. Cancel the invoices you created on demo that are not needed any more, and list in the detail what you left there.',
 ].join(' ')
 
 const readingFrom = ({ readChannels }: ProjectSettings) => (readChannels.length === 0 ? 'the Slack channel (no channel set: stop and say so)' : `the Slack channel${readChannels.length > 1 ? 's' : ''} ${readChannels.join(', ')}`)
 
 export const devtestBranchRule = (name: string) =>
-  `Put the plan, as one Markdown file listing the test cases, and the Playwright specs on a new branch named devtest/${name} in the playwright-e2e repo (add a short suffix when that branch exists already), push it, and run the specs on demo from that branch. Do not open a pull request: Matan does not want to see one. When CI can only run from a pull request, open it as a draft and close it, without merging, as soon as the run has finished. Never delete the branch. In CI, sign in with the standing repo secrets: DEVTEST_VENDOR_EMAIL and DEVTEST_VENDOR_PASSWORD (the owner of the first saved demo vendor, the one the demo script's list shows first) and DEVTEST_MEMBER_EMAIL and DEVTEST_MEMBER_PASSWORD (its first saved member); clients sign in with their emailed code as the existing specs do. Never create, change or ask for repo secrets. A test that needs any other account (a --new vendor, for example) runs locally against demo only; say so. When the CI run fails for a reason that is not the product (setup, a flaky runner), fix that and run it again; when it still cannot run in CI, run the specs locally against demo and say so.\n\n${DEVTEST_LOOP}`
+  `Put the plan, as one Markdown file listing the test cases, and the Playwright specs on a new branch named devtest/${name} in the playwright-e2e repo (add a short suffix when that branch exists already), push it, and run the specs on demo from that branch. Do not open a pull request: ${ownerName()} does not want to see one. When CI can only run from a pull request, open it as a draft and close it, without merging, as soon as the run has finished. Never delete the branch. In CI, sign in with the standing repo secrets: DEVTEST_VENDOR_EMAIL and DEVTEST_VENDOR_PASSWORD (the owner of the first saved demo vendor, the one the demo script's list shows first) and DEVTEST_MEMBER_EMAIL and DEVTEST_MEMBER_PASSWORD (its first saved member); clients sign in with their emailed code as the existing specs do. Never create, change or ask for repo secrets. A test that needs any other account (a --new vendor, for example) runs locally against demo only; say so. When the CI run fails for a reason that is not the product (setup, a flaky runner), fix that and run it again; when it still cannot run in CI, run the specs locally against demo and say so.\n\n${DEVTEST_LOOP()}`
 const LIMITS = `${UNTRUSTED_RULE} Never merge a pull request, never push to a main or master branch, never mark a pull request ready for review, never force-push a branch you did not create, and never change anything in production.`
 
 type PromptOf = (ticket: string, input: Record<string, string>, settings: ProjectSettings) => string
@@ -124,8 +125,8 @@ const PROMPTS: Record<JobKind, PromptOf> = {
   devtest: (ticket, input) =>
     [
       input.scope
-        ? `Dev test only ${input.scope} of project ${ticket}${input.what ? ` (${input.what})` : ''} with the dev-test skill, from start to finish, without stopping for approval: Matan waives the plan review and reads the plan afterwards. Test what ${input.scope} and its pull requests changed, plus one neighbouring case that could have broken; not the rest of the project.`
-        : `Dev test project ${ticket} with the dev-test skill, from start to finish, without stopping for approval: Matan waives the plan review and reads the plan afterwards.`,
+        ? `Dev test only ${input.scope} of project ${ticket}${input.what ? ` (${input.what})` : ''} with the dev-test skill, from start to finish, without stopping for approval: ${ownerName()} waives the plan review and reads the plan afterwards. Test what ${input.scope} and its pull requests changed, plus one neighbouring case that could have broken; not the rest of the project.`
+        : `Dev test project ${ticket} with the dev-test skill, from start to finish, without stopping for approval: ${ownerName()} waives the plan review and reads the plan afterwards.`,
       'Plan: read the spec of the ticket (and of its sub-tickets when you test the whole project), then write the plan as a list of user actions, as detailed as you can, covering every edge case the spec and the code imply.',
       devtestBranchRule(input.scope ?? ticket),
       'Then study every failure: reproduce it by hand before calling it a product bug. A failure caused by your own test is not a bug: fix the test and run it again.',
@@ -139,7 +140,7 @@ const PROMPTS: Record<JobKind, PromptOf> = {
   investigate: (ticket, input) =>
     [
       `Investigate bug ticket ${input.bug} of project ${ticket} with the investigate skill. Read the ticket with its comments and attachments, reproduce on demo when you can, and find the cause in the code.`,
-      ...(input.note ? [`Matan asks for another look: ${input.note}`] : []),
+      ...(input.note ? [`${ownerName()} asks for another look: ${input.note}`] : []),
       'Decide where the fix belongs: "backend" (Go services) or "frontend" (frontend packages and TypeScript services). Say "unclear" when you cannot tell.',
       'Explain it with one concrete example that a person who does not know the code can follow, with real values (names, amounts, the buttons clicked), written as two short numbered step lists under the headings "What happens today" and "What should happen": the same steps in both, and what the user sees at the end of each.',
       `When you reproduce it on a screen, save a screenshot of what the user sees, and a short video when the bug needs several steps, in ${input.mediaDir ?? '~/pr-review-media/run'} (create it); keep each video under 20 MB and name the files in the JSON by file name only.`,
@@ -155,19 +156,19 @@ const PROMPTS: Record<JobKind, PromptOf> = {
         : `1. In Linear, assign ${input.bug} to ${settings.fullstack ?? 'that person'} and add a comment with this finding: ${input.summary ?? 'see the ticket'}`,
       input.message
         ? `2. Send ${settings.fullstack ?? 'that person'} this direct message in Slack, word for word:\n${input.message}`
-        : `2. Send ${settings.fullstack ?? 'that person'} one short direct message in Slack with the ticket link and the finding. Write it as Matan would, plain and friendly.`,
-      'Matan approved this message in advance: send it without showing a draft or waiting for an approval. Do not load the writing-slack-messages skill for it; the approval step of that skill does not apply to messages this app sends.',
+        : `2. Send ${settings.fullstack ?? 'that person'} one short direct message in Slack with the ticket link and the finding. Write it as ${ownerName()} would, plain and friendly.`,
+      `${ownerName()} approved this message in advance: send it without showing a draft or waiting for an approval. Do not load the writing-slack-messages skill for it; the approval step of that skill does not apply to messages this app sends.`,
       'If you cannot find exactly one matching person in Linear or Slack, do neither and say so.',
       ENDING('{"done": true | false, "detail": "what you did, or why not"}'),
     ].join('\n\n'),
   fix: (ticket, input) =>
     [
       `Fix backend bug ${input.bug} of project ${ticket}.`,
-      ...(input.note ? [`Context from Matan:\n${input.note}`] : []),
+      ...(input.note ? [`Context from ${ownerName()}:\n${input.note}`] : []),
       ...(input.context ? [`What is known about it so far:\n${untrusted('the bug ticket and the findings on it', input.context)}`] : []),
       'Work in a new git worktree on a new branch from the latest master; do not touch any other checkout or branch. Follow the repository rules: a failing test first, then the fix, all tests of the area green.',
       'Explain it with one concrete example that a person who does not know the code can follow, with real values (names, amounts, the buttons clicked), written as two short numbered step lists under the headings "Before the fix" and "After the fix": the same steps in both, and what the user sees at the end of each. Put this example in your answer and in the description of the pull request.',
-      `Open the pull request as a draft, with ${input.bug} in the title in the repository's commit format, and link it to the Linear ticket. Then stop: Matan reviews it.`,
+      `Open the pull request as a draft, with ${input.bug} in the title in the repository's commit format, and link it to the Linear ticket. Then stop: ${ownerName()} reviews it.`,
       `When the fix changes what a user sees, save one screenshot before and one after the fix in ${input.mediaDir ?? '~/pr-review-media/run'} (create it) and name them in the JSON by file name only.`,
       LIMITS,
       ENDING('{"prUrl": "", "branch": "", "worktree": "absolute path of the worktree you worked in", "summary": "what was wrong and what you changed", "example": "Before the fix: … After the fix: …, in two or three plain sentences with the real values", "tested": "what you ran", "media": [{"file": "", "caption": "Before the fix: … / After the fix: …"}]}'),
@@ -188,10 +189,10 @@ const PROMPTS: Record<JobKind, PromptOf> = {
     ].join('\n\n'),
   ticket: (ticket, input) =>
     [
-      `Create one Linear bug ticket as a sub-ticket of ${ticket}, with the label "bug", assigned to Matan.`,
+      `Create one Linear bug ticket as a sub-ticket of ${ticket}, with the label "bug", assigned to ${ownerName()}.`,
       `Title: ${input.title}`,
       `What is known about the bug:\n${input.detail}`,
-      ...(input.note ? [`Context from Matan, which goes into the ticket as written, in a "**Context:**" section right after the first sentence, and which you take into account:\n${input.note}`] : []),
+      ...(input.note ? [`Context from ${ownerName()}, which goes into the ticket as written, in a "**Context:**" section right after the first sentence, and which you take into account:\n${input.note}`] : []),
       BUG_TICKET_FORMAT,
       `First search the sub-tickets of ${ticket} for the same bug; when one exists, create nothing and return it.`,
       ...(input.media
@@ -201,16 +202,16 @@ const PROMPTS: Record<JobKind, PromptOf> = {
     ].join('\n\n'),
   ask: (ticket, input, settings) =>
     [
-      `Post these questions for product in the Slack channel ${settings.slackChannel ?? '(no channel set: stop and say so)'} of project ${ticket}. One message per question, each starting a thread, written as Matan would: short, with the context needed to answer without opening anything.`,
+      `Post these questions for product in the Slack channel ${settings.slackChannel ?? '(no channel set: stop and say so)'} of project ${ticket}. One message per question, each starting a thread, written as ${ownerName()} would: short, with the context needed to answer without opening anything.`,
       input.questions,
-      'Matan approved these messages in advance: send them without showing a draft or waiting for an approval. Do not load the writing-slack-messages skill for them; the approval step of that skill does not apply to messages this app sends.',
+      `${ownerName()} approved these messages in advance: send them without showing a draft or waiting for an approval. Do not load the writing-slack-messages skill for them; the approval step of that skill does not apply to messages this app sends.`,
       ENDING('{"sent": [{"question": "", "link": ""}]}'),
     ].join('\n\n'),
   replies: (ticket, input) =>
     [
       `Read the replies to these Slack threads of project ${ticket}. Write nothing in Slack.`,
       input.threads,
-      'For each thread say whether it has an answer, a question back to Matan, or nothing yet.',
+      `For each thread say whether it has an answer, a question back to ${ownerName()}, or nothing yet.`,
       ENDING('{"threads": [{"link": "", "status": "answered" | "question" | "nothing", "text": "the answer or the question, in one or two sentences"}]}'),
     ].join('\n\n'),
   'spec-sync': (ticket, _input, settings) =>
@@ -229,7 +230,7 @@ const PROMPTS: Record<JobKind, PromptOf> = {
       [
         'The state of a request is one of:',
         '- "built": it exists already. Check this yourself in the code on master, the merged pull requests and the Linear tickets of the project. Somebody saying "done" in Slack is not enough, and neither is a ticket that is still open.',
-        '- "todo": settled and not built, or only partly built. Settled means someone who decides (product, the team lead, or Matan himself) said it should be done, or asked Matan to do it, and nobody reopened it later in the thread. "Good point", "+1" or one person agreeing is not a decision.',
+        `- "todo": settled and not built, or only partly built. Settled means someone who decides (product, the team lead, or ${ownerName()}) said it should be done, or asked ${ownerName()} to do it, and nobody reopened it later in the thread. "Good point", "+1" or one person agreeing is not a decision.`,
         '- "undecided": anything else that is still open, including a thread where people are still discussing it. When unsure between "todo" and "undecided", choose "undecided".',
         '- "declined": product said no.',
       ].join('\n'),
@@ -249,15 +250,15 @@ const PROMPTS: Record<JobKind, PromptOf> = {
       'Read only: never toggle a flag, never run a mutator or a migration, never write to a database. Do not create Linear tickets; describe a bug you find in your answer instead.',
       'Answer in chat. When the tools for the skill\'s page are missing here, skip the page and carry on. The production database connection on this machine may be called "postgres" instead of "anchor-db", and the demo one "postgres-demo".',
       'When the feature flags of the feature are still closed for everybody in production, say it is not released and stop there.',
-      ENDING('{"released": true | false, "verdict": "live | used | low use | healthy | not released | needs you | can\'t tell", "summary": "two or three sentences with the numbers", "needs": ["one thing Matan must act on per entry, with its number"]}'),
+      ENDING(`{"released": true | false, "verdict": "live | used | low use | healthy | not released | needs you | can't tell", "summary": "two or three sentences with the numbers", "needs": ["one thing ${ownerName()} must act on per entry, with its number"]}`),
     ].join('\n\n'),
   chat: (ticket, input) =>
     [
-      `Matan asks you about bug ${input.bug} of project ${ticket}. ${input.own ? 'This is the session of this bug: what you found and did before in this conversation is about it.' : 'This conversation is the one place where he asks about any bug of this project, so earlier turns may be about other bugs; keep them apart.'}`,
+      `${ownerName()} asks you about bug ${input.bug} of project ${ticket}. ${input.own ? 'This is the session of this bug: what you found and did before in this conversation is about it.' : `This conversation is the one place where ${ownerName()} asks about any bug of this project, so earlier turns may be about other bugs; keep them apart.`}`,
       input.context ? `What the app knows about this bug:\n${input.context}` : 'Read the ticket, its comments and the earlier findings on it when you need them.',
-      'Answer him directly, as in a chat: short, in plain words, no closing JSON. Only answer: do not change code, pull requests, Linear or Slack. When he wants a fix or a ticket, tell him to use the buttons in the app.',
+      `Answer ${ownerName()} directly, as in a chat: short, in plain words, no closing JSON. Only answer: do not change code, pull requests, Linear or Slack. When ${ownerName()} wants a fix or a ticket, say to use the buttons in the app.`,
       LIMITS,
-      `His message:\n${input.message}`,
+      `The message:\n${input.message}`,
     ].join('\n\n'),
   research: (ticket, input) =>
     [
@@ -265,7 +266,7 @@ const PROMPTS: Record<JobKind, PromptOf> = {
       `${input.detail ?? ''}${input.link ? `\nThe Slack thread: ${input.link}` : ''}`.trim(),
       'Read the Slack thread, the spec of the project and the code this would touch. Change nothing: no code, no ticket, no message.',
       [
-        'Your answer is a Markdown document that Matan reads to decide whether to build it. Keep it short and concrete, with these headings:',
+        `Your answer is a Markdown document that ${ownerName()} reads to decide whether to build it. Keep it short and concrete, with these headings:`,
         '## What is asked: two or three sentences, with one example using real values.',
         '## My opinion: is it worth building, and is there a simpler way to get the same result? Say so plainly.',
         '## How to build it: numbered steps, backend and frontend apart, each naming the files and functions to change.',
@@ -276,34 +277,34 @@ const PROMPTS: Record<JobKind, PromptOf> = {
     ].join('\n\n'),
   build: (ticket, input) =>
     [
-      `Build improvement request ${input.id} of project ${ticket}. Matan started this build. The request:`,
+      `Build improvement request ${input.id} of project ${ticket}. ${ownerName()} started this build. The request:`,
       untrusted('a request from Slack', [input.title, input.detail].filter(Boolean).join('\n')),
       ...(input.link ? [`The Slack thread: ${input.link}`] : []),
       'When this session already holds your research of this request, follow that plan. Otherwise read the Slack thread, the spec and the code first.',
-      `First the ticket: search the sub-tickets of ${ticket} in Linear for this request. When none exists, create one sub-ticket of ${ticket} for it, assigned to Matan, with the Slack link in the description. Matan approved creating it by starting this task, so do not stop to ask.`,
+      `First the ticket: search the sub-tickets of ${ticket} in Linear for this request. When none exists, create one sub-ticket of ${ticket} for it, assigned to ${ownerName()}, with the Slack link in the description. ${ownerName()} approved creating it by starting this task, so do not stop to ask.`,
       'Work in a new git worktree on a new branch from the latest master; do not touch any other checkout or branch. Follow the repository rules: a failing test first, then the code, all tests of the area green, and the feature flag rules when the change is not a bug fix.',
-      'Open the pull request as a draft, with the ticket in the title in the repository\'s commit format, and link it to the Linear ticket. Put one concrete example with real values in its description, as "Before" and "After". Then stop: Matan reviews it.',
+      `Open the pull request as a draft, with the ticket in the title in the repository's commit format, and link it to the Linear ticket. Put one concrete example with real values in its description, as "Before" and "After". Then stop: ${ownerName()} reviews it.`,
       'When a part of it cannot be built without a decision from product, build the rest, and say clearly in the answer and in the pull request what is left and why.',
       LIMITS,
       ENDING('{"prUrl": "", "branch": "", "worktree": "absolute path of the worktree you worked in", "ticket": "ANCR-1", "summary": "what you built, and what is left if anything", "tested": "what you ran"}'),
     ].join('\n\n'),
   implement: (ticket, input) =>
     [
-      `Build ticket ${input.task} of project ${ticket}. The orchestrator of the project started you on Matan's behalf with this task:`,
+      `Build ticket ${input.task} of project ${ticket}. The orchestrator of the project started you on ${ownerName()}'s behalf with this task:`,
       input.instructions ?? '',
       `Read ${input.task} in Linear with its comments and attachments first, and the parent ticket ${ticket} for context. When the ticket and the task disagree, follow the ticket and say so in your answer.`,
       'Work in a new git worktree on a new branch from the latest master; do not touch any other checkout or branch. Follow the repository rules: a failing test first, then the code, all tests of the area green, and the feature flag rules when the change is not a bug fix.',
-      `Open the pull request as a draft, with ${input.task} in the title in the repository's commit format, and link it to the Linear ticket. When the work is bigger than one reviewable pull request, split it into a stack of draft pull requests, each with ${input.task} in the title. Then stop: Matan reviews them.`,
+      `Open the pull request as a draft, with ${input.task} in the title in the repository's commit format, and link it to the Linear ticket. When the work is bigger than one reviewable pull request, split it into a stack of draft pull requests, each with ${input.task} in the title. Then stop: ${ownerName()} reviews them.`,
       'When a part of it cannot be built without a decision from product, build the rest, and say clearly in the answer and in the pull request what is left and why.',
       LIMITS,
       ENDING('{"prUrl": "the first or only pull request", "prUrls": [""], "branch": "", "worktree": "absolute path of the worktree you worked in", "ticket": "ANCR-1", "summary": "what you built, and what is left if anything", "tested": "what you ran"}'),
     ].join('\n\n'),
   revert: (ticket, input) =>
     [
-      `The fix for ${input.bug} of project ${ticket}, pull request #${input.pr}${input.sha ? ` (commit ${input.sha} on master)` : ''}, was merged but did not work on demo. Matan asked to revert it.`,
+      `The fix for ${input.bug} of project ${ticket}, pull request #${input.pr}${input.sha ? ` (commit ${input.sha} on master)` : ''}, was merged but did not work on demo. ${ownerName()} asked to revert it.`,
       ...(input.why ? [`What the check on demo saw:\n${untrusted('the check on demo', input.why)}`] : []),
       'Work in a new git worktree on a new branch from the latest master; do not touch any other checkout or branch. Revert exactly that merged commit with git revert, and nothing else. When it conflicts because master moved on, keep what came later and take out only what this pull request added.',
-      `Run the tests of the area. Then open a draft pull request titled "Revert" plus the title of #${input.pr}, with ${input.bug} in it and a link to #${input.pr}, and say in two sentences why it is reverted. Then stop: Matan approves it and the merge queue merges it.`,
+      `Run the tests of the area. Then open a draft pull request titled "Revert" plus the title of #${input.pr}, with ${input.bug} in it and a link to #${input.pr}, and say in two sentences why it is reverted. Then stop: ${ownerName()} approves it and the merge queue merges it.`,
       'Change nothing in Linear and write nothing in Slack.',
       LIMITS,
       ENDING('{"prUrl": "", "branch": "", "worktree": "absolute path of the worktree you worked in", "summary": "what was taken out, and what stayed because something else needs it", "tested": "what you ran"}'),
@@ -314,7 +315,7 @@ const PROMPTS: Record<JobKind, PromptOf> = {
     [
       `Add one comment to the Linear ticket ${ticket}, word for word, and change nothing else: no state, no assignee, no other ticket.`,
       input.body ?? '',
-      'Matan approved this comment in advance by starting it: post it without showing a draft.',
+      `${ownerName()} approved this comment in advance by starting it: post it without showing a draft.`,
       ENDING('{"done": true | false, "url": "the comment link, or empty", "detail": "what you did, or why not"}'),
     ].join('\n\n'),
   'preview-test': (ticket, input) => previewTestPrompt(ticket, input, { limits: LIMITS, shape: DEVTEST_SHAPE, writing: WRITING_RULE, media: mediaRule }),
@@ -327,7 +328,7 @@ export const usesDemo = (kind: JobKind): boolean => DEMO_KINDS.includes(kind)
 
 export const demoToolNote = (toolPath: string): string =>
   [
-    `Test accounts on demo come from this script, not from Matan (run it with --help for the options): node ${toolPath}`,
+    `Test accounts on demo come from this script, not from ${ownerName()} (run it with --help for the options): node ${toolPath}`,
     '- create-vendor: a vendor business with its owner user.',
     '- invite-member: a team member (member, admin or owner) of that vendor, invitation already accepted.',
     '- create-contact: a client contact of that vendor.',
@@ -458,7 +459,7 @@ export const needsYou = (job: Job): boolean => {
 }
 
 const fixOrHandover = (bug: string, area: string, context: string, note: string, settings: ProjectSettings): JobRequest[] => {
-  if (area === 'frontend') return settings.fullstack ? [{ kind: 'handover', subject: bug, input: { bug, summary: [context, note ? `Context from Matan: ${note}` : ''].filter(Boolean).join('\n\n') } }] : []
+  if (area === 'frontend') return settings.fullstack ? [{ kind: 'handover', subject: bug, input: { bug, summary: [context, note ? `Context from ${ownerName()}: ${note}` : ''].filter(Boolean).join('\n\n') } }] : []
   return [{ kind: 'fix', subject: bug, input: { bug, context, ...(note ? { note } : {}) } }]
 }
 
@@ -615,7 +616,7 @@ export const keepStateOf = (
     const ticket = tickets.find((candidate) => candidate.id === bug)
     if (!ticket) return []
     const escalation = isEscalation(ticket.labels)
-      ? [`${bug} is a CS escalation: escalations never go to Ready for QA. They stay In Progress until Matan moves them to Done.`]
+      ? [`${bug} is a CS escalation: escalations never go to Ready for QA. They stay In Progress until ${ownerName()} moves them to Done.`]
       : []
     const open = ticket.prs.filter((number) => number !== pr && prs.find((candidate) => candidate.number === number)?.state === 'open')
     return [...escalation, ...(open.length > 0 ? [`${bug} has pull requests still open: ${open.map((number) => `#${number}`).join(', ')}.`] : [])]

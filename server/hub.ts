@@ -28,6 +28,7 @@ import {
 import { openAsks } from '../src/review/threads'
 import { emptyReview, type ReviewState } from '../src/review/types'
 import { currentRun } from './claude.ts'
+import { changeConfig, readConfig } from './config.ts'
 import { olderPages, searchField, type SearchPage } from './searchPages.ts'
 import { DATA_DIR, githubToken, HttpError, readJson, writeJson } from './store.ts'
 import { bump } from './topics.ts'
@@ -35,22 +36,14 @@ import { openReopened } from './reopenStore.ts'
 import type { SeenBug } from '../src/factory/reopen.ts'
 import type { TicketFacts } from '../src/factory/trackPr.ts'
 
-const CONFIG_FILE = path.join(DATA_DIR, 'config.json')
 const PROJECTS_FILE = path.join(DATA_DIR, 'projects.json')
 const HUB_TTL_MS = 60_000
 const REPO = /^[\w.-]+\/[\w.-]+$/
-const OWNER_ONLY = 0o600
-
-interface Config {
-  linearApiKey?: string
-  qaCreators?: { id: string; name: string }[]
-}
 
 interface StoredProjects {
   projects: { ticket: string; addedAt: string }[]
 }
 
-const readConfig = async (): Promise<Config> => ((await readJson(CONFIG_FILE)) as Config | null) ?? {}
 export const readProjects = async (): Promise<StoredProjects> => ((await readJson(PROJECTS_FILE)) as StoredProjects | null) ?? { projects: [] }
 
 let cached: { at: number; hub: Hub } | null = null
@@ -107,7 +100,7 @@ export const saveQaCreators = async (body: Record<string, unknown>) => {
   const { users } = await qaSettings()
   const chosen = users.filter((user) => ids.includes(user.id))
   if (chosen.length !== new Set(ids).size) throw new HttpError(400, 'Some of those people are not active Linear users')
-  await writeJson(CONFIG_FILE, { ...(await readConfig()), qaCreators: chosen }, OWNER_ONLY)
+  await changeConfig((config) => ({ ...config, qaCreators: chosen }))
   return qaSettings()
 }
 
@@ -116,10 +109,8 @@ export const publicConfig = async () => ({ linear: Boolean((await readConfig()).
 export const saveLinearKey = async (value: unknown) => {
   if (typeof value !== 'string') throw new HttpError(400, 'linearApiKey must be text')
   const key = value.trim()
-  const config = await readConfig()
   if (key === '') {
-    const { linearApiKey: _removed, ...rest } = config
-    await writeJson(CONFIG_FILE, rest, OWNER_ONLY)
+    await changeConfig(({ linearApiKey: _removed, ...rest }) => rest)
     forgetHub()
     return { linear: false, name: null }
   }
@@ -129,7 +120,7 @@ export const saveLinearKey = async (value: unknown) => {
   } catch (error) {
     throw new HttpError(400, `Key not saved: ${error instanceof Error ? error.message : String(error)}`)
   }
-  await writeJson(CONFIG_FILE, { ...config, linearApiKey: key }, OWNER_ONLY)
+  await changeConfig((config) => ({ ...config, linearApiKey: key }))
   forgetHub()
   return { linear: true, name }
 }

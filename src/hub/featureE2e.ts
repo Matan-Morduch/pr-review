@@ -1,8 +1,9 @@
 import { bugOutcome, bugSubject, bugTicketText, type DevtestBug, type DevtestStep, type Media, parseDevtest, parseMedia, safeMediaFile, ticketRequest } from './devtest'
 import type { Job } from './jobs'
 import { type MachineLoad, recommendMachine } from './machinePick'
+import { ownerName } from '../lib/owner'
 
-// Feature E2E: the qa-feature-e2e skill as two jobs, each started only by Matan's click. The run plans, writes and runs
+// Feature E2E: the qa-feature-e2e skill as two jobs, each started only by the owner's click. The run plans, writes and runs
 // in CI and stops at the results (gate B); the ship opens the draft (gate C).
 export const E2E_KINDS = ['e2e-run', 'e2e-ship'] as const
 export type E2eKind = (typeof E2E_KINDS)[number]
@@ -53,11 +54,11 @@ export const e2eInputProblem = (kind: E2eKind, input: Record<string, string>): s
 
 const ENDING = (shape: string) => `Finish with one line of JSON and nothing after it:\n${shape}`
 
-export const E2E_PLAN_SHAPE =
-  '{"plan": "dev-test-plans/ANCR-1234-slug.md", "suites": [{"name": "", "cases": 0, "verified": true, "blocked": 0}], "cases": 0, "fixtureGroups": 0, "fullRunMinutes": 0, "blocked": [{"tc": "TC-007", "why": "one line"}], "questions": ["one clarifying question per entry, for Matan or product"], "testids": [{"element": "", "surface": "the screen it is on", "pr": "owner/repo#number of the feature pull request that renders it, or empty", "enum": "the testid enum of that surface, or empty", "tcs": ["TC-007"]}], "unverified": ["anything you could not verify live"], "summary": "one line"}'
+export const E2E_PLAN_SHAPE = () =>
+  `{"plan": "dev-test-plans/ANCR-1234-slug.md", "suites": [{"name": "", "cases": 0, "verified": true, "blocked": 0}], "cases": 0, "fixtureGroups": 0, "fullRunMinutes": 0, "blocked": [{"tc": "TC-007", "why": "one line"}], "questions": ["one clarifying question per entry, for ${ownerName()} or product"], "testids": [{"element": "", "surface": "the screen it is on", "pr": "owner/repo#number of the feature pull request that renders it, or empty", "enum": "the testid enum of that surface, or empty", "tcs": ["TC-007"]}], "unverified": ["anything you could not verify live"], "summary": "one line"}`
 
-export const E2E_RUN_SHAPE =
-  '{"passed": 0, "productBugs": 0, "testFixed": 0, "flaky": 0, "blocked": 0, "spec": "tests/ancr-1234-slug/", "cases": [{"id": "TC-001", "title": "one line", "verdict": "pass" | "product bug" | "test bug" | "env" | "flaky" | "spec question" | "blocked", "note": "one line for anything but a pass", "media": [{"file": "", "caption": ""}]}], "bugs": [{"tc": "TC-014", "title": "[E2E] what is wrong, in product terms", "summary": "one plain sentence", "steps": [{"text": "one human step with real values", "media": "file name of its screenshot, or empty"}], "expected": "", "source": "the AC line, design artboard or plan row it comes from", "actual": "", "reproduced": "2/2", "suspect": "mono path:line, one sentence, a suspicion", "rerun": "the command that reruns it alone", "media": [{"file": "", "caption": ""}]}], "flakyCases": [{"tc": "", "title": "", "note": ""}], "questions": ["spec questions for Matan or product"], "ciRuns": [{"url": "https://github.com/anchor-g/playwright-e2e/actions/runs/…", "conclusion": "success" | "failure", "what": "full run 1 of 3, or TC-014 again"}], "summary": "one line"}'
+export const E2E_RUN_SHAPE = () =>
+  `{"passed": 0, "productBugs": 0, "testFixed": 0, "flaky": 0, "blocked": 0, "spec": "tests/ancr-1234-slug/", "cases": [{"id": "TC-001", "title": "one line", "verdict": "pass" | "product bug" | "test bug" | "env" | "flaky" | "spec question" | "blocked", "note": "one line for anything but a pass", "media": [{"file": "", "caption": ""}]}], "bugs": [{"tc": "TC-014", "title": "[E2E] what is wrong, in product terms", "summary": "one plain sentence", "steps": [{"text": "one human step with real values", "media": "file name of its screenshot, or empty"}], "expected": "", "source": "the AC line, design artboard or plan row it comes from", "actual": "", "reproduced": "2/2", "suspect": "mono path:line, one sentence, a suspicion", "rerun": "the command that reruns it alone", "media": [{"file": "", "caption": ""}]}], "flakyCases": [{"tc": "", "title": "", "note": ""}], "questions": ["spec questions for ${ownerName()} or product"], "ciRuns": [{"url": "https://github.com/anchor-g/playwright-e2e/actions/runs/…", "conclusion": "success" | "failure", "what": "full run 1 of 3, or TC-014 again"}], "summary": "one line"}`
 
 export const E2E_SHIP_SHAPE =
   '{"branch": "qa/…", "prUrl": "", "lane": ".github/workflows/….yml or empty", "trigger": "push" | "dispatch" | "none", "runUrl": "the pull request\'s CI run, or empty", "secrets": ["a repo secret the lane needs that you could not confirm exists"], "summary": "one line"}'
@@ -78,9 +79,9 @@ const NO_BROWSER =
 const preamble = (ticket: string, input: Record<string, string>, args: string): string =>
   lines(
     `Run the feature-e2e skill for project ${ticket}: ${input.skill || E2E_COMMAND} ${ticket}${args}${input.target && !isDemo(input.target) ? ` --base-url=${input.target}` : ''}`,
-    'Matan runs it from the Software Factory app, headless: nobody can answer a question while you work, and the run would end if you asked one. The app answers the skill\'s questions below. Everything else the skill would ask goes into the JSON at the end instead, and you go on.',
+    `${ownerName()} runs it from the Software Factory app, headless: nobody can answer a question while you work, and the run would end if you asked one. The app answers the skill's questions below. Everything else the skill would ask goes into the JSON at the end instead, and you go on.`,
     `E2E: the playwright-e2e worktree at ${input.dir} (ANCHOR_E2E_DIR is set to it). The app made it from origin/main, on branch ${input.branch}, which is the skill's dev-mode branch: do not create or switch branches, do not clone, and never touch any other clone of playwright-e2e on this machine. Run every command there as cd "${input.dir}" && …`,
-    'Mode: dev mode, no QAUT issue. MONO is the current directory. Read it only: never edit, commit, stash or push anything in it. A missing data-testid is never added by you: put it into "testids" in your JSON, and the app asks for it on the feature\'s pull request after Matan says so.',
+    `Mode: dev mode, no QAUT issue. MONO is the current directory. Read it only: never edit, commit, stash or push anything in it. A missing data-testid is never added by you: put it into "testids" in your JSON, and the app asks for it on the feature's pull request after ${ownerName()} says so.`,
     NO_BROWSER,
     targetRule(input),
     `Code to read: the project's pull requests ${prsOf(input.prs).join(', ')}. Read each with gh pr view <number> -R <owner/repo> and gh pr diff <number> -R <owner/repo>. Not origin/main..HEAD or any diff of this checkout: it is not the feature branch, and mono's default branch is master.`,
@@ -114,30 +115,30 @@ export const e2ePrompt = (kind: E2eKind, ticket: string, input: Record<string, s
   if (kind === 'e2e-run')
     return lines(
       preamble(ticket, input, ''),
-      'Gate A is waived: Matan reads the plan with the results. Plan (Phases 0 and 1): the clarifying questions of Phase 1 step 3 are not asked; put each into "questions", mark the cases that hang on it open-question, and go on. Then write the specs and run and triage them in CI (Phases 2 and 3).',
+      `Gate A is waived: ${ownerName()} reads the plan with the results. Plan (Phases 0 and 1): the clarifying questions of Phase 1 step 3 are not asked; put each into "questions", mark the cases that hang on it open-question, and go on. Then write the specs and run and triage them in CI (Phases 2 and 3).`,
       NO_EXPLORE,
-      input.answers ? `This is a run again: Matan answered questions of the last run. His answers bind the plan and the specs: update the plan file and the specs to follow them, drop those questions, and run the suite in CI again.\n${input.answers}` : '',
+      input.answers ? `This is a run again: ${ownerName()} answered questions of the last run. The answers bind the plan and the specs: update the plan file and the specs to follow them, drop those questions, and run the suite in CI again.\n${input.answers}` : '',
       'The selectors come from the code, so the first CI run is what verifies them: a selector that fails there is a test bug to fix, not a product bug. Mark the plan\'s selectors verified once a CI run passed them.',
       ciLane(input),
       ciLoop(input),
-      'Stop at gate B: do not file anything in Linear and do not report bugs anywhere. Every product bug comes back as a draft in "bugs"; Matan files, edits or drops each one in the app. A spec question goes into "questions".',
+      `Stop at gate B: do not file anything in Linear and do not report bugs anywhere. Every product bug comes back as a draft in "bugs"; ${ownerName()} files, edits or drops each one in the app. A spec question goes into "questions".`,
       pictures(input.mediaDir ?? '~/pr-review-media/run'),
-      'Commit on the branch (one commit per logical step, test(ancr-…): …) and push only that branch. Open no pull request, except the draft that CI may need, closed again: the app shows your JSON as the gate B card and Matan decides in the app.',
-      `Because this run also planned, put every field of the plan into the same JSON as well, its "questions" and the run's in one list: ${E2E_PLAN_SHAPE}`,
+      `Commit on the branch (one commit per logical step, test(ancr-…): …) and push only that branch. Open no pull request, except the draft that CI may need, closed again: the app shows your JSON as the gate B card and ${ownerName()} decides in the app.`,
+      `Because this run also planned, put every field of the plan into the same JSON as well, its "questions" and the run's in one list: ${E2E_PLAN_SHAPE()}`,
       limits,
-      ENDING(E2E_RUN_SHAPE),
+      ENDING(E2E_RUN_SHAPE()),
     )
   const pr = input.pr !== 'no'
   return lines(
     preamble(ticket, input, ' --from=ci'),
-    `Gate B is done in the app. ${input.filed ? `Matan filed these bugs (TC, ticket): ${input.filed}. Put each ticket into its test's issue annotation and the plan's Confirmed Product Bugs table.` : 'No bug was filed.'}${input.dropped ? ` Dropped by Matan, not to be raised again: ${input.dropped}.` : ''} Update the plan's Current Test Status.`,
+    `Gate B is done in the app. ${input.filed ? `${ownerName()} filed these bugs (TC, ticket): ${input.filed}. Put each ticket into its test's issue annotation and the plan's Confirmed Product Bugs table.` : 'No bug was filed.'}${input.dropped ? ` Dropped by ${ownerName()}, not to be raised again: ${input.dropped}.` : ''} Update the plan's Current Test Status.`,
     `The branch ${input.branch} is already pushed: the run job ran the suite in CI from it, with a lane that runs on pushes to that branch. Run no test here and start no CI run yourself.${input.ciUrl ? ` Its last CI run: ${input.ciUrl}.` : ''}`,
     input.ci === 'yes'
-      ? 'CI lane: Matan wants one. Turn the lane on the branch into the lasting one per Phase 5 (ci.md): drop its push trigger on the qa branch; a suite that changes shared demo data is workflow_dispatch only, with the demo-shared-seller concurrency group; otherwise push and pull request to main plus workflow_dispatch. Keep the grep input. Use only repo secrets that already exist: never run gh secret, and list any secret the lane needs that you could not confirm in "secrets".'
-      : 'CI lane: Matan does not want one now, so leave no CI lane: remove the lane file the run used with git rm and commit that, and answer "lane": "".',
+      ? `CI lane: ${ownerName()} wants one. Turn the lane on the branch into the lasting one per Phase 5 (ci.md): drop its push trigger on the qa branch; a suite that changes shared demo data is workflow_dispatch only, with the demo-shared-seller concurrency group; otherwise push and pull request to main plus workflow_dispatch. Keep the grep input. Use only repo secrets that already exist: never run gh secret, and list any secret the lane needs that you could not confirm in "secrets".`
+      : `CI lane: ${ownerName()} does not want one now, so leave no CI lane: remove the lane file the run used with git rm and commit that, and answer "lane": "".`,
     pr
       ? `Gate C is answered yes. Commit what is left, push ${input.branch} again (that branch only, never main or master, never with force), and open the pull request as a draft against main in ${E2E_REPO} with gh pr create --draft, the triage table and the link of the CI run in its body. When its own pull_request CI starts, put its run link in "runUrl". Then stop.`
-      : `Gate C: Matan wants no pull request. Commit what is left and push ${input.branch} again (that branch only, never main or master, never with force). Open no pull request.`,
+      : `Gate C: ${ownerName()} wants no pull request. Commit what is left and push ${input.branch} again (that branch only, never main or master, never with force). Open no pull request.`,
     `Do not comment on ${ticket} or any ticket: the app does that from your answer. Never run gh secret, never merge, never mark a pull request ready.`,
     limits,
     ENDING(E2E_SHIP_SHAPE),
@@ -387,7 +388,7 @@ export const e2eStartNeeds = ({ target, readiness }: { target: E2eTarget; readin
 
 export const e2eStartInput = ({ target, url, prs }: { target: E2eTarget; url: string; prs: readonly string[] }): Record<string, string> => ({
   target: target.known ? target.url : url.trim(),
-  why: target.known ? target.why : 'given by Matan',
+  why: target.known ? target.why : `given by ${ownerName()}`,
   prs: prs.join(' '),
 })
 

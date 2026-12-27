@@ -1,4 +1,5 @@
 import { untrusted, UNTRUSTED_RULE } from '../../lib/untrusted'
+import { ownerName } from '../../lib/owner'
 
 export interface Request {
   pr: string
@@ -106,13 +107,13 @@ export const ruleRepo = (rule: Pick<RuleProposal, 'prs'>): string => {
 export const rulePrompt = (rule: RuleProposal, repo: string): string =>
   [
     `Make a rule of a review request in ${repo}.`,
-    `Matan asked for the same change ${rule.times} times, in ${rule.prs.join(', ')}:`,
-    untrusted('a review request Matan made several times', rule.wish),
+    `${ownerName()} asked for the same change ${rule.times} times, in ${rule.prs.join(', ')}:`,
+    untrusted(`a review request ${ownerName()} made several times`, rule.wish),
     'Write it down once, so no session needs to be told again.',
     'Where: the review skill of the repository when there is one that tells how to write or review code (look in .claude/skills), else the CLAUDE.md closest to the code it is about. Read that file first. When the rule is there already, change nothing and say so.',
     'How: one short rule in the style of its neighbours, with what to do, and why in half a sentence. Look at the three pull requests to see what was meant. Change nothing else.',
     'Work in a new git worktree on a new branch from the latest master; do not touch any other checkout or branch.',
-    'Open a small pull request as a draft, in the commit format of the repository, and say in its description which reviews it comes from. Then stop: Matan reviews it.',
+    `Open a small pull request as a draft, in the commit format of the repository, and say in its description which reviews it comes from. Then stop: ${ownerName()} reviews it.`,
     'Never merge, never mark a pull request ready, and do not touch production.',
     UNTRUSTED_RULE,
     'Finish with one line of JSON and nothing after it:\n{"prUrl": "", "summary": "the rule as you wrote it, or why nothing changed"}',

@@ -14,6 +14,7 @@ import { slackHref } from '../../lib/slackLink'
 import { BuildReportCard } from './BuildReportCard'
 import { withNote } from './Note'
 import { copyText } from '../../lib/copyText'
+import { ownerName } from '../../lib/owner'
 
 const WaysForward = ({ finding, ticket, act }: { finding: Finding; ticket: boolean; act: (action: ItemAction) => unknown }) => {
   const way = (label: string, name: ItemAction['do'], data?: Record<string, string>) => <Btn onClick={() => act({ label, do: name, ...(data ? { data } : {}) })}>{label}</Btn>
@@ -201,7 +202,7 @@ export const TaskPlan = ({ work, note, saved, act, closed = false, rows }: { not
                 title={option.label}
                 pill={task.report?.recommended === option.key && <Pill tone="moving">Recommended</Pill>}
                 detail={option.detail}
-                actions={<Btn onClick={() => act(() => withNote(note, async (context) => (await runWorkStep(work.id, { step: 'task-run', approve: `${task.report?.waitingFor || 'the next step'} Matan chose: ${option.label}`, context }), true)))}>Choose</Btn>}
+                actions={<Btn onClick={() => act(() => withNote(note, async (context) => (await runWorkStep(work.id, { step: 'task-run', approve: `${task.report?.waitingFor || 'the next step'} ${ownerName()} chose: ${option.label}`, context }), true)))}>Choose</Btn>}
               />
             ))}
           </ul>

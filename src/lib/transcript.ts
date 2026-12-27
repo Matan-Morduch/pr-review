@@ -1,5 +1,4 @@
 import type { TranscriptEntry } from '../api'
-import { MARK_READY_RULE } from './runPolicy'
 
 const LONG_PROMPT = 600
 
@@ -17,7 +16,7 @@ const PROMPT_LABELS: [RegExp, (match: RegExpExecArray) => string][] = [
 ]
 
 // What the app adds under your words for Claude is not part of what you wrote.
-const ADDED_BY_THE_APP = ['\n\n(This is a question from the review app', '\n\nFor your information only, nothing to do for it: while you were busy', `\n\n(From the PR review app: ${MARK_READY_RULE}`]
+const ADDED_BY_THE_APP = ['\n\n(This is a question from the review app', '\n\nFor your information only, nothing to do for it: while you were busy', '\n\n(From the PR review app: Mark a pull request ready for review only when ']
 const yourWords = (text: string): string => ADDED_BY_THE_APP.reduce((left, mark) => (left.includes(mark) ? left.slice(0, left.indexOf(mark)) : left), text)
 
 export const labelPrompt = (text: string): string | null => {

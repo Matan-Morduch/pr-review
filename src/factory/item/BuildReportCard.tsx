@@ -43,7 +43,7 @@ const PrLinks = ({ open, done }: { open: PrLink[]; done: PrLink[] }) => {
 }
 
 // The one place that shows what a Claude run said at its end, so no page can skip the rule:
-// only a report that waits for Matan, is stuck, or is the result of a task with no PR is shown; any other renders nothing.
+// only a report that waits for the owner, is stuck, or is the result of a task with no PR is shown; any other renders nothing.
 export const BuildReportCard = ({ report, messages, item }: Props) => {
   const rows = item?.rows ?? []
   if (!showsReport(report, rows)) return null

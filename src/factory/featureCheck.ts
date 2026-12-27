@@ -1,6 +1,7 @@
 import { parseJobResult } from '../hub/jobs'
 import { featureId } from './ids'
 import type { ItemMarks } from './itemWorld'
+import { ownerName } from '../lib/owner'
 
 export interface DemoCheckChoice {
   on: boolean
@@ -27,7 +28,7 @@ export interface DemoCheck {
 
 type SkipMarks = Pick<ItemMarks, 'featureChecks' | 'skippedChecks' | 'skipNotes'>
 
-// Claude's suggestion is only shown: the check stays on until Matan turns it off.
+// Claude's suggestion is only shown: the check stays on until the owner turns it off.
 export const demoCheckOf = (marks: SkipMarks, ticket: string, advice: DemoCheckAdvice | null): DemoCheck => {
   const chosen = marks.featureChecks?.[featureId(ticket)] ?? null
   return { on: chosen ? chosen.on : true, chosen, advice }
@@ -64,5 +65,5 @@ export const parseDemoCheckAdvice = (answer: string): DemoCheckAdvice | null => 
   return typeof on === 'boolean' ? { on, why: typeof why === 'string' ? why.trim().slice(0, 300) : '' } : null
 }
 
-export const DEMO_CHECK_ASK =
-  'In that line, "demoCheck" is your suggestion whether the whole feature should be dev tested on demo once all its PRs are merged: "on" true or false, "why" one short line. Suggest false only when nothing a user can see or do changes (for example a backend refactor with no behavior change). Matan decides; it is only a suggestion.'
+export const DEMO_CHECK_ASK = () =>
+  `In that line, "demoCheck" is your suggestion whether the whole feature should be dev tested on demo once all its PRs are merged: "on" true or false, "why" one short line. Suggest false only when nothing a user can see or do changes (for example a backend refactor with no behavior change). ${ownerName()} decides; it is only a suggestion.`

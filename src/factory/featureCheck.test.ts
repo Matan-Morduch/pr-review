@@ -79,6 +79,6 @@ describe("Claude's suggestion in the plan", () => {
   })
 
   test('the plan prompt asks for it', () => {
-    expect(DEMO_CHECK_ASK).toContain('"demoCheck"')
+    expect(DEMO_CHECK_ASK()).toContain('"demoCheck"')
   })
 })

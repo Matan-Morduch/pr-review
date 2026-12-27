@@ -1,5 +1,6 @@
 import type { StepName, WorkItem } from './work'
 import { unreadDesign } from './work'
+import { ownerName } from '../lib/owner'
 
 export const READ_DESIGN = '[read-design]'
 
@@ -14,8 +15,8 @@ const lastFailure = (item: DesignFacts): string | null => {
 export const designRule = (item: DesignFacts, team: string | null, dir: string): string => {
   const canvases = item.links.filter((link) => link.kind === 'canvas').map((link) => link.url)
   if (canvases.length === 0) return ''
-  const cannot = `Design canvas: ${canvases.join(', ')}. You cannot open claude.ai links, and neither can the herdr sessions you open, so never hand this to a session and never ask Matan for screenshots of it.`
-  if (!team) return `${cannot} No team machine is set up to read it: ask Matan to add one in Settings → Connections.`
+  const cannot = `Design canvas: ${canvases.join(', ')}. You cannot open claude.ai links, and neither can the herdr sessions you open, so never hand this to a session and never ask ${ownerName()} for screenshots of it.`
+  if (!team) return `${cannot} No team machine is set up to read it: ask ${ownerName()} to add one in Settings → Connections.`
   const boards = item.design.length > 0 ? `The app read it with Claude on ${team} and saved its boards as HTML on this machine in ${dir}: ${item.design.map((board) => (board.file ? `${board.name} (${board.file})` : board.name)).join(', ')}. Read those files for the design. The app copies them to the same folder on the machine of every session it opens, so a session's task may name these files.` : ''
   const unread = unreadDesign(item)
   if (unread.length === 0 && boards) return `${cannot} ${boards}`
@@ -25,7 +26,7 @@ export const designRule = (item: DesignFacts, team: string | null, dir: string):
     boards,
     `${unread.length > 0 ? 'Not read yet' : 'Read again if needed'}: the app reads design canvases with Claude on ${team}, which has the claude.ai artifact tools, and saves each board as HTML on this machine in ${dir}.`,
     failure ? `The last read on ${team} failed: ${failure}` : '',
-    `To have it read, write this line on its own: ${READ_DESIGN} and end your answer. The app reads the design after your answer ends and then starts you again. Matan can also press Read the design on the work page.`,
+    `To have it read, write this line on its own: ${READ_DESIGN} and end your answer. The app reads the design after your answer ends and then starts you again. ${ownerName()} can also press Read the design on the work page.`,
   ]
     .filter(Boolean)
     .join(' ')

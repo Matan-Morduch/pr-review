@@ -4,6 +4,7 @@ import { openCycle, type ReviewState, type Section, type SectionRange } from '..
 import type { ViewedState } from '../lib/viewed'
 import type { ParsedDiff } from '../lib/diff'
 import type { HubPr, RestackStep } from '../hub/hub'
+import { ownerName } from '../lib/owner'
 
 export type UpdateStatus = 'restacked' | 'skipped' | 'conflict' | 'not-reached'
 
@@ -114,7 +115,7 @@ export const resolvePrompt = (repo: string, pr: PrBranch, onto: string, stopped:
     '- Push with `git push --force-with-lease`. Push only this branch.',
     'Do not change any PR base, do not merge, do not mark a PR ready, do not touch another branch.',
     '',
-    'Matan reviews only your resolution. So name every place where you had to decide something, with the line numbers of the files as they are after your push. Lines that only moved do not belong there.',
+    `${ownerName()} reviews only your resolution. So name every place where you had to decide something, with the line numbers of the files as they are after your push. Lines that only moved do not belong there.`,
     'End your reply with exactly one fenced json block:',
     '```json',
     '{"resolved": true, "summary": "what both sides wanted and how you joined them, two sentences at most", "ranges": [{"path": "go/billing/return.go", "start": 12, "end": 18}]}',

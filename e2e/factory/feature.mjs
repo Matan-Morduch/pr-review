@@ -9,7 +9,7 @@ const SLICES = [slice('S1', 'Waiver model and migration'), slice('S2', 'Waive AP
 const session = (id, machine, base) => `[session] ${JSON.stringify({ machine, name: `ancr-9301-${id.toLowerCase()}`, branch: `waive-${id.toLowerCase()}`, base, prompt: `Build ${id}` })}`
 
 answers([
-  { match: 'He asks about one row', text: 'S3 only needs the waiver table, so it waits for S1 alone.' },
+  { match: 'and asks about one row', text: 'S3 only needs the waiver table, so it waits for S1 alone.' },
   { match: 'reviews the plan before the build', delayMs: 1500, text: json('tasks.md now batches the bulk waive by 20.', {}) },
   { match: 'Start these slices now: S1 ', text: json(`S1 is building on dev-vm.\n${session('S1', 'dev-vm', 'master')}`, { started: ['S1'] }) },
   { match: 'Start these slices now: S2 ', text: json(['S2 on dev-vm, S3 on anchor-mac, S4 on homebox.', session('S2', 'dev-vm', 'master'), session('S3', 'anchor-mac', 'master'), session('S4', 'homebox', 'master')].join('\n'), { started: ['S2', 'S3', 'S4'] }) },

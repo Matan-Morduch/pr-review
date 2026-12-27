@@ -6,6 +6,7 @@ import type { OpenedSession } from './sessions'
 import type { FilePrints, PlanReviewState } from './planReview'
 import type { PlanThread } from './planThreads'
 import { parseJobResult } from '../hub/jobs'
+import { branchPrefix, ownerName } from '../lib/owner'
 
 export type WorkKind = 'ticket' | 'idea' | 'alert' | 'task'
 export type LinkKind = 'linear' | 'slack' | 'sentry' | 'canvas' | 'pr' | 'other'
@@ -647,16 +648,16 @@ export const titleOf = (item: Pick<WorkItem, 'title' | 'ticket' | 'kind' | 'note
 }
 
 export const branchFor = (item: Pick<WorkItem, 'id' | 'kind' | 'ticket'>): string =>
-  item.kind === 'ticket' && item.ticket ? `matan/${item.ticket.toLowerCase()}-work` : `matan/${item.kind}-${item.id.slice(2)}`
+  item.kind === 'ticket' && item.ticket ? `${branchPrefix()}/${item.ticket.toLowerCase()}-work` : `${branchPrefix()}/${item.kind}-${item.id.slice(2)}`
 
 export const unsentContext = (item: Pick<WorkItem, 'notes' | 'notesAt' | 'notesSentAt' | 'links' | 'files'>, filesDir: string): string => {
   const parts: string[] = []
   const newLinks = item.links.filter((link) => link.sentAt === null)
-  if (newLinks.length > 0) parts.push(`Links Matan added:\n${newLinks.map((link) => `- ${link.url} (${link.kind})`).join('\n')}`)
-  if (item.notes.trim() && item.notesAt !== null && item.notesAt !== item.notesSentAt) parts.push(`Matan's notes (the whole text, as it is now):\n${item.notes.trim()}`)
+  if (newLinks.length > 0) parts.push(`Links ${ownerName()} added:\n${newLinks.map((link) => `- ${link.url} (${link.kind})`).join('\n')}`)
+  if (item.notes.trim() && item.notesAt !== null && item.notesAt !== item.notesSentAt) parts.push(`${ownerName()}'s notes (the whole text, as it is now):\n${item.notes.trim()}`)
   const newFiles = item.files.filter((file) => file.sentAt === null)
-  if (newFiles.length > 0) parts.push(`Files Matan added, saved on this machine in ${filesDir}:\n${newFiles.map((file) => `- ${file.name} (${file.type || 'file'})`).join('\n')}`)
-  return parts.length > 0 ? `New context from Matan:\n\n${parts.join('\n\n')}` : ''
+  if (newFiles.length > 0) parts.push(`Files ${ownerName()} added, saved on this machine in ${filesDir}:\n${newFiles.map((file) => `- ${file.name} (${file.type || 'file'})`).join('\n')}`)
+  return parts.length > 0 ? `New context from ${ownerName()}:\n\n${parts.join('\n\n')}` : ''
 }
 
 export const markContextSent = <T extends Pick<WorkItem, 'notesAt' | 'notesSentAt' | 'links' | 'files'>>(item: T, at: string): T => ({
@@ -672,7 +673,7 @@ export const answersText = (questions: readonly Question[], answers: readonly An
     .map((answer) => {
       const question = questions.find((candidate) => candidate.id === answer.id)
       const chosen = question?.options.find((option) => option.key === answer.choice)
-      const reply = answer.own ? `Matan's own answer, word for word: ${answer.own}` : chosen ? `Option ${chosen.key}: ${chosen.label}` : 'No answer'
+      const reply = answer.own ? `${ownerName()}'s own answer, word for word: ${answer.own}` : chosen ? `Option ${chosen.key}: ${chosen.label}` : 'No answer'
       return `- ${answer.id}: ${question?.question ?? '(question)'}\n  ${reply}`
     })
     .join('\n')

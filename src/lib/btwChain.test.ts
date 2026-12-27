@@ -7,7 +7,7 @@ const entry = (question: string, answer: string, status: BtwEntry['status'] = 'd
 describe('side questions follow up on each other', () => {
   it('gives the next copy the earlier questions with their answers', () => {
     const prompt = sidePrompt('and the second one?', earlierSideTurns([entry('Which slices are red?', 'S3 and S6.')]))
-    expect(prompt).toContain('He asked: Which slices are red?\nAnswer: S3 and S6.')
+    expect(prompt).toContain('Matan asked: Which slices are red?\nAnswer: S3 and S6.')
     expect(prompt.endsWith('Question: and the second one?')).toBe(true)
     expect(prompt).toContain('Do not change any file, branch or pull request')
   })

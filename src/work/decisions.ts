@@ -1,4 +1,5 @@
 import type { Answer, Question, WorkItem } from './work'
+import { ownerName } from '../lib/owner'
 
 export type DecisionScope = 'clarify' | 'plan' | 'idea'
 
@@ -53,7 +54,7 @@ export const decisionsText = (set: DecisionSet): string =>
     .map((answer) => {
       const question = set.questions.find((candidate) => candidate.id === answer.id)
       const chosen = question?.options.find((option) => option.key === answer.choice)
-      const reply = answer.own ? `Matan's own answer, word for word: ${answer.own}` : chosen ? `Option ${chosen.key}: ${chosen.label}` : 'No answer'
+      const reply = answer.own ? `${ownerName()}'s own answer, word for word: ${answer.own}` : chosen ? `Option ${chosen.key}: ${chosen.label}` : 'No answer'
       return `- ${answer.id}: ${question?.question ?? '(question)'}\n  ${reply}`
     })
     .join('\n')

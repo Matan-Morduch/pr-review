@@ -9,7 +9,7 @@ export interface DeployInput {
   force: boolean
   // Commits to look for in production: what the machine proves is the only "in production" the app claims.
   check: string[]
-  // login-zsh: PATH, GH_TOKEN and SLACK_REPORTER_TOKEN as Matan's terminal has them; none: the sandbox and the tests.
+  // login-zsh: PATH, GH_TOKEN and SLACK_REPORTER_TOKEN as the owner's terminal has them; none: the sandbox and the tests.
   shell: 'login-zsh' | 'none'
 }
 

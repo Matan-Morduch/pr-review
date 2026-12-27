@@ -211,7 +211,7 @@ describe('commands Matan runs from the app', () => {
   })
 
   it('teaches the block and that the app has no ! shortcut', () => {
-    expect(ACTION_RULE).toContain('<run-as-you cwd=')
-    expect(ACTION_RULE).toContain('never ask him to use a terminal')
+    expect(ACTION_RULE()).toContain('<run-as-you cwd=')
+    expect(ACTION_RULE()).toContain('never ask Matan to use a terminal')
   })
 })

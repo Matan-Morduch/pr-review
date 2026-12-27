@@ -37,8 +37,8 @@ sign-up or first-login flow, or data that must start empty).
 
   anchor-demo.mjs grant-feature --key BULK_CREATE_DRAFTS [--business-id B]
       Turns a feature permission on for a saved vendor, as Backoffice would. Works only for vendors this
-      script created. Needs Matan's demo Backoffice token in ${BACKOFFICE_TOKEN}; when it is missing or
-      expired the command says so, and only Matan can renew it.
+      script created. Needs the owner's demo Backoffice token in ${BACKOFFICE_TOKEN}; when it is missing or
+      expired the command says so, and only the owner of this app can renew it.
       Prints {businessId, key, enabled}.
 
   anchor-demo.mjs flag-status --key BULK_CREATE_PRICING_FROM_HISTORY [--business-id B]
@@ -243,14 +243,14 @@ const backofficeToken = () => {
   try {
     token = readFileSync(BACKOFFICE_TOKEN, 'utf8').trim().replace(/;+$/, '')
   } catch {
-    fail(`No Backoffice token in ${BACKOFFICE_TOKEN}. Only Matan can put one there; say so in your answer and carry on without it.`)
+    fail(`No Backoffice token in ${BACKOFFICE_TOKEN}. Only the owner of this app can put one there; say so in your answer and carry on without it.`)
   }
   return /^[A-Za-z0-9._-]+$/.test(token) ? token : fail(`The file ${BACKOFFICE_TOKEN} does not hold a token`)
 }
 
 const backoffice = async (what, path, options = {}) => {
   const answer = await call(BACKOFFICE_API, path, { ...options, cookie: `BoAuthToken=${backofficeToken()}` })
-  if (answer.status === 401 || answer.status === 403) fail('Backoffice refused the token (expired, or not an admin). Only Matan can renew it; say so in your answer and carry on without it.')
+  if (answer.status === 401 || answer.status === 403) fail('Backoffice refused the token (expired, or not an admin). Only the owner of this app can renew it; say so in your answer and carry on without it.')
   if (!answer.ok) fail(`${what} failed: Backoffice answered ${answer.status} ${answer.text.slice(0, 200)}`)
   return answer.json ?? {}
 }
@@ -312,7 +312,7 @@ const createFlag = async (args) => {
   await backoffice(`Creating the flag ${key}`, '/v2/feature-flags/', { method: 'POST', body: { key, name: name.slice(0, 500), scope, owner: tokenEmail(), status: 'closed' } })
   const created = await readFlag(key)
   if (!created) fail(`Backoffice accepted the new flag ${key}, but it cannot be read back`)
-  if (created.status !== 'closed') fail(`The new flag ${key} is not closed; tell Matan to look at it in Backoffice now`)
+  if (created.status !== 'closed') fail(`The new flag ${key} is not closed; tell the owner of this app to look at it in Backoffice now`)
   return { key, scope: created.scope, status: created.status, created: true }
 }
 
@@ -326,7 +326,7 @@ const openFlag = async (args) => {
   await backoffice(`Opening ${key}`, `/v2/feature-flags/${encodeURIComponent(flag.id)}`, { method: 'POST', body: { ...flag, businessOverrides: [...others, { businessId: vendor.businessId, value: true }] } })
   const after = await readFlag(key)
   if (!after || !openFor(after, vendor.businessId)) fail(`Backoffice accepted the change, but ${key} still reads as closed for the vendor`)
-  if (after.status !== flag.status || (after.businessOverrides ?? []).length !== others.length + 1) fail(`Opening ${key} changed more than the one vendor; tell Matan to look at the flag in Backoffice`)
+  if (after.status !== flag.status || (after.businessOverrides ?? []).length !== others.length + 1) fail(`Opening ${key} changed more than the one vendor; tell the owner of this app to look at the flag in Backoffice`)
   updateVendor(vendor.businessId, (before) => ({ ...before, flags: [...new Set([...(before.flags ?? []), key])] }))
   return { key, businessId: vendor.businessId, openForVendor: true, changed: true }
 }

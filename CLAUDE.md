@@ -159,6 +159,10 @@ A PR's Claude sessions and checkout live on one machine, kept in `data/machines.
 
 When a machine does not answer, its work waits and new work starts elsewhere (`usableMachine`). "Move to another machine" (`server/moves.ts`) takes each branch as it is on GitHub, gives it a fresh session and only then changes where it belongs; what was not pushed is redone there (`redo` on the work item, `src/work/redo.ts`), and the page says so. It works only while the old machine is down. Never push unfinished work early, not even to a hidden ref: the user decided against it. Old sessions that went on there are stopped when it answers again.
 
+## The owner's name
+
+Every teammate has an own copy, so no text says "Matan". Use `ownerName()`, `ownerFullName()` and `branchPrefix()` from `src/lib/owner.ts`, and no "he" or "his" for the owner. The name can arrive after the start, so a text with the name is a function (`SAFETY()`), never a constant. Text that is saved and read back (`<ask-…>`, "… adds:", "… reviews the plan before the build") must be recognised with any name, "Matan" included. `src/lib/ownerWords.test.ts` checks the first and the function rule. In tests the owner is Matan (`src/lib/ownerForTests.ts`); in the sandbox too.
+
 ## Run tiers
 
 Every Claude run has a tier (`src/lib/runPolicy.ts`): what it may write is enforced with deny rules on the command line, not only asked for in the prompt. A new run kind, job or work step needs an entry there and in the table of `src/lib/runPolicy.test.ts`; a kind without one gets the strictest tier and will not be able to do its job. When a prompt starts to need a new tool, change its policy in the same change. The tier and the host are decided on the server, never taken from the browser. Text other people wrote goes into a prompt only through `untrusted` (`src/lib/untrusted.ts`).

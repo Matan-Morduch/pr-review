@@ -57,8 +57,8 @@ describe('a question on a row', () => {
     const prompt = threadPrompt(answered[0], 'And owners?', 'specs/resend-all')
     expect(prompt).toContain('spec part, in specs/resend-all/spec.md')
     expect(prompt).toContain('> Admins only.')
-    expect(prompt).toContain('He asked: Why admins only?\nYou answered: The ticket says so.')
-    expect(prompt).toContain('His question: And owners?')
+    expect(prompt).toContain('Matan asked: Why admins only?\nYou answered: The ticket says so.')
+    expect(prompt).toContain('The question: And owners?')
     expect(prompt).toContain('do not change')
   })
 })
@@ -91,7 +91,7 @@ describe('review comments', () => {
   })
   it('go to the lead in one message, each with its part, file and quoted row', () => {
     const text = reviewMessage(draftsOf(drafted), 'specs/resend-all')
-    expect(text.startsWith(REVIEW_OPENING)).toBe(true)
+    expect(text.startsWith(REVIEW_OPENING())).toBe(true)
     expect(text).toContain('2 comments')
     expect(text).toContain('1. Spec, specs/resend-all/spec.md, on this row:\n   > Admins only.\n   Owners too')
     expect(text).toContain('2. Tasks, specs/resend-all/tasks.md, on this row:\n   > T001 Find the overdue invoices\n   Batch by 20')
@@ -109,7 +109,7 @@ describe('what happens to a sent comment', () => {
   const sentAt = later(5)
   it('waits in the queue while the lead is busy, then works, then is addressed by its reply', () => {
     const queued = markSent(drafted, ['c1'], sentAt, true)
-    const busy: WorkFacts = { running: true, queued: [{ text: `${REVIEW_OPENING} 1 comment…`, at: later(5) }], messages: [] }
+    const busy: WorkFacts = { running: true, queued: [{ text: `${REVIEW_OPENING()} 1 comment…`, at: later(5) }], messages: [] }
     expect(threadState(queued[0], busy)).toBe('queued')
     const earlierStep = { role: 'claude' as const, text: 'The plan step is done.', at: later(6) }
     expect(threadState(queued[0], { running: true, queued: [], messages: [earlierStep] })).toBe('working')

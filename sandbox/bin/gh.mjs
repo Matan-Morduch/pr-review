@@ -8,7 +8,8 @@ if (args[0] === 'auth' && args[1] === 'token') console.log('sandbox-token')
 else if (args[0] === 'auth' && args[1] === 'status' && readJson('deploy-fake.json', {}).ghAuthFails === true) {
   console.error('github.com\n  X Failed to log in to github.com account you (default)')
   process.exit(1)
-} else if (args[0] === 'api' && args[1] === 'repos/anchor-g/mono/actions/workflows') console.log('12')
+} else if (args[0] === 'api' && args[1] === 'user') console.log(JSON.stringify({ login: 'you', name: 'Dana Levi' }))
+else if (args[0] === 'api' && args[1] === 'repos/anchor-g/mono/actions/workflows') console.log('12')
 // deploy-fake.json e2eNoPush: gh there may read playwright-e2e but not push to it.
 else if (args[0] === 'api' && args[1] === 'repos/anchor-g/playwright-e2e') console.log(JSON.stringify({ admin: false, maintain: false, push: readJson('deploy-fake.json', {}).e2eNoPush !== true, triage: true, pull: true }))
 // The Deploy setup's Clone it: the made-up anchor-deployment origin, into a folder inside the sandbox.
