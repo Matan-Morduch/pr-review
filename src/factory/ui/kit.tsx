@@ -1,4 +1,4 @@
-import { type ButtonHTMLAttributes, type KeyboardEvent, type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { type ButtonHTMLAttributes, type CSSProperties, type KeyboardEvent, type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { ActionButton } from '../../components/ActionButton'
 import { useLockScroll } from '../../lib/useLockScroll'
@@ -79,15 +79,16 @@ export interface RowProps {
   selected?: boolean
   id?: string
   className?: string
+  style?: CSSProperties
 }
 
 const textOf = (node: ReactNode) => (typeof node === 'string' ? node : undefined)
 
-export const Row = ({ tone, lead, title, full = textOf(title), href, pill, detail, more, why, actions, selected, id, className }: RowProps) => {
+export const Row = ({ tone, lead, title, full = textOf(title), href, pill, detail, more, why, actions, selected, id, className, style }: RowProps) => {
   const [open, setOpen] = useState(false)
   const hasMore = more !== undefined && (more.trim() !== textOf(detail)?.trim() || full !== textOf(title))
   return (
-    <li className={['sf-row', className, selected ? 'selected' : '', open ? 'sf-open' : ''].filter(Boolean).join(' ')} data-row={id}>
+    <li className={['sf-row', className, selected ? 'selected' : '', open ? 'sf-open' : ''].filter(Boolean).join(' ')} style={style} data-row={id}>
       {lead ?? (tone ? <Mark tone={tone} /> : <span className="sf-no-lead" />)}
       <div>
         <div className="sf-row-head">

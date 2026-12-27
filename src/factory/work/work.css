@@ -1,5 +1,6 @@
 .sf-work-error { color: var(--red); }
-.sf-work-group { display: flex; flex-direction: column; gap: var(--sp-12); }
+.sf-in-fold { padding-left: calc(var(--sp-16) + var(--sp-24) + min(var(--depth, 0), 8) * var(--sp-24)); }
+@media (max-width: 760px) { .sf-in-fold { padding-left: calc(var(--sp-24) + min(var(--depth, 0), 6) * var(--sp-8)); } }
 @media (max-width: 760px) { .sf-row-actions .sf-pick-list { left: 0; right: auto; width: min(320px, calc(100vw - 84px)); } }
 /* The filters start under the title, and an open list stays on the screen. */
 @media (max-width: 760px) {

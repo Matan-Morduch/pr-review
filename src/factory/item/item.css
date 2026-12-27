@@ -26,14 +26,6 @@
 .sf-section-head .sf-label { margin: 0; }
 .sf-stack-row { padding-left: calc(var(--sp-16) + min(var(--depth), 8) * var(--sp-24)); }
 .sf-ticket-head { background: var(--raised); }
-.sf-row.sf-stack-fold { display: block; padding: 0; }
-.sf-stack-fold > button { display: flex; gap: var(--sp-12); align-items: center; width: 100%; padding: var(--sp-8) var(--sp-16); text-align: left; color: inherit; border-radius: inherit; transition: background var(--fast); }
-.sf-stack-fold > button:hover { background: var(--hover); }
-.sf-stack-fold > button:focus-visible { outline-offset: -2px; }
-.sf-stack-fold .sf-row-title { flex: 1; min-width: 0; }
-.sf-stack-chevron { color: var(--muted); transition: transform var(--fast); }
-.sf-stack-fold > button[aria-expanded='true'] .sf-stack-chevron { transform: rotate(90deg); }
-@media (prefers-reduced-motion: reduce) { .sf-stack-chevron, .sf-stack-fold > button { transition: none; } }
 .sf-options { display: flex; flex-direction: column; gap: var(--sp-4); margin-inline: calc(-1 * var(--sp-8)); }
 .sf-option { display: flex; gap: var(--sp-8); align-items: baseline; text-align: left; padding: var(--sp-4) var(--sp-8); border-radius: var(--r-small); width: 100%; }
 .sf-option:hover { background: var(--hover); }
@@ -182,7 +174,6 @@ label.sf-check { flex-wrap: nowrap; }
   /* 44 px to touch around the words. */
   .sf-item-head > .sf-back { position: relative; }
   .sf-item-head > .sf-back::before { content: ''; position: absolute; inset: calc(50% - 22px) 0; }
-  .sf-stack-fold > button { min-height: 44px; }
   .sf-item-head:has(> .sf-back) { grid-template: 'back back' 'title title' 'meta menu' 'auto auto' / minmax(0, 1fr) auto; }
 }
 /* What Ask and Send do, said once where you choose between them. */
