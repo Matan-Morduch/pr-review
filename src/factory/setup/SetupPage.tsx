@@ -58,8 +58,8 @@ export const SetupPage = ({ step: asked }: { step: string | null }) => {
   const saved = view?.state.step
   useEffect(() => {
     if (step && saved && step !== saved) void save({ step }).catch(() => undefined)
-    // Only a new step is a new place; the answer of the server is not.
-  }, [step])
+    // Once per step, as soon as the saved place is known; a later answer of the server is not a new place.
+  }, [step, saved === undefined])
   useEffect(() => void main.current?.scrollTo(0, 0), [now])
   const leave = async () => {
     await save({ leave: true })
