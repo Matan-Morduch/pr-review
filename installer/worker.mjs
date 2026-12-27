@@ -423,6 +423,16 @@ const checkData = async (places, mode, version, data) => {
   if (answer.code !== 0) throw new Refused(`The check of your data did not pass:\n${(answer.out || answer.err).trim().replace(/^DATA CHECK FAILED.*\n/, '').slice(0, 800)}`)
 }
 
+// The folder of the repository was chosen on the machine the data comes from. Here the app looks for it again.
+const forgetRepoFolder = (data) => {
+  const file = path.join(data, 'machines.json')
+  if (!existsSync(file)) return
+  const { builtInRepoFolder: folder, ...rest } = JSON.parse(readFileSync(file, 'utf8'))
+  if (folder === undefined) return
+  writeFileSync(`${file}.tmp`, JSON.stringify(rest), { mode: 0o600 })
+  renameSync(`${file}.tmp`, file)
+}
+
 const aside = (places, word) => {
   if (listed(places.data).length === 0) return null
   const folder = path.join(places.root, `data-${word}-${stamp()}`)
@@ -561,6 +571,7 @@ const commands = {
     writeFileSync(snapshotOf(places), snapshot, { mode: 0o600 })
     await checkData(places, 'compare', id, incoming)
     rmSync(snapshotOf(places))
+    forgetRepoFolder(incoming)
     const kept = aside(places, 'from-before')
     rmSync(places.data, { recursive: true, force: true })
     renameSync(incoming, places.data)

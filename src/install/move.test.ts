@@ -26,6 +26,7 @@ describe.skipIf(process.platform !== 'darwin')('./install move and remove', { ti
     const mac = at.folder(at.homes.mac)
     const vm = at.folder(at.homes.vm)
     writeFileSync(path.join(mac, 'data', 'a__b__1.review.json'), '{"mine":true}')
+    writeFileSync(path.join(mac, 'data', 'machines.json'), '{"machines":[],"prs":{"a/b#1":"dev-vm"},"builtInRepoFolder":"/Users/dana/mono"}')
     at.runs([{ key: 'a/b#1', kind: 'review', startedAt: 'now', survivesRestart: true }])
     expect((await at.run('move --on dev-vm --yes')).out).toContain('Claude is working')
     at.runs([])
@@ -35,6 +36,7 @@ describe.skipIf(process.platform !== 'darwin')('./install move and remove', { ti
     expect(there.out).toMatch(/Switched off the old copy on this Mac its data stays as a backup in \S+data-before-move-/)
     expect(there.code).toBe(0)
     expect(json(vm, 'data', 'a__b__1.review.json')).toEqual({ mine: true })
+    expect(json(vm, 'data', 'machines.json')).toEqual({ machines: [], prs: { 'a/b#1': 'dev-vm' } })
     expect(at.list(mac).filter((name) => name.startsWith('data'))).toEqual([expect.stringContaining('data-before-move-')])
     expect((await at.run('status')).out).toContain('dev-vm')
 
