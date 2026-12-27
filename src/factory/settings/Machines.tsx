@@ -3,9 +3,10 @@ import type { MachineInfo } from '../../api'
 import { isReady, type MachineLoad, recommendMachine } from '../../hub/machinePick'
 import { type MachineSettings, repoFolderFrom, settingsText } from '../../hub/machineSettings'
 import { DEFAULT_VPN_ADDRESS, vpnAddressOf } from '../../hub/vpn'
-import { checkMachineLoads, useMachines } from '../../lib/machines'
+import { checkMachineLoads, putBugSkills, useMachines } from '../../lib/machines'
 import { LOCAL_HOST } from '../../lib/sshCommand'
 import { Btn, Group, Label, Pill, Row, showToast, type Tone, Trouble } from '../ui/kit'
+import { BugSkills } from './BugSkills'
 import { MachineItem, useMachineStates } from './MachineItem'
 import { Field, FormSheet, saveOr } from './parts'
 
@@ -47,7 +48,7 @@ const VpnCheck = ({ settings, change }: { settings: MachineSettings; change: (ne
 
 const vpnReady = (settings: MachineSettings) => settings.vpnCheck === undefined || vpnAddressOf(settings.vpnCheck) !== null
 
-export const AddMachine = ({ add, onClose }: { add: (name: string, host: string, team: boolean, settings: MachineSettings) => Promise<unknown>; onClose: () => void }) => {
+export const AddMachine = ({ add, onClose }: { add: (name: string, host: string, team: boolean, settings: MachineSettings) => Promise<string | null>; onClose: () => void }) => {
   const [name, setName] = useState('')
   const [host, setHost] = useState('')
   const [team, setTeam] = useState(false)
@@ -58,15 +59,17 @@ export const AddMachine = ({ add, onClose }: { add: (name: string, host: string,
       saveText="Add"
       canSave={name.trim() !== '' && host.trim() !== '' && vpnReady(settings)}
       onSave={async () => {
-        await add(name.trim(), host.trim(), team, settings)
+        const id = await add(name.trim(), host.trim(), team, settings)
         checkMachineLoads(true)
+        // Not waited for: a machine that does not answer would keep this sheet open.
+        if (id) void putBugSkills(id)
       }}
       onClose={onClose}
     >
       <Field label="Name">
         <input autoFocus spellCheck={false} value={name} placeholder="dev-vm" onChange={(event) => setName(event.target.value)} />
       </Field>
-      <Field label="Address for ssh" note={'What you type after "ssh". The machine needs the code of the repository, Claude Code, and gh signed in to GitHub.'}>
+      <Field label="Address for ssh" note={'What you type after "ssh". The machine needs the code of the repository, Claude Code, and gh signed in to GitHub. The app adds the Spec Kit skills for fixing bugs to ~/.claude/skills there, if they are missing.'}>
         <input spellCheck={false} value={host} placeholder="user@host" onChange={(event) => setHost(event.target.value)} />
       </Field>
       <Field label="Claude account">
@@ -145,6 +148,7 @@ export const Machines = () => {
               {machine.builtIn ? ' · the default' : ''}
               {load?.repoRoot && ` · code in ${load.repoRoot}`}
               {settingsText(machine) && ` · ${settingsText(machine)}`}
+              <BugSkills machine={machine.id} load={load} />
             </>
           )
           const buttons = (

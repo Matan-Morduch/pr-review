@@ -3,7 +3,7 @@
 import { execFileSync } from 'node:child_process'
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import { addedFile, DAY, demoTokenOn, edited, featureE2eReady, HOUR, machineClones, MIN, newSandbox, REPO, sha } from './parts.mjs'
+import { addedFile, bugSkillsOn, DAY, demoTokenOn, edited, featureE2eReady, HOUR, machineClones, MIN, newSandbox, REPO, sha } from './parts.mjs'
 import { seedDeploy } from './deploy.mjs'
 import { parsePatch } from '../src/lib/diff.ts'
 
@@ -290,6 +290,7 @@ review(14737, {
 /* ---------- checkouts on the made-up machines ---------- */
 const branches = [...prs.filter((candidate) => candidate.state === 'OPEN'), lateFeeFix]
 const { git, pointAtMaster } = machineClones(root, branches.map((entry) => entry.head))
+bugSkillsOn(root)
 // The branches of merged PRs are deleted, as on GitHub, which keeps their last commit under the number.
 pointAtMaster(prs.filter((candidate) => candidate.state === 'MERGED').map((entry) => `refs/pull/${entry.number}/head`))
 const clone = path.join(root, 'home', 'dev-vm', 'mono')

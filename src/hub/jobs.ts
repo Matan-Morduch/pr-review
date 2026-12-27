@@ -12,6 +12,7 @@ import { e2ePrompt, e2eSummary, isE2eKind } from './featureE2e'
 import { previewFixPrompt, previewTestPrompt } from './previewPrompts'
 import { previewLaneOf } from './previewTest'
 import { ownerName } from '../lib/owner'
+import { bugFlow } from '../work/bugFlow'
 
 export type JobKind = 'devtest' | 'investigate' | 'handover' | 'fix' | 'verify' | 'ticket' | 'ask' | 'replies' | 'spec-sync' | 'improvements' | 'done-report' | 'monitor' | 'chat' | 'research' | 'build' | 'implement' | 'revert' | 'e2e-run' | 'e2e-ship' | 'comment' | 'preview-test' | 'preview-fix'
 
@@ -166,7 +167,8 @@ const PROMPTS: Record<JobKind, PromptOf> = {
       `Fix backend bug ${input.bug} of project ${ticket}.`,
       ...(input.note ? [`Context from ${ownerName()}:\n${input.note}`] : []),
       ...(input.context ? [`What is known about it so far:\n${untrusted('the bug ticket and the findings on it', input.context)}`] : []),
-      'Work in a new git worktree on a new branch from the latest master; do not touch any other checkout or branch. Follow the repository rules: a failing test first, then the fix, all tests of the area green.',
+      'Work in a new git worktree on a new branch from the latest master; do not touch any other checkout or branch. Follow the repository rules.',
+      bugFlow(input.bug),
       'Explain it with one concrete example that a person who does not know the code can follow, with real values (names, amounts, the buttons clicked), written as two short numbered step lists under the headings "Before the fix" and "After the fix": the same steps in both, and what the user sees at the end of each. Put this example in your answer and in the description of the pull request.',
       `Open the pull request as a draft, with ${input.bug} in the title in the repository's commit format, and link it to the Linear ticket. Then stop: ${ownerName()} reviews it.`,
       `When the fix changes what a user sees, save one screenshot before and one after the fix in ${input.mediaDir ?? '~/pr-review-media/run'} (create it) and name them in the JSON by file name only.`,

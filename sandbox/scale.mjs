@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { registerHooks } from 'node:module'
 import path from 'node:path'
-import { DAY, HOUR, machineClones, MIN, newSandbox, REPO, sha } from './parts.mjs'
+import { bugSkillsOn, DAY, HOUR, machineClones, MIN, newSandbox, REPO, sha } from './parts.mjs'
 import { changeOf, fixOf, KIND_COUNT, largeChange, plural } from './scale/code.mjs'
 import { ALERTS, ARCHIVED, BUGS, FINISHED, IDEAS, NEW_TICKETS, PEOPLE, PROJECTS, TASKS } from './scale/names.mjs'
 
@@ -516,6 +516,7 @@ save('later.json', {})
 save('answers.json', JSON.parse(readFileSync(new URL('./answers.json', import.meta.url), 'utf8')))
 
 const clones = machineClones(root, checkedOut.map((pr) => pr.head))
+bugSkillsOn(root)
 // A new session fetches its branch from here, as it would from GitHub.
 for (const pr of world.filter((candidate) => candidate.state === 'OPEN')) clones.git(path.join(root, 'origin', REPO), 'update-ref', `refs/pull/${pr.number}/head`, 'master')
 for (const pr of checkedOut) clones.worktree(onMachine(pr), pr.head, String(pr.number))

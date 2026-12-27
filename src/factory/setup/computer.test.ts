@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { type ComputerFacts, computerRows, firstName, headline, placeOfApp, shortFolder, sleepCaseOf, typedAt, waitingFor } from './computer'
+import { bugSkillsText, type ComputerFacts, computerRows, firstName, headline, placeOfApp, shortFolder, sleepCaseOf, typedAt, waitingFor } from './computer'
 
 const mac = placeOfApp({ host: 'local', name: 'This Mac', appOn: 'danas-mac' })
 const vm = placeOfApp({ host: 'local', name: 'dev-vm', appOn: 'dev-vm-1' })
 const apart = placeOfApp({ host: 'dev-vm', name: 'dev-vm', appOn: 'homebox' })
-const ready: ComputerFacts = { gh: { installed: true, signedIn: true, login: 'dana-dev', name: 'Dana Dev', canRead: true }, claude: { installed: true, signedIn: true }, repo: 'anchor-g/mono', repoFolder: '/Users/dana/Projects/mono', chosenFolder: null, home: '/Users/dana' }
+const ready: ComputerFacts = { gh: { installed: true, signedIn: true, login: 'dana-dev', name: 'Dana Dev', canRead: true }, claude: { installed: true, signedIn: true }, repo: 'anchor-g/mono', repoFolder: '/Users/dana/Projects/mono', chosenFolder: null, home: '/Users/dana', missingSkills: [] }
 const fixOf = (id: string, facts: ComputerFacts, place = mac) => computerRows(facts, place).find((row) => row.id === id)?.fix
 
 describe('where the app runs', () => {
@@ -56,6 +56,11 @@ describe('what this computer has', () => {
   })
 })
 
+it('says where the bug skills go, and promises nothing more once adding them failed', () => {
+  expect(bugSkillsText('missing', vm)).toMatch(/adds them to ~\/\.claude\/skills on dev-vm\. It changes nothing that is there\.$/)
+  expect(bugSkillsText('failed', mac)).not.toContain('When you go on')
+  expect(bugSkillsText('there', mac)).toMatch(/every bug it fixes\.$/)
+})
 it('a folder outside the home folder is shown whole', () => {
   expect([shortFolder('/home/dana/mono', '/home/dana'), shortFolder('/srv/mono', '/home/dana'), shortFolder('/home/danas/mono', '/home/dana')]).toEqual(['~/mono', '/srv/mono', '/home/danas/mono'])
 })
