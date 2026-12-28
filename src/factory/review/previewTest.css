@@ -50,3 +50,19 @@
 .pt-video-row figure { margin: 0; display: grid; gap: var(--sp-4); align-content: start; min-width: 0; }
 .pt-video-row video { width: 100%; aspect-ratio: 16 / 10; background: var(--card); border-radius: var(--r-group); }
 .pt-video-row figcaption { font-size: var(--text-small); overflow-wrap: anywhere; }
+.pt-progress { position: sticky; top: 0; z-index: 2; display: grid; gap: var(--sp-8); padding: var(--sp-12) var(--sp-16); background: var(--raised); border: 1px solid var(--line); border-radius: var(--r-group); font-size: var(--text-small); }
+.pt-progress.stuck { border-color: var(--red); }
+.pt-progress-head { display: flex; align-items: center; gap: var(--sp-8); min-height: var(--control-height); }
+.pt-progress-head > b { font-size: var(--text-body); }
+.pt-progress p { margin: 0; overflow-wrap: anywhere; }
+.pt-progress ol { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-8) var(--sp-16); }
+.pt-progress li { display: flex; gap: var(--sp-8); padding-top: var(--sp-8); border-top: 3px solid var(--line); color: var(--muted); }
+.pt-progress li > div { display: grid; min-width: 0; }
+.pt-progress li:is(.done, .now, .stuck) b { color: var(--text); }
+.pt-progress li.done { border-top-color: var(--green-fill); }
+.pt-progress li.done > span { color: var(--green); }
+.pt-progress li.now { border-top-color: var(--accent); }
+.pt-progress li.now > span { color: var(--accent); }
+.pt-progress li.stuck { border-top-color: var(--red-fill); }
+.pt-progress li.stuck > span { color: var(--red); }
+@media (max-width: 800px) { .pt-progress { position: static; } .pt-progress ol { grid-template-columns: minmax(0, 1fr); } }
