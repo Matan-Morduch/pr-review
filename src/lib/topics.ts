@@ -34,6 +34,7 @@ const PATHS: Record<string, readonly string[]> = {
   '/events': ['events'],
   '/events/measures': ['events', 'review-weeks'],
   '/favorites': ['favorites'],
+  '/pinned-prs': ['favorites', 'hub', 'reviews', 'runs'],
   '/fold-audit': ['fold-audit'],
   '/future-ideas': ['future-ideas'],
   '/hub': ['hub'],

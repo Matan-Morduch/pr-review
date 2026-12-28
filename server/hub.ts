@@ -484,7 +484,7 @@ export const linearPeople = async (): Promise<string[] | null> => {
   return [...new Set(users.nodes.map((user) => user.name.trim()).filter(Boolean))].sort((left, right) => left.localeCompare(right))
 }
 
-interface GithubPrNode {
+export interface GithubPrNode {
   number: number
   title: string
   url: string
@@ -553,17 +553,21 @@ const PULLS_PER_QUERY = 40
 
 const titleSearch = (defaultRepo: string, ticket: Pick<TicketSource, 'id'>) => `repo:${defaultRepo} is:pr author:@me in:title ${ticket.id}`
 
-export const prQueries = (defaultRepo: string, tickets: TicketSource[]): string[] => {
-  const searches = tickets.map((ticket, position) => `s${position}: ${searchField(titleSearch(defaultRepo, ticket), '...F')}`)
+const pullLookups = (links: readonly { repo: string; number: number }[]): string[] => {
   const byRepo = new Map<string, Set<number>>()
-  for (const link of tickets.flatMap((ticket) => ticket.links)) byRepo.set(link.repo, (byRepo.get(link.repo) ?? new Set()).add(link.number))
-  const lookups = [...byRepo].flatMap(([repo, numbers]) => {
+  for (const link of links) byRepo.set(link.repo, (byRepo.get(link.repo) ?? new Set()).add(link.number))
+  return [...byRepo].flatMap(([repo, numbers]) => {
     const [owner, name] = repo.split('/')
     return chunksOf([...numbers], PULLS_PER_QUERY).map((group, position) => {
       const pulls = group.map((number) => `p${number}: pullRequest(number: ${number}) { ...F }`)
       return `r${position}: repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) { ${pulls.join(' ')} }`
     })
   })
+}
+
+export const prQueries = (defaultRepo: string, tickets: TicketSource[]): string[] => {
+  const searches = tickets.map((ticket, position) => `s${position}: ${searchField(titleSearch(defaultRepo, ticket), '...F')}`)
+  const lookups = pullLookups(tickets.flatMap((ticket) => ticket.links))
   return [...chunksOf(searches, SEARCHES_PER_QUERY).map((group) => group.join(' ')), ...lookups].map(
     (body, position) => `query { ${position === 0 ? 'viewer { login } ' : ''}${body} } ${PR_FRAGMENT}`,
   )
@@ -572,6 +576,14 @@ export const prQueries = (defaultRepo: string, tickets: TicketSource[]): string[
 const keepInto = (found: Map<string, GithubPrNode>) => (node: unknown) => {
   const pr = node as GithubPrNode | null
   if (pr && typeof pr.number === 'number') found.set(`${pr.repository.nameWithOwner}#${pr.number}`, pr)
+}
+
+export const readPrs = async (links: readonly { repo: string; number: number }[]): Promise<Map<string, GithubPrNode>> => {
+  const found = new Map<string, GithubPrNode>()
+  const keep = keepInto(found)
+  const answers = await inBatches(pullLookups(links), 4, (lookup) => githubGraphql<Record<string, Record<string, unknown> | null>>(`query { ${lookup} } ${PR_FRAGMENT}`))
+  for (const repository of answers.flatMap((data) => Object.values(data))) Object.values(repository ?? {}).forEach(keep)
+  return found
 }
 
 const fetchAllPrs = async (defaultRepo: string, tickets: TicketSource[]): Promise<{ viewer: string; prs: Map<string, GithubPrNode> }> => {
@@ -737,6 +749,35 @@ const isBehind = async (repo: string, parentSha: string, childSha: string): Prom
   }
 }
 
+// What GitHub says of a PR, with where your own review of it is.
+export const hubPrOf = async (node: GithubPrNode) => {
+  const repo = node.repository.nameWithOwner
+  const run = currentRun(`${repo}#${node.number}`.toLowerCase())
+  const local = { ...(await readLocal(repo, node.number)), ordering: run?.status === 'running' && run.kind === 'order' }
+  const state = node.state === 'MERGED' ? ('merged' as const) : node.state === 'CLOSED' ? ('closed' as const) : ('open' as const)
+  const needsFingerprint = state === 'open' && local.approval !== null && local.approval.sha !== node.headRefOid
+  const fingerprint = needsFingerprint ? await fingerprintOf(repo, node.number, node.headRefOid).catch(() => null) : null
+  return {
+    repo,
+    number: node.number,
+    title: node.title,
+    url: node.url,
+    author: node.author?.login ?? '',
+    state,
+    draft: node.isDraft,
+    baseRef: node.baseRefName,
+    headRef: node.headRefName,
+    movedOffRef: movedOffRefOf(node),
+    headSha: node.headRefOid,
+    additions: node.additions,
+    deletions: node.deletions,
+    mergedAt: node.mergedAt,
+    hasSession: local.hasSession,
+    prepared: local.preparedByApp === true && local.hasOrder === true,
+    own: ownStatus({ state, headSha: node.headRefOid }, local, fingerprint),
+  }
+}
+
 const loadProject = async (ticket: string, linearKey: string | undefined, defaultRepo: string): Promise<{ project: HubProject; viewer: string }> => {
   let sources: TicketSource[] = [{ id: ticket, title: '', state: '', stateType: '', url: '', links: [] }]
   let title = ticket
@@ -767,35 +808,11 @@ const loadProject = async (ticket: string, linearKey: string | undefined, defaul
       )
       .map((source) => source.id)
   const base = await Promise.all(
-    mine.map(async (node) => {
-      const repo = node.repository.nameWithOwner
-      const run = currentRun(`${repo}#${node.number}`.toLowerCase())
-      const local = { ...(await readLocal(repo, node.number)), ordering: run?.status === 'running' && run.kind === 'order' }
-      const state = node.state === 'MERGED' ? ('merged' as const) : node.state === 'CLOSED' ? ('closed' as const) : ('open' as const)
-      const needsFingerprint = state === 'open' && local.approval !== null && local.approval.sha !== node.headRefOid
-      const fingerprint = needsFingerprint ? await fingerprintOf(repo, node.number, node.headRefOid).catch(() => null) : null
-      return {
-        repo,
-        number: node.number,
-        title: node.title,
-        url: node.url,
-        author: node.author?.login ?? '',
-        state,
-        draft: node.isDraft,
-        baseRef: node.baseRefName,
-        headRef: node.headRefName,
-        movedOffRef: movedOffRefOf(node),
-        headSha: node.headRefOid,
-        additions: node.additions,
-        deletions: node.deletions,
-        mergedAt: node.mergedAt,
-        tickets: ticketsOf(node),
-        bug: sources.some((source) => source.bug === true && ticketsOf(node).includes(source.id)),
-        hasSession: local.hasSession,
-        prepared: local.preparedByApp === true && local.hasOrder === true,
-        own: ownStatus({ state, headSha: node.headRefOid }, local, fingerprint),
-      }
-    }),
+    mine.map(async (node) => ({
+      ...(await hubPrOf(node)),
+      tickets: ticketsOf(node),
+      bug: sources.some((source) => source.bug === true && ticketsOf(node).includes(source.id)),
+    })),
   )
   const linked = withParentsAndStatus(base, (pr) => pr.own)
   const openSha = new Map(linked.filter((pr) => pr.state === 'open').map((pr) => [pr.number, pr.headSha]))

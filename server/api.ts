@@ -63,6 +63,7 @@ import { saysPreparing } from '../src/factory/outsidePrs.ts'
 import { addProject, currentFingerprint, hubNow, loadHub, orderProjects, publicConfig, qaSettings, removeProject, saveLinearKey, saveQaCreators, shownHub } from './hub.ts'
 import { loadDesk, markDesk } from './desk.ts'
 import { loadFavorites, saveFavorites } from './favorites.ts'
+import { loadPinnedPrs } from './pinnedPrs.ts'
 import { loadNames, saveNames } from './names.ts'
 import { loadOwner } from './owner.ts'
 import { loadTypeIndex } from './typeindex.ts'
@@ -887,6 +888,7 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   if (url.pathname === '/desk' && req.method === 'GET') return loadDesk()
   if (url.pathname === '/desk/mark' && req.method === 'POST') return markDesk(await requireJson(req))
   if (url.pathname === '/favorites' && req.method === 'GET') return loadFavorites()
+  if (url.pathname === '/pinned-prs' && req.method === 'GET') return loadPinnedPrs()
   if (url.pathname === '/favorites' && req.method === 'PUT') return saveFavorites(await requireJson(req))
   if (url.pathname === '/videos' && req.method === 'GET') return readyVideo(url.searchParams.get('flow') ?? '')
   if (url.pathname === '/owner' && req.method === 'GET') return loadOwner()

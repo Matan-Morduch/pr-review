@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { HubPr, HubProject, HubTicket, PrStatus } from '../../hub/hub'
 import { prRef } from '../../hub/favorites'
-import { placedUnder, cutSection, findProjects, firstFound, isOpen, mergedText, needsOf, prSaid, projectWord, prWord, projectOfCurrent, readView, saidOfPrs, sectionOf, sideProject, sideTitle, topProjects, type Tree, treeOf, withInboxProjects } from './sideProjects'
+import { placedUnder, cutSection, findProjects, firstFound, isOpen, mergedText, needsOf, outsideFound, prSaid, projectWord, prWord, projectOfCurrent, readView, saidOfPrs, sectionOf, sideProject, sideTitle, topProjects, type Tree, treeOf, withInboxProjects } from './sideProjects'
 
 const REPO = 'anchor-g/mono'
 const pr = (number: number, over: Partial<HubPr> = {}): HubPr => ({ repo: REPO, number, title: `Part ${number}`, url: '', author: 'alex', state: 'open', draft: false, baseRef: '', headRef: '', headSha: '', additions: 1, deletions: 1, mergedAt: null, tickets: [], parent: null, status: 'ready', detail: '', behindParent: false, hasSession: false, ...over })
@@ -114,9 +114,22 @@ describe('the order of the section', () => {
 
   it('old pins of a PR and of a sub-ticket keep their place and name their project', () => {
     const { pinned, active } = section(projects, { pins: [{ kind: 'pr', ref: `${REPO}#1` }, { kind: 'ticket', id: 'A-1' }, { kind: 'ticket', id: 'A-21' }, { kind: 'ticket', id: 'GONE-1' }] })
-    expect(pinned.map((pin) => (pin.kind === 'project' ? 'project' : `${pin.kind} in ${pin.project.title}`))).toEqual(['pr in one', 'project', 'ticket in two'])
+    expect(pinned.map((pin) => (pin.kind === 'project' ? 'project' : `${pin.kind} in ${pin.project?.title}`))).toEqual(['pr in one', 'project', 'ticket in two'])
     expect(ids(active)).toContain('A-2')
     expect(ids(active)).not.toContain('A-1')
+  })
+
+  it('a pinned PR of somebody else has no project, and wins over the little the Inbox knows of it', () => {
+    const theirs = pr(70, { author: 'dana', title: 'Void bugs', status: 'review' })
+    const untracked = { ...project('A-8', 'Void', [pr(70)]), untracked: true }
+    const { pinned } = sectionOf([...projects, untracked], [{ kind: 'pr', ref: `${REPO}#70` }], new Map(), null, 'alex', new Set(), [theirs])
+    expect(pinned).toMatchObject([{ kind: 'pr', project: null, entry: { pr: { title: 'Void bugs', status: 'review' } } }])
+  })
+
+  it('the filter finds a pinned PR that is in no project, by number, title, author or a pasted link', () => {
+    const theirs = [pr(70, { author: 'dana', title: 'Void bugs' }), pr(71, { author: 'lee' })]
+    const found = (query: string) => outsideFound(theirs, query).map((entry) => entry.number)
+    expect(['#70', 'void', 'dana void', `https://github.com/${REPO}/pull/71`, 'nothing'].map(found)).toEqual([[70], [70], [70], [71], []])
   })
 
   it('a project Linear did not answer for can still be pinned', () => {
