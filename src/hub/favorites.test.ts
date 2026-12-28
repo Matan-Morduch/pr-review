@@ -33,4 +33,10 @@ describe('Working on now', () => {
     ]
     expect(resolveFavorites(items, projects).map((entry) => (entry.kind === 'pr' ? `pr ${entry.pr.number}` : `ticket ${entry.ticket.id} ${entry.prs.length}`))).toEqual(['pr 11', 'ticket ANCR-2 2', 'pr 10'])
   })
+
+  it('a pinned PR that no project has is shown from what GitHub says, in its place, until it is closed', () => {
+    const outside = [pr(99, 'open'), pr(98, 'closed', 'closed')] as never
+    const items = [98, 99, 10, 97].map((number) => ({ kind: 'pr' as const, ref: `Anchor-G/mono#${number}` }))
+    expect(resolveFavorites(items, projects, outside).map((entry) => (entry.kind === 'pr' ? `pr ${entry.pr.number} in ${entry.project}` : ''))).toEqual(['pr 99 in null', 'pr 10 in ANCR-1'])
+  })
 })

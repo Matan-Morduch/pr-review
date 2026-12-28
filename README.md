@@ -90,6 +90,7 @@ Enter a PR as `123` (default repo), `owner/repo#123`, or a GitHub PR URL.
 - What the app says in a corner (the toast) is at the bottom left, over the side list; it moves away from a box while you type in it (`src/lib/toastPlace.ts`).
 - When every added/removed line of a file is viewed, the rest of the file is marked viewed too.
 - The "Viewed" checkbox in a file header marks or unmarks the whole file.
+- **Pin** in the top bar of a PR keeps it under **Pinned** in the projects on the left (☰ on a PR page), also a PR of somebody else that is in no project. Its row says whether it is open, merged or where your review is, and the filter finds it (`server/pinnedPrs.ts`).
 - A PR has four tabs, and a fifth when it has a preview to test. **Changes**: the diff, as Files or as Review steps. **Claude**: the conversation, the rounds of comments and how the review was prepared. **GitHub**: description, comments, reviews with inline threads, commits; read-only. **Walkthrough**: the page Claude writes about the PR. **Preview test**: what the test on its preview found, with pictures, and Merge (`&tab=preview`).
 
 ## Hub, projects and stacks

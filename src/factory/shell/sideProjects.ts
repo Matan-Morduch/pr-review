@@ -152,7 +152,7 @@ const sameRef = (pr: HubPr, ref: string | null) => ref !== null && prRef(pr).toL
 export const projectOfCurrent = (projects: readonly HubProject[], current: Current): string | null =>
   (projects.find((project) => project.ticket === current.project) ?? projects.find((project) => project.prs.some((pr) => sameRef(pr, current.pr)) || project.tickets.some((ticket) => ticket.id === current.project)))?.ticket ?? null
 
-export type Pin = { kind: 'project'; key: string; side: SideProject } | { kind: 'ticket' | 'pr'; key: string; entry: ShownFavorite; project: HubProject }
+export type Pin = { kind: 'project'; key: string; side: SideProject } | { kind: 'ticket'; key: string; entry: Extract<ShownFavorite, { kind: 'ticket' }>; project: HubProject } | { kind: 'pr'; key: string; entry: Extract<ShownFavorite, { kind: 'pr' }>; project: HubProject | null }
 
 export interface Section {
   pinned: Pin[]
@@ -162,12 +162,13 @@ export interface Section {
 
 export const projectKey = (ticket: string) => favoriteKey({ kind: 'ticket', id: ticket })
 
-export const sectionOf = (projects: readonly ShownProject[], favorites: readonly Favorite[], needs: ReadonlyMap<string, Needs>, viewing: string | null, viewer: string, done: ReadonlySet<string> = new Set()): Section => {
+export const sectionOf = (projects: readonly ShownProject[], favorites: readonly Favorite[], needs: ReadonlyMap<string, Needs>, viewing: string | null, viewer: string, done: ReadonlySet<string> = new Set(), outside: readonly HubPr[] = []): Section => {
   const side = (project: HubProject) => sideProject(project, needs.get(project.ticket))
-  const pinned = resolveFavorites(favorites, projects.map((project) => (project.tickets.some((ticket) => ticket.id === project.ticket) ? project : { ...project, tickets: [...project.tickets, { id: project.ticket, title: project.title, prs: [] }] }))).flatMap((entry): Pin[] => {
+  const pinned = resolveFavorites(favorites, projects.map((project) => (project.tickets.some((ticket) => ticket.id === project.ticket) ? project : { ...project, tickets: [...project.tickets, { id: project.ticket, title: project.title, prs: [] }] })), outside).flatMap((entry): Pin[] => {
     const project = projects.find((candidate) => candidate.ticket === entry.project)
+    if (entry.kind === 'pr') return [{ kind: 'pr', key: entry.key, entry, project: project ?? null }]
     if (!project) return []
-    return entry.kind === 'ticket' && entry.ticket.id === project.ticket ? [{ kind: 'project', key: entry.key, side: side(project) }] : [{ kind: entry.kind, key: entry.key, entry, project }]
+    return entry.ticket.id === project.ticket ? [{ kind: 'project', key: entry.key, side: side(project) }] : [{ kind: 'ticket', key: entry.key, entry, project }]
   })
   const taken = new Set(pinned.flatMap((pin) => (pin.kind === 'project' ? [pin.side.project.ticket] : [])))
   // A finished project, and one you do not track, is out of the way unless something in it waits for you. An item you closed or archived is out of the way. The filter finds them all.
@@ -375,6 +376,14 @@ export const findProjects = (projects: readonly ShownProject[], needs: ReadonlyM
   return found.map(({ own: _own, ...entry }) => {
     lines += entry.inside
     return { ...entry, opens: entry.only === null ? found.length === 1 : lines <= OPEN_LINES || entry.inside === lines }
+  })
+}
+
+export const outsideFound = (prs: readonly HubPr[], query: string): HubPr[] => {
+  const words = wordsOf(query)
+  return prs.filter((pr) => {
+    const text = `#${pr.number} ${pr.title} ${pr.author}`.toLowerCase()
+    return words.every((word) => text.includes(word))
   })
 }
 

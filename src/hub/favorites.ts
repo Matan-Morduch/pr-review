@@ -21,12 +21,15 @@ export const moveNextTo = <T>(list: readonly T[], moved: T, target: T, side: 'ab
 type ProjectLike = Pick<HubProject, 'ticket'> & { prs: HubPr[]; tickets: Pick<HubTicket, 'id' | 'title' | 'prs'>[] }
 
 export type ShownFavorite =
-  | { kind: 'pr'; key: string; favorite: Favorite; pr: HubPr; project: string }
+  | { kind: 'pr'; key: string; favorite: Favorite; pr: HubPr; project: string | null }
   | { kind: 'ticket'; key: string; favorite: Favorite; ticket: Pick<HubTicket, 'id' | 'title' | 'prs'>; prs: HubPr[]; project: string }
 
-export const resolveFavorites = (items: readonly Favorite[], projects: readonly ProjectLike[]): ShownFavorite[] =>
+// `outside`: pinned PRs that no tracked project has. What GitHub says of one wins over a project the Inbox made up from its rows.
+export const resolveFavorites = (items: readonly Favorite[], projects: readonly ProjectLike[], outside: readonly HubPr[] = []): ShownFavorite[] =>
   items.flatMap((favorite): ShownFavorite[] => {
     if (favorite.kind === 'pr') {
+      const alone = outside.find((candidate) => prRef(candidate).toLowerCase() === favorite.ref.toLowerCase())
+      if (alone) return alone.state === 'closed' ? [] : [{ kind: 'pr', key: favoriteKey(favorite), favorite, pr: alone, project: null }]
       for (const project of projects) {
         const pr = project.prs.find((candidate) => prRef(candidate).toLowerCase() === favorite.ref.toLowerCase())
         if (pr) return pr.state === 'closed' ? [] : [{ kind: 'pr', key: favoriteKey(favorite), favorite, pr, project: project.ticket }]

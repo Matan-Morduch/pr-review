@@ -1,9 +1,10 @@
 import { PinIcon, PinSlashIcon } from '@primer/octicons-react'
 import { createContext, type DragEvent, type KeyboardEvent, memo, type MouseEvent, type ReactNode, useContext, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
-import { type Favorite, favoriteKey, moveNextTo, prRef } from '../../hub/favorites'
+import { type Favorite, favoriteKey, isFavorite, moveNextTo, prRef } from '../../hub/favorites'
 import { type DropSide, sideOf } from '../../hub/projectDrag'
 import { useInbox } from '../../hub/useDesk'
 import { useFavorites } from '../../hub/useFavorites'
+import type { HubPr } from '../../hub/hub'
 import { useHub } from '../../hub/useHub'
 import { openPage } from '../../lib/pageHistory'
 import { bugId, featureId } from '../ids'
@@ -19,7 +20,7 @@ import { grownTasks } from '../grown'
 import { doneTickets } from '../itemDone'
 import { itemLink, prLink } from './routes'
 import { useWaits } from '../../hub/useWaits'
-import { type Current, cutSection, DEEPEST, findProjects, firstFound, isOpen, mergedText, needsOf, needsText, type Pin, type PlacedLine, placedUnder, projectKey, projectOfCurrent, prSaid, projectWord, prsText, prWord, railStyle, type Said, saidOfPrs, sectionOf, sideProject, type SideProject, sideTitle, topProjects, type ShownProject, type TreeAsk, treeOf, withInboxProjects } from './sideProjects'
+import { type Current, cutSection, DEEPEST, findProjects, firstFound, isOpen, mergedText, needsOf, needsText, outsideFound, type Pin, type PlacedLine, placedUnder, projectKey, projectOfCurrent, prSaid, projectWord, prsText, prWord, railStyle, type Said, saidOfPrs, sectionOf, sideProject, type SideProject, sideTitle, topProjects, type ShownProject, type TreeAsk, treeOf, withInboxProjects } from './sideProjects'
 import { setQuery, toggleAll, toggleMerged, toggleOpen, useSideView } from './useSideView'
 import './projects.css'
 import { Caret } from '../ui/Caret'
@@ -28,6 +29,7 @@ const nameOf = ({ ticket, title }: { ticket: string; title: string }) => (title 
 const Grown = createContext<ReadonlyMap<string, string>>(new Map())
 const Placed = createContext<ReadonlyMap<string, PlacedLine[]>>(new Map())
 const NONE: PlacedLine[] = []
+const NO_PRS: HubPr[] = []
 const isCurrentPr = (ref: string, current: string | null) => current !== null && ref.toLowerCase() === current.toLowerCase()
 
 /* ---------- the tree ---------- */
@@ -277,8 +279,10 @@ export const Projects = memo(({ project = null, pr = null, autoFocus = false }: 
   const viewing = useMemo(() => projectOfCurrent(projects, { project, pr }), [projects, project, pr])
   const viewer = hub?.viewer ?? ''
   const done = useMemo(() => doneTickets(items ?? []), [items])
-  const section = useMemo(() => sectionOf(projects, favorites.items, needs, viewing, viewer, done), [projects, favorites.items, needs, viewing, viewer, done])
+  const outside = useResource<{ prs: HubPr[] }>('/pinned-prs', 120_000).data?.prs ?? NO_PRS
+  const section = useMemo(() => sectionOf(projects, favorites.items, needs, viewing, viewer, done, outside), [projects, favorites.items, needs, viewing, viewer, done, outside])
   const found = useMemo(() => (asked ? findProjects(projects, needs, asked) : null), [projects, needs, asked])
+  const alone = useMemo(() => (asked ? outsideFound(outside.filter((entry) => entry.state !== 'closed' && isFavorite(favorites.items, { kind: 'pr', ref: prRef(entry) })), asked) : []), [outside, favorites.items, asked])
   const short = useMemo(() => cutSection(section, viewing), [section, viewing])
   const shown = view.all ? { ...short, ...section } : short
   const toggle = useMemo(() => (key: string) => toggleOpen(key, viewing), [viewing])
@@ -307,14 +311,14 @@ export const Projects = memo(({ project = null, pr = null, autoFocus = false }: 
         </ul>
       </>
     )
+  const prRow = (entry: HubPr, where: string | null) => {
+    const { tone, words } = entry.headSha || where ? prSaid(entry, said) : { tone: 'waiting' as const, words: 'GitHub did not answer for it yet' }
+    return <RowView favorite={{ kind: 'pr', ref: prRef(entry) }} mark={<Mark tone={tone} words={words} />} name={sideTitle(entry.title)} href={prLink(entry.repo, entry.number)} title={[`#${entry.number} ${entry.title}`, where ?? (entry.author && `by ${entry.author}`), words].filter(Boolean).join('\n')} badge={prWord(entry, said) && <small className="sf-side-word">{prWord(entry, said)}</small>} on={isCurrentPr(prRef(entry), pr)} open={null} />
+  }
   const pinRow = (pin: Pin) => {
     if (pin.kind === 'project') return row(pin.side)
+    if (pin.kind === 'pr') return prRow(pin.entry.pr, pin.project && `in ${nameOf(pin.project)}`)
     const under = nameOf(pin.project)
-    if (pin.entry.kind === 'pr') {
-      const { pr: entry } = pin.entry
-      const { tone, words } = prSaid(entry, said)
-      return <RowView favorite={pin.entry.favorite} mark={<Mark tone={tone} words={words} />} name={sideTitle(entry.title)} href={prLink(entry.repo, entry.number)} title={`#${entry.number} ${entry.title}\nin ${under}\n${words}`} badge={prWord(entry, said) && <small className="sf-side-word">{prWord(entry, said)}</small>} on={isCurrentPr(prRef(entry), pr)} open={null} />
-    }
     const { ticket, prs } = pin.entry
     const side = sideProject({ ...pin.project, ticket: ticket.id, tickets: pin.project.tickets.filter((entry) => entry.id === ticket.id), prs })
     const open = isOpen(view, pin.key, null)
@@ -328,7 +332,7 @@ export const Projects = memo(({ project = null, pr = null, autoFocus = false }: 
   }
   const enter = () => {
     const first = firstFound(found ?? [])
-    if (!first) return
+    if (!first) return alone[0] && openPage(prLink(alone[0].repo, alone[0].number))
     if ('project' in first) return openPage(projectLink(first.project, grown))
     const [repo, number] = first.pr.split('#')
     openPage(prLink(repo, Number(number)))
@@ -361,9 +365,12 @@ export const Projects = memo(({ project = null, pr = null, autoFocus = false }: 
       {found && (
         <>
           <p className="sf-side-note" role="status">
-            {found.length === 0 ? `No project or PR matches "${asked}".` : `${found.length} project${found.length === 1 ? '' : 's'} found`}
+            {found.length + alone.length === 0 ? `No project or PR matches "${asked}".` : [found.length > 0 && `${found.length} project${found.length === 1 ? '' : 's'}`, alone.length > 0 && `${alone.length} pinned PR${alone.length === 1 ? '' : 's'}`].filter(Boolean).join(' and ') + ' found'}
           </p>
           <ul className="sf-side-list" aria-label="Found">
+            {alone.map((entry) => (
+              <li key={prRef(entry)}>{prRow(entry, null)}</li>
+            ))}
             {found.map(({ side, only, opens, inside }) => {
               const key = projectKey(side.project.ticket)
               const open = opens !== flips.includes(key)
