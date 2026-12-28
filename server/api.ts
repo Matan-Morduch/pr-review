@@ -72,6 +72,7 @@ import { loadEvidencePlugin } from './testEvidence.ts'
 import { walkthroughKind } from '../src/review/walkthroughKind.ts'
 import { IMPROVE_KEY, loadImprove, markImproveNotes, resetImprove, runImprove, stopImprove } from './improve.ts'
 import { DATA_DIR, forgetGithubToken, githubToken, HttpError, readJson, writeJson } from './store.ts'
+import { teamSkillsRoute } from './teamSkills.ts'
 import { createWorktree, listTargets, readTranscript, restoreCheckout, syncSkill, vmStatus, worktreeState } from './vm.ts'
 import { formatPrRef, parsePrRef, type PrRef } from '../src/lib/prRef.ts'
 import { autoViewed, withKeysViewed } from '../src/lib/imports.ts'
@@ -876,6 +877,7 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
     return resetOrchestrator(requireTicket(url.searchParams.get('ticket')))
   }
   if (url.pathname === '/updates' || url.pathname === '/updates/resolve') return updatesRoute(req.method ?? 'GET', url)
+  if (url.pathname === '/machines/team-skills') return teamSkillsRoute(req.method ?? 'GET', () => requireJson(req))
   if (url.pathname === '/machines/move') return movesRoute(req.method ?? 'GET', url, () => requireJson(req))
   if (url.pathname === '/machines' && req.method === 'GET') return listMachines(parsePrRef(url.searchParams.get('ref') ?? '', DEFAULT_REPO))
   if (url.pathname === '/machines' && req.method === 'POST') return addMachine(await requireJson(req)).then(withVpnCheck)

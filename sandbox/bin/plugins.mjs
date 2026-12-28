@@ -21,6 +21,19 @@ export const plugin = (args) => {
   log({ to: 'claude-plugin', args })
   const home = path.join(process.env.HOME, '.claude')
   const lists = path.join(home, 'plugins', 'known_marketplaces.json')
+  // What the made-up lists offer now, written by a test.
+  const newest = read(path.join(home, 'plugins', 'newest.json'))
+  if (args[0] === 'marketplace' && args[1] === 'update' && newest.fails) {
+    console.error(newest.fails)
+    return 1
+  }
+  if (args[0] === 'update') {
+    const file = path.join(home, 'plugins', 'installed_plugins.json')
+    const known = read(file)
+    const places = (known.plugins?.[args[1]] ?? []).map((place) => (place.scope === 'user' ? { ...place, version: newest[args[1]] ?? place.version } : place))
+    write(file, { ...known, plugins: { ...known.plugins, [args[1]]: places } })
+    return 0
+  }
   if (args[0] === 'marketplace') {
     if (args[1] === 'add') write(lists, { ...read(lists), [LIST]: { source: { source: 'github', repo: args[2] } } })
     return 0
