@@ -49,7 +49,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
   var awake: NSObjectProtocol?
 
   func applicationDidFinishLaunching(_ notification: Notification) {
-    webView = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
+    let configuration = WKWebViewConfiguration()
+    // Off by default in an app window, and then a video has no full screen button.
+    configuration.preferences.isElementFullscreenEnabled = true
+    webView = WKWebView(frame: .zero, configuration: configuration)
     webView.navigationDelegate = self
     webView.uiDelegate = self
     webView.allowsMagnification = true
