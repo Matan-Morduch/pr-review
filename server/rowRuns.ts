@@ -42,6 +42,12 @@ export const createRowRuns = <T extends RowRun>(file: string) => {
   }
 
   return {
+    patch,
+    // The newest one of an item in which something was done.
+    last: async (item: string): Promise<T | null> => {
+      const run = (await read()).findLast((one) => one.item === item && Object.values(one.results).some((result) => result.state === 'done'))
+      return run ? withoutLost(run, active.has(run.key)) : null
+    },
     find: async (key: string, item: string): Promise<T | null> => {
       const run = await stored(key)
       return run && run.item === item ? withoutLost(run, active.has(key)) : null

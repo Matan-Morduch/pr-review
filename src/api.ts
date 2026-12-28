@@ -240,6 +240,17 @@ export const fetchQaCreators = () => request<QaSettings>('/api/qa-creators')
 
 export const saveQaCreators = (ids: string[]) => request<QaSettings>('/api/qa-creators', { method: 'PUT', ...json({ ids }) })
 
+export interface ProductionKey {
+  saved: boolean
+  email: string | null
+  until: string | null
+  expired: boolean
+}
+
+export const fetchProductionKey = () => request<ProductionKey>('/api/production-key')
+
+export const saveProductionKey = (key: string) => request<ProductionKey>('/api/production-key', { method: 'PUT', ...json({ key }) })
+
 export const saveLinearKey = (linearApiKey: string) =>
   request<{ linear: boolean; name: string | null }>('/api/config', { method: 'PUT', ...json({ linearApiKey }) })
 

@@ -41,6 +41,7 @@ import { openPlanReview } from './planReviewUrl'
 import { planReview } from '../../work/planReview'
 import { SinceLine } from './SinceLine'
 import { HandOver } from './HandOver'
+import { ReleaseSheet } from './ReleaseSheet'
 import { AlertCard, DraftSheet, FindingCard, IdeaSoFar, TaskPlan } from './Kinds'
 import { AlertFacts } from './AlertFacts'
 import { lastRun } from './lastRun'
@@ -113,7 +114,7 @@ const Track = ({ steps }: { steps: TrackStep[] }) => (
   </ol>
 )
 
-type Open = 'close' | 'skip-check' | 'demo-check' | 'run' | 'wait' | 'hold' | 'ticket' | 'rename' | 'rename-ticket' | 'hand-over' | 'not-a-bug' | 'draft' | 'revert' | 'sessions' | 'move' | 'docs' | 'docs-link' | null
+type Open = 'release' | 'close' | 'skip-check' | 'demo-check' | 'run' | 'wait' | 'hold' | 'ticket' | 'rename' | 'rename-ticket' | 'hand-over' | 'not-a-bug' | 'draft' | 'revert' | 'sessions' | 'move' | 'docs' | 'docs-link' | null
 
 const Ask = ({ item, title, note, label, placeholder, initial = '', go, onClose, optional = false }: { item: string; title: string; note: ReactNode; label?: string; placeholder?: string; initial?: string; go: { label: string; run: (text: string) => Promise<unknown> }; onClose: () => void; optional?: boolean }) => {
   const [text, setText] = useState(() => readKept(item, `ask:${title}`) || initial)
@@ -329,6 +330,8 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
         return showChoices()
       case 'question':
         return setAnswering((times) => times + 1)
+      case 'release':
+        return setOpen('release')
       case 'e2e-start':
         return e2e.start()
       case 'read-design':
@@ -370,7 +373,9 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
   const nextOfItem: NextMove = unsentIdea > 0 && item.next.who === 'you' ? { ...item.next, action: { label: `Write answers (${unsentIdea})`, do: 'send-answers', data: { scope: 'idea' } }, more: [] } : item.next
   // After a green dev test of the whole feature: a quiet second action, never the main one, and only your click starts anything.
   const offerE2e = item.kind === 'feature' && isProject && owner !== null && e2eOffered(allJobs, owner)
-  const next: NextMove = offerE2e ? { ...nextOfItem, more: [...nextOfItem.more, { label: 'Write end-to-end tests', do: 'e2e-start' }] } : nextOfItem
+  const canRelease = item.kind === 'feature' && isProject && owner !== null
+  const offers: ItemAction[] = [...(offerE2e ? [{ label: 'Write end-to-end tests', do: 'e2e-start' as const }] : []), ...(canRelease && (item.stage === 'verify' || item.stage === 'close') ? [{ label: 'Open in production…', do: 'release' as const }] : [])]
+  const next: NextMove = offers.length > 0 ? { ...nextOfItem, more: [...nextOfItem.more, ...offers] } : nextOfItem
   const pin = item.ticket ? { kind: 'ticket' as const, id: item.ticket } : null
   const isPinned = pin !== null && favorites.items.some((entry) => favoriteKey(entry) === favoriteKey(pin))
   const button = (action: ItemAction, look?: 'primary') =>
@@ -413,6 +418,7 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
     item.ticket !== null && { id: 'rename', label: 'Rename…', run: () => setOpen('rename-ticket') },
     pin && { id: 'pin', label: isPinned ? 'Unpin' : 'Pin', run: () => favorites.toggle(pin) },
     (item.kind === 'bug' || item.kind === 'task') && !archived && { id: 'to-idea', label: 'Turn into an idea', run: toIdea },
+    canRelease && { id: 'release', label: 'Open in production…', run: () => setOpen('release') },
     { id: 'close', label: 'Close…', run: () => setOpen('close') },
     {
       id: 'archive',
@@ -571,6 +577,7 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
       {main}
       {chat && <Chat key={`${chat.via}:${chat.work}:${chat.bug}:${chat.project}`} chat={chat} ticket={item.ticket} work={view} jobs={allJobs} wide={wide} setWide={setWide} reload={refresh} focus={focus} rows={item.rows} context={found ? bugContext(found.bug, found.job.id) : undefined} />}
       {open === 'close' && <CloseSheet item={item} onClose={() => setOpen(null)} onDone={refresh} openReport={isProject && item.kind === 'feature' ? runNow({ kind: 'done-report', subject: item.ticket ?? '', input: {} }) : null} />}
+      {open === 'release' && owner && <ReleaseSheet item={item} project={owner} jobs={allJobs} onClose={() => setOpen(null)} onDone={refresh} />}
       {open === 'move' && <MoveSheet work={item} done={refresh} onClose={() => setOpen(null)} />}
       {(open === 'docs' || open === 'docs-link') && <DocsSheet ticket={item.ticket} work={view ?? null} act={run} focusLink={open === 'docs-link'} onClose={() => setOpen(null)} />}
       {open === 'sessions' && <Sessions item={item} work={view} jobs={allJobs} onClose={() => setOpen(null)} />}

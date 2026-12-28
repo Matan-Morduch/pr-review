@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { FLOWS } from '../../src/help/howToUse.ts'
 import { githubAnswer, linearAnswer } from './answers.ts'
+import { productionAnswer } from './production.ts'
 import { fakedWrite, outwardOf, readTokens, realReads } from './realReads.ts'
 import { worldStore } from './world.ts'
 
@@ -29,6 +30,11 @@ export const sandboxFetch = (root: string): typeof fetch => {
     const body = typeof init?.body === 'string' ? (JSON.parse(init.body) as Record<string, unknown>) : {}
     const json = (status: number, value: unknown) =>
       typeof value === 'string' ? new Response(value, { status }) : new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json' } })
+    if (url.hostname === 'boapi.app.sayanchor.com') {
+      const answer = productionAnswer(root, method, url, new Headers(init?.headers).get('cookie'), body)
+      store.log({ to: 'production', method, url: url.pathname, ...(method === 'POST' ? { body } : {}) })
+      return json(answer.status, answer.body)
+    }
     if (url.hostname === 'api.linear.app') return json(200, linearAnswer(store, body as { query: string }))
     // One small made-up video for every flow but Deploy, whose video is missing.
     const videos = 'https://api.github.com/repos/Matan-Morduch/pr-review/releases'

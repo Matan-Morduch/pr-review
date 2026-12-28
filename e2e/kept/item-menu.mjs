@@ -10,7 +10,7 @@ const same = (found, wanted) => {
   if (JSON.stringify(found) !== JSON.stringify(wanted)) throw new Error(`The menu has ${found.join(', ')}`)
 }
 const TOP = ['Run…', 'Docs…', 'History', 'Rename…', 'Unpin', 'Close…', 'More']
-const REST = ['Wait for an answer…', 'Test the whole feature on demo: On…', 'Hold…', 'Start a new conversation', 'Conversations', 'Copy for Linear', 'Archive']
+const REST = ['Wait for an answer…', 'Test the whole feature on demo: On…', 'Hold…', 'Start a new conversation', 'Conversations', 'Copy for Linear', 'Open in production…', 'Archive']
 const onScreen = async (list) => {
   const box = await list.boundingBox()
   const { width } = page.viewportSize()

@@ -203,6 +203,7 @@ export const FLOWS: Flow[] = [
       'Type the word deploy to confirm. This is real, and goes to production.',
       'When it is done, your project says In production since, with the time.',
       'During a deploy freeze the button is off.',
+      'To open the feature flag after it, press Open in production on the feature. It can also tell a Slack channel, with pictures.',
     ],
   },
 ]

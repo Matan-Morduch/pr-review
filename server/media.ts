@@ -44,7 +44,7 @@ export const copyMedia = async (id: string, host: string): Promise<void> => {
   })
 }
 
-const fileOf = (id: string, file: string): string => {
+export const mediaPath = (id: string, file: string): string => {
   const safe = safeMediaFile(file)
   if (!JOB_ID.test(id) || !safe) throw new HttpError(400, 'Invalid media file')
   return path.join(MEDIA_DIR, id, safe)
@@ -54,7 +54,7 @@ export const serveMedia = (req: IncomingMessage, res: ServerResponse, id: string
   serveOrSay(
     res,
     (async () => {
-      const full = fileOf(id, file)
+      const full = mediaPath(id, file)
       await serveFile(req, res, full, TYPES[path.extname(full).toLowerCase()] ?? 'application/octet-stream', 'Not here (yet): pictures are copied when the run finishes')
     })(),
   )

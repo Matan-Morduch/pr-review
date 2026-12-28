@@ -39,7 +39,7 @@ const workOf = async (item: ItemDetail) => (item.workId ? loadWork(item.workId) 
 const FLAGS_WAIT_MS = 10_000
 
 // Flag names come from everything Claude and the PRs said about the item; only those the code on master registers as feature flags are asked about.
-const closeFacts = async (item: ItemDetail, work: Awaited<ReturnType<typeof workOf>>): Promise<CloseFacts & { flagNote: string }> => {
+const factsOf = async (item: ItemDetail, work: Awaited<ReturnType<typeof workOf>>) => {
   const world = await loadWorld()
   const numbers = new Set([...item.rows.flatMap((row) => (row.number === null ? [] : [row.number])), ...world.projects.flatMap((project) => project.prs.filter((pr) => item.ticket !== null && pr.tickets.includes(item.ticket)).map((pr) => pr.number))])
   const prs = world.projects
@@ -49,9 +49,19 @@ const closeFacts = async (item: ItemDetail, work: Awaited<ReturnType<typeof work
   const said = [work?.fix?.summary ?? '', work?.notes ?? '', ...(work?.messages ?? []).filter((message) => message.role === 'claude').map((message) => message.text), ...jobsOfItem(world, item).map((job) => `${JSON.stringify(job.result ?? {})} ${job.answer ?? ''}`), ...prs.map((pr) => pr.title)]
   const names = flagNamesIn(said).slice(0, 20)
   const inCode = names.length === 0 ? {} : await Promise.race([flagsInCode(item.ticket ?? '', world.projects[0]?.prs[0]?.repo ?? 'anchor-g/mono', names).catch(() => null), new Promise<null>((resolve) => setTimeout(() => resolve(null), FLAGS_WAIT_MS))])
+  return { world, prs, ...flagFactsOf(names, inCode) }
+}
+
+export const flagsOfItem = async (item: ItemDetail): Promise<{ flags: string[]; flagNote: string }> => {
+  const { flags, flagNote } = await factsOf(item, await workOf(item))
+  return { flags, flagNote }
+}
+
+const closeFacts = async (item: ItemDetail, work: Awaited<ReturnType<typeof workOf>>): Promise<CloseFacts & { flagNote: string }> => {
+  const { world, prs, flags, flagNote } = await factsOf(item, work)
   const subTickets = item.kind !== 'feature' && item.ticket ? ((await loadTickets(item.ticket).catch(() => null)) ?? []).filter((ticket) => ticket.id !== item.ticket) : []
   const fixedTo = item.kind === 'bug' ? fixedTargetOf(jobsOfItem(world, item), item.ticket) : undefined
-  return { ...flagFactsOf(names, inCode), prs, subTickets, ticks: work?.closeTicks ?? world.marks.ticks[item.id] ?? [], ...(fixedTo ? { fixedTo } : {}) }
+  return { flags, flagNote, prs, subTickets, ticks: work?.closeTicks ?? world.marks.ticks[item.id] ?? [], ...(fixedTo ? { fixedTo } : {}) }
 }
 
 const offer = async (item: ItemDetail, outcome: Outcome) => {
@@ -94,7 +104,7 @@ const sendReply = async (id: string): Promise<string> => {
   return 'posted'
 }
 
-const tick = async (item: ItemDetail, id: string) => {
+export const tick = async (item: ItemDetail, id: string) => {
   if (item.workId) await updateWork(item.workId, { closeTick: { id, on: true } })
   else await changeMarks((marks) => ({ ...marks, ticks: { ...marks.ticks, [item.id]: [...new Set([...(marks.ticks[item.id] ?? []), id])] } }))
   return 'ticked'
