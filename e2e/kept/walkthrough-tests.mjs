@@ -5,7 +5,7 @@ import { startFlow } from '../factory/scene.mjs'
 const PAGE = '<!DOCTYPE html><html lang="en"><head><style>:root{color-scheme:light dark}:root[data-theme=dark]{color-scheme:dark}</style></head><body><h1>Refunds of ad-hoc invoices are refused</h1><p><a href="https://github.com/anchor-g/mono/pull/14737/files">H001</a> <a href="https://example.com/x">elsewhere</a></p></body></html>'
 answers([
   { match: 'pr-test-evidence.*Output folder: `([^`]+)`', writes: { path: '$1/index.html', text: PAGE }, text: 'Refunds of ad-hoc invoices are refused.', delayMs: 3000 },
-  { match: 'explain-diff skill.*to exactly `([^`]+)`', writes: { path: '$1', text: '<!doctype html><html><body><h1>How the return flow works</h1></body></html>' }, text: 'Written.', delayMs: 1000 },
+  { match: 'explain-diff skill.*to exactly `([^`]+)`', writes: { path: '$1', text: '<!doctype html><html><head><style>main{max-width:900px;margin:0 auto}</style></head><body><main><h1>How the return flow works</h1></main></body></html>' }, text: 'Written.', delayMs: 1000 },
 ])
 const { page, scene, see, go, finish } = await startFlow('kept-walkthrough-tests')
 const button = (name) => page.locator('.explain').getByRole('button', { name, exact: true })
@@ -40,10 +40,32 @@ await scene('A link of the page opens on GitHub in a new tab, and only when it i
   if (page.context().pages().length !== 1) throw new Error('A page of another site opened')
 })
 
-await scene('From the code makes its own page, and you can switch between the two', async () => {
+await scene('From the code makes its own page', async () => {
   await button('From the code').click()
   await button('Generate').click()
   await frame.getByRole('heading', { name: 'How the return flow works' }).waitFor({ timeout: 30_000 })
+})
+
+await scene('Full screen fills the window with the page, also after a reload, and leaving puts its column back', async () => {
+  const widths = async () => ({ column: await frame.locator('main').evaluate((main) => main.getBoundingClientRect().width), page: await frame.locator('html').evaluate((html) => html.clientWidth) })
+  const until = async (what, ok) => {
+    for (let tries = 0; tries < 50; tries += 1) {
+      if (ok(await widths())) return
+      await page.waitForTimeout(100)
+    }
+    throw new Error(`${what}: ${JSON.stringify(await widths())}`)
+  }
+  const fills = ({ column, page: whole }) => column > 900 && whole - column < 40
+  await until('The column is not 900px to begin with', ({ column }) => column === 900)
+  await page.getByRole('button', { name: 'Full screen', exact: true }).click()
+  await until('Full screen does not fill the window', fills)
+  await page.reload()
+  await until('A reload in full screen lost the width', fills)
+  await page.getByRole('button', { name: 'Leave full screen' }).click()
+  await until('Leaving did not put the column back', ({ column }) => column === 900)
+})
+
+await scene('Each kind keeps its page while you switch', async () => {
   await button('From the tests').click()
   await frame.getByRole('heading', { name: 'Refunds of ad-hoc invoices are refused' }).waitFor()
 })
