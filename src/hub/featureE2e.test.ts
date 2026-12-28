@@ -8,6 +8,7 @@ import {
   e2eFlowOf,
   e2eInputProblem,
   e2eOffered,
+  e2ePrOf,
   e2ePrompt,
   e2eSlug,
   e2eStartInput,
@@ -177,12 +178,35 @@ describe('the prompts', () => {
     expect(prompt).toContain('gh run download')
     expect(prompt).toContain('~/pr-review-media/j1/ci/run-')
     expect(prompt).toContain('[step:ci] run N of 3')
-    expect(prompt).toMatch(/draft[^.]*close it/i)
     expect(prompt).toContain('DEVTEST_VENDOR_EMAIL')
     expect(prompt).toContain('"ciRuns"')
     expect(prompt).not.toContain('xvfb')
   })
-  it('only the ship opens the draft, on the branch the run pushed, with the lane only when ticked', () => {
+  it('the run opens the draft with every test case right after its first push, before it waits for CI, and never a second one', () => {
+    const prompt = e2ePrompt('e2e-run', T, input, LIMITS)
+    expect(prompt).toContain('gh pr create --draft')
+    expect(prompt).toMatch(/before you wait for the CI run/i)
+    expect(prompt).toMatch(/table of every test case/i)
+    expect(prompt).toContain('gh pr list -R anchor-g/playwright-e2e --head qa/ancr-2713-team-contacts --state open')
+    expect(prompt).toContain('[step:pr] #')
+    expect(prompt).toMatch(/open no other pull request/i)
+    expect(prompt).toContain('"prUrl"')
+    expect(prompt).not.toContain('gh pr close')
+    expect(prompt.indexOf('gh pr create --draft')).toBeLessThan(prompt.indexOf('gh run download'))
+  })
+  it('the ship keeps the draft the run opened, and opens none', () => {
+    const ship = e2ePrompt('e2e-ship', T, { ...input, pr: 'yes', ci: 'yes', prUrl: 'https://github.com/anchor-g/playwright-e2e/pull/77' }, LIMITS)
+    expect(ship).toContain('https://github.com/anchor-g/playwright-e2e/pull/77')
+    expect(ship).toMatch(/already open/i)
+    expect(ship).not.toContain('gh pr create')
+  })
+  it('the lasting lane follows the rule of the test repo: started by hand only, one short test in the nightly run', () => {
+    const lane = e2eShipLane(e2ePrompt('e2e-ship', T, { ...input, pr: 'yes', ci: 'yes' }, LIMITS))
+    expect(lane).toMatch(/workflow_dispatch only/)
+    expect(lane).toMatch(/never a push, pull_request or schedule trigger/i)
+    expect(lane).toContain('tests/sanity/')
+  })
+  it('the ship of a run without a draft opens it, on the branch the run pushed, with the lane only when ticked', () => {
     const ship = e2ePrompt('e2e-ship', T, { ...input, pr: 'yes', ci: 'no', filed: 'TC-014 ANCR-9001', dropped: '' }, LIMITS)
     expect(ship).toContain('--from=ci')
     expect(ship).toMatch(/already pushed/i)
@@ -192,10 +216,6 @@ describe('the prompts', () => {
     expect(ship).toContain('ANCR-9001')
     expect(ship).toMatch(/never run gh secret/i)
     expect(ship).toMatch(/do not comment on/i)
-    const lane = e2eShipLane(e2ePrompt('e2e-ship', T, { ...input, pr: 'yes', ci: 'yes' }, LIMITS))
-    expect(lane).toMatch(/workflow_dispatch only/)
-    const run = e2ePrompt('e2e-run', T, input, LIMITS)
-    expect(run).toMatch(/open no pull request, except the draft that CI may need/i)
     const kept = e2ePrompt('e2e-ship', T, { ...input, pr: 'no' }, LIMITS)
     expect(kept).toMatch(/no pull request/i)
     expect(kept).not.toContain('gh pr create')
@@ -231,6 +251,14 @@ describe('reading the answers', () => {
     expect(run?.plan?.cases).toBe(16)
     expect(run?.plan?.testids[0].pr).toBe('anchor-g/mono#15001')
     expect(run?.questions).toEqual(['Which email wins?'])
+  })
+  it('knows the draft of a run from its answer, or from its step while it still works', () => {
+    const url = 'https://github.com/anchor-g/playwright-e2e/pull/77'
+    expect(e2ePrOf({ result: { ...RUN, prUrl: url } })).toBe(url)
+    expect(e2ePrOf({ result: null, reached: { pr: '#77 with 16 cases' } })).toBe(url)
+    expect(e2ePrOf({ result: null, steps: [{ key: 'pr', note: '#77' }] })).toBe(url)
+    expect(e2ePrOf({ result: { prUrl: 'https://github.com/evil/x/pull/1' } })).toBe('')
+    expect(e2ePrOf({ result: RUN })).toBe('')
   })
   it('reads the ship', () => {
     expect(parseE2eShip({ branch: 'qa/x', prUrl: 'https://github.com/anchor-g/playwright-e2e/pull/77', lane: '.github/workflows/x.yml', trigger: 'dispatch', runUrl: '', secrets: ['A'] })).toMatchObject({ prUrl: 'https://github.com/anchor-g/playwright-e2e/pull/77', trigger: 'dispatch', secrets: ['A'] })

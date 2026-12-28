@@ -25,7 +25,7 @@ import { type ActionId, decide } from '../src/factory/autopilot.ts'
 import type { ServerNotice } from '../src/hub/automation.ts'
 import { keptJobs } from '../src/hub/keptJobs.ts'
 import { reachedFromResult, reachedSteps, stepsView } from '../src/hub/agentSteps.ts'
-import { type E2eKind, e2eInputProblem, e2eSlug, e2eSubject, filedBugsOf, isE2eKind, mayStartE2e, parseE2eRun, parseE2eShip, prNumberOf, shipComment, shipRequest } from '../src/hub/featureE2e.ts'
+import { E2E_REPO, type E2eKind, e2eInputProblem, e2ePrOf, e2eSlug, e2eSubject, filedBugsOf, isE2eKind, mayStartE2e, parseE2eRun, parseE2eShip, prNumberOf, shipComment, shipRequest } from '../src/hub/featureE2e.ts'
 import { attachPr } from './attachedPrs.ts'
 import { e2eReadiness, machineForE2e, prepareE2e } from './featureE2e.ts'
 import { askSteps, DAILY, dueAtHours, followUps, type Job, JOB_TITLE, type JobKind, jobPrompt, type JobRequest, jobSummary, laterSteps, keepsSession, laneOf, monitorDue, nextToStart, usesDemo, needsYou, parseJobResult, postedQuestions, failureLine, retryPrompt, rewritePrompt, keepStateOf, moveTargetOf } from '../src/hub/jobs.ts'
@@ -212,6 +212,7 @@ export const afterJob =
         await copyMedia(job.id, machine.host).catch((error: unknown) => console.error(`[pr-review] the pictures of job ${id} could not be copied`, error))
       }
       await afterImprovementJob(job).catch((error: unknown) => console.error(`[pr-review] job ${id} could not update the improvement requests`, error))
+      if (job.kind === 'e2e-run') await attachDraft(job.ticket, e2ePrOf(job)).catch((error: unknown) => console.error(`[pr-review] the draft of job ${id} could not be put on its project`, error))
       if (job.kind === 'e2e-ship' && job.state === 'done') await afterShip(job).catch((error: unknown) => console.error(`[pr-review] the suite of job ${id} could not be put on its project`, error))
       if (job.kind === 'ask' && job.state === 'done') await afterAsked(job.ticket, postedQuestions(job)).catch((error: unknown) => console.error(`[pr-review] the questions of ${job.ticket} could not be waited for`, error))
       if (job.kind === 'verify' && job.state === 'done') {
@@ -430,11 +431,16 @@ export const retryAgent = async (body: Record<string, unknown>) => {
 
 const MEDIA_KINDS = new Set<string>(['devtest', 'verify', 'investigate', 'fix', 'e2e-run', 'preview-test', 'preview-video'])
 
-// The suite's draft shows on its project, and the comment you ticked at gate C goes to the ticket job: both from your Ship click.
+// The suite's draft shows on its project, also when the run failed after it opened one.
+const attachDraft = async (ticket: string, prUrl: string): Promise<void> => {
+  if (prUrl) await attachPr({ pr: `${E2E_REPO}#${prNumberOf(prUrl)}`, ticket })
+}
+
+// The comment you ticked at gate C goes to the ticket job, from your click.
 const afterShip = async (job: Job): Promise<void> => {
   const ship = parseE2eShip(job.result)
   if (!ship?.prUrl) return
-  await attachPr({ pr: `anchor-g/playwright-e2e#${prNumberOf(ship.prUrl)}`, ticket: job.ticket })
+  await attachDraft(job.ticket, ship.prUrl)
   if (job.input.comment !== 'yes') return
   const stored = (await read()).jobs
   const run = stored.findLast((candidate) => candidate.ticket === job.ticket && candidate.kind === 'e2e-run' && candidate.state === 'done')
@@ -455,10 +461,11 @@ const e2eRequest = async (ticket: string, kind: E2eKind, given: Record<string, s
   const asked = picked(given, BROWSER_KEYS[kind] ?? [])
   const from = asked.from ? jobs.find((job) => job.id === asked.from && job.kind === 'e2e-run' && job.state === 'done') : undefined
   if (asked.from && !from) throw new HttpError(409, 'The test this goes on from is not finished')
-  if (kind === 'e2e-ship' && !from) throw new HttpError(409, 'Send out goes on from finished tests')
+  if (kind === 'e2e-ship' && !from) throw new HttpError(409, 'Finishing goes on from finished tests')
   const input = { ...asked, ...(from ? picked(from.input, [...START_KEYS, 'machine', 'branch']) : {}) }
   const shipped: Record<string, string> = kind === 'e2e-ship' && from ? { filed: filedBugsOf(from, jobs).map((bug) => `${bug.tc} ${bug.id}`).join(', '), dropped: (from.dismissed ?? []).join('; '), ciUrl: parseE2eRun(from.result)?.ciUrl ?? '' } : {}
-  const full = { ...input, ...shipped }
+  const prUrl = kind === 'e2e-ship' && from ? e2ePrOf(from) : ''
+  const full = { ...input, ...shipped, ...(prUrl ? { prUrl, pr: 'yes' } : {}) }
   const problem = e2eInputProblem(kind, full)
   if (problem) throw new HttpError(400, problem)
   return { kind, subject: e2eSubject(ticket), input: full }

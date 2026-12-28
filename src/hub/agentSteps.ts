@@ -35,6 +35,7 @@ const TEMPLATES: Record<string, readonly (readonly [string, string])[]> = {
   'e2e-run': [
     ['plan', 'Plan'],
     ['specs', 'Tests written'],
+    ['pr', 'Draft pull request'],
     ['ci', 'Ran in CI on demo'],
     ['triage', 'Sort what failed'],
   ],

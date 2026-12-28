@@ -3,8 +3,8 @@ import type { Job } from './jobs'
 import { type MachineLoad, recommendMachine } from './machinePick'
 import { ownerName } from '../lib/owner'
 
-// Feature E2E: the qa-feature-e2e skill as two jobs, each started only by the owner's click. The run plans, writes and runs
-// in CI and stops at the results (gate B); the ship opens the draft (gate C).
+// Feature E2E: the qa-feature-e2e skill as two jobs, each started only by the owner's click. The run plans, writes, opens the
+// draft with every test case, runs in CI and stops at the results (gate B); the ship leaves the lasting CI file (gate C).
 export const E2E_KINDS = ['e2e-run', 'e2e-ship'] as const
 export type E2eKind = (typeof E2E_KINDS)[number]
 export const isE2eKind = (kind: string): kind is E2eKind => (E2E_KINDS as readonly string[]).includes(kind)
@@ -58,7 +58,7 @@ export const E2E_PLAN_SHAPE = () =>
   `{"plan": "dev-test-plans/ANCR-1234-slug.md", "suites": [{"name": "", "cases": 0, "verified": true, "blocked": 0}], "cases": 0, "fixtureGroups": 0, "fullRunMinutes": 0, "blocked": [{"tc": "TC-007", "why": "one line"}], "questions": ["one clarifying question per entry, for ${ownerName()} or product"], "testids": [{"element": "", "surface": "the screen it is on", "pr": "owner/repo#number of the feature pull request that renders it, or empty", "enum": "the testid enum of that surface, or empty", "tcs": ["TC-007"]}], "unverified": ["anything you could not verify live"], "summary": "one line"}`
 
 export const E2E_RUN_SHAPE = () =>
-  `{"passed": 0, "productBugs": 0, "testFixed": 0, "flaky": 0, "blocked": 0, "spec": "tests/ancr-1234-slug/", "cases": [{"id": "TC-001", "title": "one line", "verdict": "pass" | "product bug" | "test bug" | "env" | "flaky" | "spec question" | "blocked", "note": "one line for anything but a pass", "media": [{"file": "", "caption": ""}]}], "bugs": [{"tc": "TC-014", "title": "[E2E] what is wrong, in product terms", "summary": "one plain sentence", "steps": [{"text": "one human step with real values", "media": "file name of its screenshot, or empty"}], "expected": "", "source": "the AC line, design artboard or plan row it comes from", "actual": "", "reproduced": "2/2", "suspect": "mono path:line, one sentence, a suspicion", "rerun": "the command that reruns it alone", "media": [{"file": "", "caption": ""}]}], "flakyCases": [{"tc": "", "title": "", "note": ""}], "questions": ["spec questions for ${ownerName()} or product"], "ciRuns": [{"url": "https://github.com/anchor-g/playwright-e2e/actions/runs/…", "conclusion": "success" | "failure", "what": "full run 1 of 3, or TC-014 again"}], "summary": "one line"}`
+  `{"passed": 0, "productBugs": 0, "testFixed": 0, "flaky": 0, "blocked": 0, "spec": "tests/ancr-1234-slug/", "prUrl": "https://github.com/anchor-g/playwright-e2e/pull/…, the draft with the tests", "cases": [{"id": "TC-001", "title": "one line", "verdict": "pass" | "product bug" | "test bug" | "env" | "flaky" | "spec question" | "blocked", "note": "one line for anything but a pass", "media": [{"file": "", "caption": ""}]}], "bugs": [{"tc": "TC-014", "title": "[E2E] what is wrong, in product terms", "summary": "one plain sentence", "steps": [{"text": "one human step with real values", "media": "file name of its screenshot, or empty"}], "expected": "", "source": "the AC line, design artboard or plan row it comes from", "actual": "", "reproduced": "2/2", "suspect": "mono path:line, one sentence, a suspicion", "rerun": "the command that reruns it alone", "media": [{"file": "", "caption": ""}]}], "flakyCases": [{"tc": "", "title": "", "note": ""}], "questions": ["spec questions for ${ownerName()} or product"], "ciRuns": [{"url": "https://github.com/anchor-g/playwright-e2e/actions/runs/…", "conclusion": "success" | "failure", "what": "full run 1 of 3, or TC-014 again"}], "summary": "one line"}`
 
 export const E2E_SHIP_SHAPE =
   '{"branch": "qa/…", "prUrl": "", "lane": ".github/workflows/….yml or empty", "trigger": "push" | "dispatch" | "none", "runUrl": "the pull request\'s CI run, or empty", "secrets": ["a repo secret the lane needs that you could not confirm exists"], "summary": "one line"}'
@@ -101,9 +101,11 @@ const ciLoop = (input: Record<string, string>): string => {
   const branch = input.branch ?? 'qa/…'
   const media = input.mediaDir ?? '~/pr-review-media/run'
   return lines(
-    `Run it in CI: commit, then git push -u origin ${branch} (that branch only, never main or master, never with force). The push starts the lane; find its run with gh run list -R ${E2E_REPO} --branch ${branch} --workflow <lane file> and follow it with gh run watch <id> -R ${E2E_REPO} --exit-status. Once a push has run the lane, rerun it with gh workflow run <lane file> -R ${E2E_REPO} --ref ${branch} -f grep="<pattern>", or gh run rerun <id> -R ${E2E_REPO} --failed. When CI can only run from a pull request (the push starts no run and the dispatch finds no workflow), open it as a draft with gh pr create --draft against main and close it with gh pr close, without merging, as soon as the run has finished. Never delete the branch.`,
+    `Run it in CI: commit, then git push -u origin ${branch} (that branch only, never main or master, never with force). The push starts the lane; find its run with gh run list -R ${E2E_REPO} --branch ${branch} --workflow <lane file> and follow it with gh run watch <id> -R ${E2E_REPO} --exit-status. Once a push has run the lane, rerun it with gh workflow run <lane file> -R ${E2E_REPO} --ref ${branch} -f grep="<pattern>", or gh run rerun <id> -R ${E2E_REPO} --failed. Never delete the branch.`,
+    `The draft pull request: open it right after that first push, before you wait for the CI run, so ${ownerName()} can read the tests while they run. First look for one that is open already with gh pr list -R ${E2E_REPO} --head ${branch} --state open, and keep that one. Otherwise gh pr create --draft -R ${E2E_REPO} --base main --head ${branch} --body-file <file outside the worktree>. Its body says in one or two sentences what the feature does, then has a table of every test case of the plan (its id, what it checks in plain words, its suite, and for a blocked one why it cannot run), then says that the results are under "Current Test Status" in the plan file. Then write the line "[step:pr] #<its number>" and put its link into "prUrl". Open no other pull request, never close it, never merge it and never mark it ready.`,
     `After each run download its results with gh run download <id> -R ${E2E_REPO} -D ${media}/ci/run-N (results.json, screenshots, traces, videos) and triage from those files only: test-results/results.json for the verdicts, the screenshot, video and trace of each failure.`,
     'At most 3 CI runs that fail because of the test itself (a locator, a timing, the setup), not the product: fix the spec, commit, push, and the push runs it again. After each full run write a line "[step:ci] run N of 3: passed" or "[step:ci] run N of 3: failed at <step>". After the third such failure stop and say in the summary at which step the test fails. Confirm a product bug or a flaky case in CI too, never here: rerun the one case with -f grep="TC-0xx" (twice for a bug, so "reproduced" reads 2/2).',
+    'After the last CI run write the verdict of every case into the "Current Test Status" of the plan file, commit and push it: the pull request shows it, and a push of the plan alone starts no CI run.',
     `Put every CI run you started into "ciRuns" with its link, its conclusion and what it ran: the app shows the last one at gate B as the proof that the suite ran in CI.`,
   )
 }
@@ -123,7 +125,7 @@ export const e2ePrompt = (kind: E2eKind, ticket: string, input: Record<string, s
       ciLoop(input),
       `Stop at gate B: do not file anything in Linear and do not report bugs anywhere. Every product bug comes back as a draft in "bugs"; ${ownerName()} files, edits or drops each one in the app. A spec question goes into "questions".`,
       pictures(input.mediaDir ?? '~/pr-review-media/run'),
-      `Commit on the branch (one commit per logical step, test(ancr-…): …) and push only that branch. Open no pull request, except the draft that CI may need, closed again: the app shows your JSON as the gate B card and ${ownerName()} decides in the app.`,
+      `Commit on the branch (one commit per logical step, test(ancr-…): …) and push only that branch. Open no other pull request than the draft: the app shows your JSON as the gate B card and ${ownerName()} decides in the app.`,
       `Because this run also planned, put every field of the plan into the same JSON as well, its "questions" and the run's in one list: ${E2E_PLAN_SHAPE()}`,
       limits,
       ENDING(E2E_RUN_SHAPE()),
@@ -134,9 +136,11 @@ export const e2ePrompt = (kind: E2eKind, ticket: string, input: Record<string, s
     `Gate B is done in the app. ${input.filed ? `${ownerName()} filed these bugs (TC, ticket): ${input.filed}. Put each ticket into its test's issue annotation and the plan's Confirmed Product Bugs table.` : 'No bug was filed.'}${input.dropped ? ` Dropped by ${ownerName()}, not to be raised again: ${input.dropped}.` : ''} Update the plan's Current Test Status.`,
     `The branch ${input.branch} is already pushed: the run job ran the suite in CI from it, with a lane that runs on pushes to that branch. Run no test here and start no CI run yourself.${input.ciUrl ? ` Its last CI run: ${input.ciUrl}.` : ''}`,
     input.ci === 'yes'
-      ? `CI lane: ${ownerName()} wants one. Turn the lane on the branch into the lasting one per Phase 5 (ci.md): drop its push trigger on the qa branch; a suite that changes shared demo data is workflow_dispatch only, with the demo-shared-seller concurrency group; otherwise push and pull request to main plus workflow_dispatch. Keep the grep input. Use only repo secrets that already exist: never run gh secret, and list any secret the lane needs that you could not confirm in "secrets".`
+      ? `CI lane: ${ownerName()} wants one. Turn the lane on the branch into the lasting one per Phase 5 (ci.md): drop its push trigger on the qa branch; workflow_dispatch only, never a push, pull_request or schedule trigger and never a paths list, whatever the suite does (CLAUDE.md of playwright-e2e, "CI lanes", wins when it says otherwise). Keep the grep input, and give a suite on a shared vendor that vendor's concurrency group. Then add the feature's one happy path to tests/sanity/ with its test case file as Phase 5 says, when a case meets all its criteria; the pull request's own sanity run proves it. When none does, add nothing and write why in the plan. Use only repo secrets that already exist: never run gh secret, and list any secret the lane needs that you could not confirm in "secrets".`
       : `CI lane: ${ownerName()} does not want one now, so leave no CI lane: remove the lane file the run used with git rm and commit that, and answer "lane": "".`,
-    pr
+    input.prUrl
+      ? `The draft pull request is already open: ${input.prUrl}. Commit what is left and push ${input.branch} again (that branch only, never main or master, never with force). Open no other pull request, and answer "prUrl" with this one. When it is merged or closed already, push nothing and say so in the summary. When a CI run of its own starts from the push, put its link in "runUrl". Then stop.`
+      : pr
       ? `Gate C is answered yes. Commit what is left, push ${input.branch} again (that branch only, never main or master, never with force), and open the pull request as a draft against main in ${E2E_REPO} with gh pr create --draft, the triage table and the link of the CI run in its body. When its own pull_request CI starts, put its run link in "runUrl". Then stop.`
       : `Gate C: ${ownerName()} wants no pull request. Commit what is left and push ${input.branch} again (that branch only, never main or master, never with force). Open no pull request.`,
     `Do not comment on ${ticket} or any ticket: the app does that from your answer. Never run gh secret, never merge, never mark a pull request ready.`,
@@ -225,6 +229,8 @@ export interface E2eBug {
 }
 
 export interface E2eRun {
+  /** The draft the run opened, with every test. Empty: a run from before the app asked for one. */
+  prUrl: string
   passed: number
   productBugs: number
   testFixed: number
@@ -248,6 +254,7 @@ export interface CiRun {
   what: string
 }
 
+const E2E_PR = /^https:\/\/github\.com\/anchor-g\/playwright-e2e\/pull\/\d+$/
 const RUN_URL = /^https:\/\/github\.com\/anchor-g\/playwright-e2e\/actions\/runs\/\d+/
 
 const ciRunsOf = (value: unknown): CiRun[] => list(value).map((entry) => ({ url: text(entry.url), conclusion: text(entry.conclusion), what: text(entry.what) })).filter((entry) => RUN_URL.test(entry.url))
@@ -275,6 +282,7 @@ export const parseE2eRun = (result: Record<string, unknown> | null): E2eRun | nu
   const verdicts = (verdict: Verdict) => cases.filter((entry) => entry.verdict === verdict).length
   const ciRuns = ciRunsOf(result.ciRuns)
   return {
+    prUrl: E2E_PR.test(text(result.prUrl)) ? text(result.prUrl) : '',
     passed: typeof result.passed === 'number' ? count(result.passed) : verdicts('pass'),
     productBugs: typeof result.productBugs === 'number' ? count(result.productBugs) : bugs.length,
     testFixed: count(result.testFixed),
@@ -302,8 +310,6 @@ export interface E2eShip {
   summary: string
 }
 
-const E2E_PR = /^https:\/\/github\.com\/anchor-g\/playwright-e2e\/pull\/\d+$/
-
 export const parseE2eShip = (result: Record<string, unknown> | null): E2eShip | null => {
   if (!result) return null
   const trigger = result.trigger === 'push' || result.trigger === 'dispatch' ? result.trigger : 'none'
@@ -313,6 +319,15 @@ export const parseE2eShip = (result: Record<string, unknown> | null): E2eShip | 
 const plural = (amount: number, word: string) => `${amount} ${word}${amount === 1 ? '' : 's'}`
 
 export const prNumberOf = (url: string): string => /\/pull\/(\d+)$/.exec(url)?.[1] ?? ''
+
+// The draft with the tests: from the answer, or from the step the run wrote when it opened it.
+export const e2ePrOf = (job: { result: Job['result']; reached?: Job['reached']; steps?: readonly { key: string; note: string }[] | null }): string => {
+  const said = parseE2eRun(job.result)?.prUrl
+  if (said) return said
+  const note = job.reached?.pr ?? job.steps?.find((step) => step.key === 'pr')?.note ?? ''
+  const number = /(?:#|\/pull\/)(\d+)/.exec(note)?.[1]
+  return number ? `https://github.com/${E2E_REPO}/pull/${number}` : ''
+}
 
 export const e2eSummary = (job: Pick<Job, 'kind' | 'result'>): string => {
   if (job.kind === 'e2e-run') {

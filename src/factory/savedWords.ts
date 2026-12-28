@@ -10,7 +10,7 @@ export const JOB_TITLE_THEN: Partial<Record<JobKind, string>> = {
   verify: 'Dev test a fix on demo',
   improvements: 'Collect improvement requests from Slack',
   'e2e-run': 'Feature E2E: plan, write and run in CI',
-  'e2e-ship': 'Feature E2E: ship',
+  'e2e-ship': 'Feature E2E: finish up',
   'preview-test': 'Dev test on the preview',
   'preview-video': 'Videos of a preview test',
   'preview-fix': 'Fix a preview bug in its PR',
