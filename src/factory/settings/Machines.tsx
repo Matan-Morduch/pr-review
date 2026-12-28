@@ -9,6 +9,7 @@ import { Btn, Group, Label, Pill, Row, showToast, type Tone, Trouble } from '../
 import { BugSkills } from './BugSkills'
 import { MachineItem, useMachineStates } from './MachineItem'
 import { Field, FormSheet, saveOr } from './parts'
+import { TeamSkills } from './TeamSkills'
 
 const stateOf = (load: MachineLoad | undefined): { tone: Tone; text: string } =>
   !load ? { tone: 'waiting', text: 'checking' } : !load.reachable ? { tone: 'stopped', text: 'no answer' } : isReady(load) ? { tone: 'done', text: 'ready' } : { tone: 'you', text: 'not ready' }
@@ -184,6 +185,7 @@ export const Machines = () => {
       </Group>
       <Trouble error={states.error} />
       <p className="sf-muted">When a machine does not answer, its work waits until it is back, and new work goes to the others. You can also move the work: another machine takes what is on GitHub, and what was not pushed is done again.</p>
+      <TeamSkills />
       {machines.machines.length > 1 && (
         <>
           <Label>Alerts</Label>
