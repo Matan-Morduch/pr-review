@@ -259,6 +259,16 @@ export interface PreviewTest {
   conflictFix?: ConflictFix | null
   // The job that made its two videos, and the commit they show. An empty job: the PR was merged or closed before they could start.
   videos?: { job: string; sha: string } | null
+  // What a pushed fix waits for before it is tested again.
+  retest?: RetestWait | null
+}
+
+export interface RetestWait {
+  sha: string
+  since: string
+  check: Check
+  // It does not go on by itself.
+  stuck: boolean
 }
 
 export interface ConflictFix {
@@ -276,7 +286,11 @@ export const conflictFixShown = (test: PreviewTest, runningNow: boolean): Confli
   const fix = test.conflictFix
   if (!test.mine) return null
   if (fix?.state === 'running' && runningNow) return { show: 'running', run: fix.run }
-  if ((test.phase !== 'waiting' && test.phase !== 'blocked') || !isConflict(test.checks)) return null
+  if (test.phase === 'testing') {
+    if (!test.retest?.check.conflict) return null
+    // A conflict that was fixed before this fix is another one.
+    if (fix && fix.at < test.retest.since) return { show: 'offer' }
+  } else if ((test.phase !== 'waiting' && test.phase !== 'blocked') || !isConflict(test.checks)) return null
   if (fix?.state === 'running') return { show: 'failed', note: 'Claude ended without an answer. Test again.', run: fix.run }
   if (fix) return { show: fix.state, note: fix.note, run: fix.run }
   return { show: 'offer' }
@@ -342,6 +356,19 @@ export const caseLineRule = (ids: string): string =>
 // setup: the environment kept the run from testing it (no Backoffice token, a flag it could not open, a failed login). Never a bug to fix in the PR.
 export type LineState = 'grey' | 'green' | 'red' | 'yellow' | 'setup' | 'not-a-bug'
 
+export interface LineFix {
+  job: string
+  stage: 'fixing' | 'pushed' | 'retesting' | 'retested' | 'failed'
+  commit: string
+  at: string
+  doneAt: string | null
+  // The run that tests it again.
+  retest: string | null
+  retestAt: string | null
+  retestDoneAt: string | null
+  retestFailed: boolean
+}
+
 export interface Line {
   id: string
   title: string
@@ -351,7 +378,7 @@ export interface Line {
   // The run whose pictures belong to this line.
   jobId: string | null
   media: Media[]
-  fix: { job: string; stage: 'fixing' | 'pushed' | 'retesting' | 'retested' | 'failed'; commit: string; at: string } | null
+  fix: LineFix | null
   added: boolean
 }
 
@@ -381,6 +408,8 @@ const bugsByCase = (result: Record<string, unknown> | null): Map<string, Devtest
 }
 
 export const fixCommitOf = (job: Pick<PreviewJob, 'state' | 'result'>): string => (job.state === 'done' && job.result?.pushed === true ? text(job.result.commit) : '')
+
+const waitNote = (wait: RetestWait | null | undefined): string => (wait?.stuck ? `fixed · not tested again: ${wait.check.conflict ? 'merge conflicts' : 'no new preview'}` : 'fixed · waiting for the new preview')
 
 export const linesOf = (test: PreviewTest, jobs: readonly PreviewJob[]): Line[] => {
   const byId = new Map(jobs.map((job) => [job.id, job]))
@@ -424,12 +453,14 @@ export const linesOf = (test: PreviewTest, jobs: readonly PreviewJob[]): Line[] 
     const commit = fixCommitOf(job)
     const doneAt = job.finishedAt ?? job.createdAt
     const after = runs.find((run) => run.createdAt > doneAt && run.input.only?.split('\n').some((entry) => entry.startsWith(`${fix.case}:`)))
-    const bugAgain = after ? lines.get(fix.case) : null
-    if (isBusy(job)) put(fix.case, { state: 'yellow', note: 'fixing in this PR…', fix: { job: job.id, stage: 'fixing', commit: '', at: fix.at } })
-    else if (!commit) put(fix.case, { state: 'red', note: `The fix did not go through: ${text(job.result?.summary) || (job.answer ?? '').split('\n')[0] || 'no commit was pushed'}`.slice(0, 300), fix: { job: job.id, stage: 'failed', commit: '', at: fix.at } })
-    else if (!after) put(fix.case, { state: 'yellow', note: 'fix pushed · retesting when the preview updates', fix: { job: job.id, stage: 'pushed', commit, at: fix.at } })
-    else if (isBusy(after) && bugAgain?.state !== 'green' && bugAgain?.state !== 'red') put(fix.case, { state: 'yellow', note: 'retesting', fix: { job: job.id, stage: 'retesting', commit, at: fix.at } })
-    else put(fix.case, { fix: { job: job.id, stage: 'retested', commit, at: fix.at } })
+    const told = (stage: LineFix['stage']): LineFix => ({ job: job.id, stage, commit, at: fix.at, doneAt: job.finishedAt, retest: after?.id ?? null, retestAt: after?.createdAt ?? null, retestDoneAt: after?.finishedAt ?? null, retestFailed: after?.state === 'failed' })
+    // The run says nothing about this case yet: what the line shows is still the old result.
+    const isUnsaid = after !== undefined && isBusy(after) && !after.live?.passed.includes(fix.case) && after.live?.bugs[fix.case] === undefined && after.live?.setup?.[fix.case] === undefined
+    if (isBusy(job)) put(fix.case, { state: 'yellow', note: 'fixing in this PR…', fix: told('fixing') })
+    else if (!commit) put(fix.case, { state: 'red', note: `The fix did not go through: ${text(job.result?.summary) || (job.answer ?? '').split('\n')[0] || 'no commit was pushed'}`.slice(0, 300), fix: told('failed') })
+    else if (!after) put(fix.case, { state: 'yellow', note: waitNote(test.retest), fix: told('pushed') })
+    else if (isUnsaid) put(fix.case, { state: 'yellow', note: 'retesting', fix: told('retesting') })
+    else put(fix.case, { fix: told('retested') })
   }
   for (const id of test.notBug) {
     const line = lines.get(id)
@@ -478,7 +509,11 @@ export const scoreOf = (lines: readonly Line[]): string => {
   const count = (state: LineState) => lines.filter((line) => line.state === state).length
   const bugs = count('red')
   const setup = count('setup')
-  return [`${count('green')} of ${lines.length} pass`, bugs > 0 ? `${bugs} bug${bugs === 1 ? '' : 's'}` : '', setup > 0 ? `${setup} setup problem${setup === 1 ? '' : 's'}` : '', count('yellow') > 0 ? `${count('yellow')} retesting` : '', count('not-a-bug') > 0 ? `${count('not-a-bug')} not a bug` : ''].filter(Boolean).join(' · ')
+  const fixing = lines.filter((line) => line.state === 'yellow' && line.fix?.stage === 'fixing').length
+  const pushed = lines.filter((line) => line.state === 'yellow' && line.fix?.stage === 'pushed').length
+  const again = count('yellow') - fixing - pushed
+  const yellow = [fixing > 0 ? `${fixing} being fixed` : '', pushed > 0 ? `${pushed} fixed, not tested again yet` : '', again > 0 ? `${again} retesting` : '']
+  return [`${count('green')} of ${lines.length} pass`, bugs > 0 ? `${bugs} bug${bugs === 1 ? '' : 's'}` : '', setup > 0 ? `${setup} setup problem${setup === 1 ? '' : 's'}` : '', ...yellow, count('not-a-bug') > 0 ? `${count('not-a-bug')} not a bug` : ''].filter(Boolean).join(' · ')
 }
 
 export const PREVIEW_TEST: JobKind = 'preview-test'

@@ -44,6 +44,7 @@ import {
   waitingSinceAfter,
   withFoundMedia,
 } from '../src/hub/previewTest.ts'
+import { fixProgressOf, retestWaitAfter } from '../src/hub/fixProgress.ts'
 import { videoRequest, type VideosShown, videosShown, videosStartNow } from '../src/hub/previewVideos.ts'
 import { parseFixAnswer } from '../src/hub/mergeDecision.ts'
 import { formatPrRef, type PrRef } from '../src/lib/prRef.ts'
@@ -275,7 +276,7 @@ const startRun = async (test: PreviewTest, sha: string, request = runRequest(tes
   await stopVideos(test)
   const job = await addJob(test.ticket, request, by, test.auto ? 'preview-test' : undefined)
   if (!job) throw new HttpError(409, 'The preview test could not start')
-  await changeTest(test.pr, (before) => ({ ...before, phase: 'testing', testedSha: request.input.sha ?? sha, runs: before.runs.includes(job.id) ? before.runs : [...before.runs, job.id], waitingSince: null }))
+  await changeTest(test.pr, (before) => ({ ...before, phase: 'testing', testedSha: request.input.sha ?? sha, runs: before.runs.includes(job.id) ? before.runs : [...before.runs, job.id], waitingSince: null, retest: null }))
   if (test.auto && !request.input.only) await noteRun({ project: test.ticket, action: 'preview-test', key: `preview-test:${test.pr}:${sha}`, run: `job:${job.id}`, text: `Autopilot started: Test #${test.number} on its preview`, subject: `#${test.number}` })
   void pump(test.ticket).catch((error: unknown) => console.error(`[pr-review] the preview dev test of ${test.pr} could not start`, error))
 }
@@ -481,7 +482,7 @@ export const viewOf = async (ref: PrRef) => {
   const [stored, comment, files] = await Promise.all([read(), previewComment(ref).catch(() => null), filesOfPr(ref)])
   const test = stored.tests[key] ?? null
   const base = { offered: offersPreviewTest(repoOf(ref), comment, files), url: comment?.url ?? null }
-  if (!test) return { ...base, soon: base.offered ? await soonOf(ref).catch(() => null) : null, test: null, lines: [], removed: [], working: false, mergeEnabled: false, score: '', runs: [], conflictFix: null, videos: null }
+  if (!test) return { ...base, soon: base.offered ? await soonOf(ref).catch(() => null) : null, test: null, lines: [], removed: [], working: false, mergeEnabled: false, score: '', runs: [], conflictFix: null, videos: null, progress: null }
   const jobs = await jobsOf(test)
   const finished = jobs.filter((job) => test.runs.includes(job.id) && job.state === 'done')
   const found = Object.fromEntries(await Promise.all(finished.map(async (job) => [job.id, await mediaFilesOf(job.id)] as const)))
@@ -492,7 +493,8 @@ export const viewOf = async (ref: PrRef) => {
   const video = await videoJobOf(test)
   const videos: VideosShown | null = preparing.has(test.pr) ? { state: 'making', job: '' } : videosShown(test, video, video?.state === 'done' ? await mediaFilesOf(video.id) : [], working)
   const runs = test.runs.flatMap((id) => jobs.filter((job) => job.id === id)).map((job) => ({ id: job.id, state: job.state, sha: job.input.sha ?? '', retest: Boolean(job.input.only), runUrl: typeof job.result?.runUrl === 'string' ? job.result.runUrl : '', failure: job.state === 'failed' ? (job.answer ?? '').split('\n')[0].slice(0, 200) : '' }))
-  return { ...base, soon: null, test, lines, removed: every.filter((line) => test.removed.includes(line.id)).map((line) => ({ id: line.id, title: line.title })), working, mergeEnabled: test.phase === 'testing' && mergeEnabled(lines, working), score: scoreOf(lines), runs, conflictFix: conflictFixShown(test, resolving), videos }
+  const conflictFix = conflictFixShown(test, resolving)
+  return { ...base, soon: null, test, lines, removed: every.filter((line) => test.removed.includes(line.id)).map((line) => ({ id: line.id, title: line.title })), working, mergeEnabled: test.phase === 'testing' && mergeEnabled(lines, working), score: scoreOf(lines), runs, conflictFix, videos, progress: test.phase === 'testing' ? fixProgressOf(test, lines, conflictFix) : null }
 }
 
 // Every 30 s: a test waiting for its preview starts once the preview runs the head commit; after a pushed fix the retest starts by itself.
@@ -517,6 +519,10 @@ const tick = async () => {
       if (test.phase === 'testing') {
         const retest = retestRequest(test, await jobsOf(test), { state, headSha: pr.head.sha })
         if (retest) await startRun(test, pr.head.sha, retest, 'app')
+        else if (state !== 'current') {
+          const wait = retestWaitAfter(test.retest, { state, sha: pr.head.sha, pr: await prFacts(test.repo, test.number, pr, state) }, Date.now())
+          if (JSON.stringify(wait) !== JSON.stringify(test.retest)) await changeTest(test.pr, (before) => ({ ...before, retest: wait }))
+        }
         continue
       }
       const decided = previewDecision(state, pr.head.sha, test.waitingSince, Date.now(), await prFacts(test.repo, test.number, pr, state))

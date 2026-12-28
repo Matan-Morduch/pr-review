@@ -1,7 +1,7 @@
 import type { Candidate } from '../factory/autopilotWork'
 import type { PreReviewFact } from '../factory/inboxTypes'
 import type { HubPr, HubProject } from './hub'
-import { blockedByConflict, isWorking, type Line, linesOf, PREVIEW_REPO, type PreviewJob, type PreviewTest } from './previewTest'
+import { blockedByConflict, type ConflictFixShown, isWorking, type Line, linesOf, PREVIEW_REPO, type PreviewJob, type PreviewTest } from './previewTest'
 
 // The preview test that starts by itself: after Claude's first check, before you review.
 
@@ -49,7 +49,7 @@ export const isOnHead = (test: Pick<PreviewTest, 'testedSha'> | undefined, headS
 export const isOldTest = (view: { test: Pick<PreviewTest, 'testedSha' | 'phase'> | null; lines: readonly Pick<Line, 'state'>[]; working: boolean }, headSha: string): boolean =>
   view.test !== null && view.test.phase === 'testing' && !view.working && !isOnHead(view.test, headSha) && !view.lines.some((line) => line.state === 'yellow')
 
-type TabView = { test: PreviewTest | null; lines: readonly Pick<Line, 'state'>[]; working: boolean; mergeEnabled: boolean }
+type TabView = { test: PreviewTest | null; lines: readonly (Pick<Line, 'state'> & Partial<Pick<Line, 'fix'>>)[]; working: boolean; mergeEnabled: boolean; conflictFix?: ConflictFixShown | null }
 
 export const bugsOf = (view: Pick<TabView, 'lines'>): string | null => {
   const bugs = view.lines.filter((line) => line.state === 'red').length
@@ -59,7 +59,8 @@ export const bugsOf = (view: Pick<TabView, 'lines'>): string | null => {
 /** The name of its tab on the PR page: the result shows on every tab. */
 export const previewTabLabel = (view: TabView, headSha: string): string => {
   const { test } = view
-  const news = !test ? null : view.working ? 'testing' : (bugsOf(view) ?? (test.phase === 'blocked' || blockedByConflict(test) ? 'did not start' : isOldTest(view, headSha) ? 'older commit' : view.mergeEnabled ? 'passed' : null))
+  const isFix = (stage: 'fixing' | 'pushed') => view.lines.some((line) => line.state === 'yellow' && line.fix?.stage === stage)
+  const news = !test ? null : isFix('fixing') ? 'fixing' : view.working ? 'testing' : isFix('pushed') ? (view.conflictFix?.show === 'running' ? 'resolving conflicts' : test.retest?.stuck ? 'stopped' : 'waiting for preview') : (bugsOf(view) ?? (test.phase === 'blocked' || blockedByConflict(test) ? 'did not start' : isOldTest(view, headSha) ? 'older commit' : view.mergeEnabled ? 'passed' : null))
   return news ? `Preview test · ${news}` : 'Preview test'
 }
 
@@ -137,6 +138,7 @@ const resultOf = ({ test, jobs }: Tested, now: number): PreviewFact => {
   const lines = linesOf(test, jobs)
   const count = (state: Line['state']) => lines.filter((line) => line.state === state).length
   const last = jobs.reduce((latest, job) => (job.createdAt > latest ? job.createdAt : latest), test.startedAt)
+  if (test.retest?.stuck && !isWorking(test, jobs) && lines.some((line) => line.fix?.stage === 'pushed')) return untested(test.retest.check.conflict ? 'fixed, but it has merge conflicts' : 'fixed, but its new preview was not built')
   const isMoving = isWorking(test, jobs) || count('yellow') > 0 || test.phase === 'checking' || (test.phase === 'waiting' && !blockedByConflict(test))
   if (isMoving) return now - Date.parse(last) > HOLD_MS ? untested('the test still runs') : { state: 'running', note: count('yellow') > 0 ? 'Claude fixes what the test found' : test.phase === 'waiting' ? 'waits for its preview' : 'Claude tests it on its preview' }
   if (blockedByConflict(test)) return untested('it has merge conflicts')

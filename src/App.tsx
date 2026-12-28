@@ -16,6 +16,7 @@ import { OrderHistory } from './components/OrderHistory'
 import { prFactsOf } from './factory/prFacts'
 import { FROM_FIRST_CHECK } from './factory/review/preReview'
 import { usePreReview, usePreReviewNotice } from './factory/review/PreReviewNote'
+import { fixNotice } from './factory/review/FixProgressBar'
 import { NoPreviewTest, previewBugs, previewOffer, PreviewTestCard, usePreviewTest } from './factory/review/PreviewTestCard'
 import { isOldTest, previewTabLabel } from './hub/autoPreview'
 import { mergeStageOf } from './hub/previewTest'
@@ -1697,6 +1698,7 @@ export const App = () => {
   const hasPreviewTab = tab === 'preview' || ((offer.review || offer.end === 'merged') && (previewOffered || previewTest.view?.test != null))
   const previewNotice = previewOffer({ control: previewTest, mine: isMine, onMerge: approveAndMerge, merge: prFacts ? mergeStageOf(prFacts) : null, onStart: testOnPreview })
   const previewBugsNotice = tab === 'preview' ? null : previewBugs({ control: previewTest, starting: barState?.id !== 'ready-to-send' && (barState?.id !== 'in-review' || readProgress.share === 0), onOpen: () => switchTab('preview') })
+  const previewFixNotice = tab === 'preview' ? null : fixNotice(previewTest.view?.progress, () => switchTab('preview'))
   // What went wrong on this page leads the strip, whatever state the PR is in.
   const failure = (id: string, label: string, sub: string, actions: Notice['actions'] = []): Notice => ({ id, label, sub, actions, shape: 'stopped', leadsFrom: 'machine-down' })
   const failures: Notice[] = [
@@ -1732,6 +1734,7 @@ export const App = () => {
               },
             ]
           : []),
+        ...(previewFixNotice && offer.review ? [previewFixNotice] : []),
         ...(previewBugsNotice && offer.review ? [previewBugsNotice] : []),
         ...(preReviewNotice && offer.review ? [preReviewNotice] : []),
         ...(builderProblems.length > 0

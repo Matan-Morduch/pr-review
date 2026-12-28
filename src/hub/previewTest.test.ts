@@ -288,7 +288,7 @@ describe('the list: one line per change, its colour', () => {
     const fixing = linesOf(test({ fixes: [{ case: 'TC-004', job: 'f1', at: at(50) }] }), [job('r1'), fixJob({ state: 'running', finishedAt: null, result: null })])
     expect(fixing[3]).toMatchObject({ state: 'yellow', note: 'fixing in this PR…', fix: { stage: 'fixing' } })
     const pushed = linesOf(test({ fixes: [{ case: 'TC-004', job: 'f1', at: at(50) }] }), [job('r1'), fixJob()])
-    expect(pushed[3]).toMatchObject({ state: 'yellow', note: 'fix pushed · retesting when the preview updates', fix: { stage: 'pushed', commit: FIXED } })
+    expect(pushed[3]).toMatchObject({ state: 'yellow', note: 'fixed · waiting for the new preview', fix: { stage: 'pushed', commit: FIXED } })
     const retest = job('r2', { state: 'running', createdAt: at(10), finishedAt: null, result: null, input: { only: 'TC-004: A pending contact cannot be deleted\nTC-002: Pending badge', sha: FIXED }, live: liveCases(['[case:TC-004] A pending contact cannot be deleted\n[case:TC-002] Pending badge']) })
     const retesting = linesOf(test({ runs: ['r1', 'r2'], fixes: [{ case: 'TC-004', job: 'f1', at: at(50) }] }), [job('r1'), fixJob(), retest])
     expect(retesting[3]).toMatchObject({ state: 'yellow', note: 'retesting' })

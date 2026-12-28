@@ -10,8 +10,11 @@ import { closeDraft, draftId, draftText, openDraft, writeDraft } from '../../lib
 import { useTopic } from '../../lib/stream/useTopic'
 import type { Notice } from '../../components/pr/StateBar'
 import { call } from '../shell/api'
-import { Btn, LinkBtn, Mark } from '../ui/kit'
+import { Btn, Mark } from '../ui/kit'
 import type { VideosShown } from '../../hub/previewVideos'
+import type { FixProgress } from '../../hub/fixProgress'
+import { ConflictFix } from './ConflictFix'
+import { FixProgressBar } from './FixProgressBar'
 import { PreviewPictures } from './PreviewPictures'
 import { PreviewVideos } from './PreviewVideos'
 import './previewTest.css'
@@ -30,6 +33,7 @@ export interface PreviewView {
   runs: { id: string; state: string; sha: string; retest: boolean; runUrl: string; failure: string }[]
   conflictFix: ConflictFixShown | null
   videos: VideosShown | null
+  progress: FixProgress | null
 }
 
 export interface PreviewControl {
@@ -61,30 +65,6 @@ export const usePreviewTest = (refKey: string | null): PreviewControl => {
 }
 
 const STATE_WORDS: Record<Line['state'], string> = { grey: 'not tested yet', green: 'passed', red: 'bug', yellow: 'retesting', setup: 'setup problem', 'not-a-bug': 'not a bug' }
-
-const runLink = (run: string) => `?at=activity&run=${encodeURIComponent(run)}`
-
-const FIX_HINT = 'Claude brings the base branch into this PR and resolves the conflicts, without changing what the PR does. The test starts by itself once the preview is built.'
-
-const ConflictFix = ({ shown, fix }: { shown: ConflictFixShown; fix: () => unknown }) => {
-  if (shown.show === 'running')
-    return (
-      <span className="pt-conflict-fix">
-        <em>Claude is resolving the conflicts…</em> <LinkBtn look="ghost" href={runLink(shown.run)}>Watch</LinkBtn>
-      </span>
-    )
-  return (
-    <span className="pt-conflict-fix">
-      {shown.show !== 'offer' && <em className={shown.show === 'failed' ? 'pt-warn' : undefined}>{shown.note}</em>}
-      {shown.show !== 'offer' && <LinkBtn look="ghost" href={runLink(shown.run)}>Open the run</LinkBtn>}
-      {shown.show !== 'pushed' && (
-        <Btn title={FIX_HINT} onClick={fix}>
-          {shown.show === 'failed' ? 'Try again with Claude' : 'Fix conflicts with Claude'}
-        </Btn>
-      )}
-    </span>
-  )
-}
 
 const CheckRow = ({ check, anyway, conflictFix }: { check: Check; anyway?: () => unknown; conflictFix?: { shown: ConflictFixShown; fix: () => unknown } }) => (
   <li className={check.skipped ? 'pt-check skipped' : check.ok ? 'pt-check ok' : 'pt-check'}>
@@ -180,8 +160,13 @@ const LineRow = ({ line, test, working, edit, control, onAddToReview, asked }: L
         )}
         {line.state === 'yellow' && line.fix && (
           <p>
-            You clicked Fix at {new Date(line.fix.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.
-            {line.fix.commit ? ` Commit ${line.fix.commit.slice(0, 7)} is pushed to the PR. Waiting for the preview to run it, then this case runs again by itself.` : ' Claude is committing the fix to this PR’s branch.'}
+            {line.fix.stage === 'fixing'
+              ? 'Claude is committing the fix to this PR’s branch.'
+              : line.fix.stage === 'retesting'
+                ? 'Claude is testing this case again now.'
+                : test.retest?.stuck
+                  ? `The fix is in commit ${line.fix.commit.slice(0, 7)}. It is not tested again yet: the box at the top says why.`
+                  : `The fix is in commit ${line.fix.commit.slice(0, 7)}. GitHub builds a new preview, then this case runs again by itself.`}
           </p>
         )}
         {line.state === 'green' && line.note && <p>{line.note}</p>}
@@ -378,6 +363,7 @@ export const PreviewTestCard = ({ refKey, control, mine, onMerge, merge, headSha
       )}
       {stale && <p className="pt-warn">New commits came after this test. Test again to be sure, or merge anyway.</p>}
       {last?.failure && !view.working && <p className="pt-warn">The test could not finish: {last.failure}</p>}
+      {view.progress && <FixProgressBar progress={view.progress} conflictFix={view.conflictFix} onFixConflicts={actions.edit ? () => control.post('/fix-conflicts', {}) : null} />}
       <PreviewVideos shown={view.videos} canMake={actions.edit && !stale && !view.working} onMake={() => control.post('/videos', {})} onStop={() => control.post('/stop-videos', {})} />
       <PreviewPictures pictures={galleryOf(view.lines)} />
       {view.lines.length === 0 && view.working && test.phase === 'testing' && <p className="sf-muted">Claude is writing the list of what it tests…</p>}

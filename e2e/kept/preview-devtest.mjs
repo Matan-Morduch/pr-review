@@ -34,6 +34,7 @@ answers([
   { match: 'Fix one bug that the dev test found on the preview of pull request #15416', text: json('Fixed and pushed.', { pushed: true, commit: '8be01d4'.padEnd(40, 'd'), summary: 'The row menu hides Delete for a pending contact.', tested: 'yarn jest ContactsList', worktree: '/home/x/pr-review-work/preview-fix/pr-15416' }), push: { number: 15416, name: 'fix-tc-003', files: frontend('RowMenu') }, delayMs: 500 },
   { match: 'This is a retest after a fix.*pull request #15416|pull request #15416.*This is a retest after a fix', tools: [{ text: caseLines([CASES[2], CASES[1]]) }], stepMs: 200, delayMs: 3000, text: json('All green.', { branch: 'devtest/preview-15416', runUrl: 'https://github.com/anchor-g/playwright-e2e/actions/runs/2', video: '', passed: 2, failed: 0, reachable: true, cases: [{ ...CASES[2], passed: true, note: '' }, CASES[1]], bugs: [], questions: [], setup: '' }) },
   { match: 'Dev test pull request #15416', tools: [{ text: `Reading the diff.\n${caseLines(CASES)}` }, { text: '[case-pass:TC-001]' }], stepMs: 300, delayMs: 5000, text: json('One bug.', { branch: 'devtest/preview-15416', runUrl: 'https://github.com/anchor-g/playwright-e2e/actions/runs/1', video: '', passed: 2, failed: 1, reachable: true, cases: CASES, bugs: [BUG], questions: [], setup: 'QA Vendor 4411' }) },
+  { match: '^This is the preview dev test of the PR review app\\. PR #15416 ', text: json('Merged master in.', { result: 'pushed', logicChanged: false, summary: 'Kept both menus.' }), push: { number: 15416, name: 'merge-master', set: { mergeable: 'MERGEABLE' }, files: frontend('RowMenu') }, delayMs: 2500 },
   { match: '^This is the preview dev test of the PR review app\\. PR #15431 ', text: json('Merged master in.', { result: 'pushed', logicChanged: false, summary: 'Kept both role filters.' }), push: { number: 15431, name: 'merge-master', set: { mergeable: 'MERGEABLE' }, files: frontend('RolesFilter') }, delayMs: 2500 },
   { match: '^This is the preview dev test of the PR review app\\. PR #15432 ', text: json('Stopped.', { result: 'stopped', logicChanged: false, summary: 'Both sides rewrote the roles query.' }), delayMs: 300 },
   { match: 'Dev test pull request #15431', text: json('All green.', { branch: 'devtest/preview-15431', runUrl: '', video: '', passed: 1, failed: 0, reachable: true, cases: [{ id: 'TC-001', title: 'Roles filter keeps Owner', passed: true, note: '' }], bugs: [], questions: [], setup: '' }) },
@@ -48,6 +49,7 @@ answers([
 const { page, scene, see, go, api, tick, finish } = await startFlow('kept-preview-devtest')
 const card = page.getByRole('region', { name: 'Preview test' })
 const list = card.getByRole('list', { name: 'What it tests' })
+const progress = card.getByRole('status', { name: 'Progress of the fix' })
 const line = (title) => list.locator('details', { hasText: title })
 const is = (found, wanted, what) => {
   if (found !== wanted) throw new Error(`${what}: expected ${wanted}, found ${found}`)
@@ -199,15 +201,51 @@ await scene('Also test… and Remove change the list for the next run', async ()
 await scene('Fix it in this PR: one commit on its branch, the line turns yellow until the preview runs it', async () => {
   changeWorld((world) => Object.assign(world.prs.find((pr) => pr.number === 15416), { previewRuns: [{ sha: HEAD, status: 'completed', conclusion: 'success' }] }))
   await line('A pending contact cannot be deleted').getByRole('button', { name: 'Fix it in this PR' }).click()
-  await until('the fix pushed', async () => (await line('A pending contact cannot be deleted').innerText()).includes('fix pushed · retesting when the preview updates'), 30_000)
+  await until('the fix pushed', async () => (await line('A pending contact cannot be deleted').innerText()).includes('fixed · waiting for the new preview'), 30_000)
   is(await line('A pending contact cannot be deleted').getAttribute('class'), 'pt-line yellow', 'the fixed line')
   const fix = outward().filter((entry) => entry.to === 'claude' && /Fix one bug that the dev test found/.test(entry.prompt))
   is(fix.length, 1, 'fix runs')
   for (const words of ['[ANCR-5737] summary', 'Never pass --no-verify', 'push-pr-branch.cjs', 'ancr-5737-f1-pending-contacts']) if (!fix[0].prompt.includes(words)) throw new Error(`The fix prompt lacks ${words}`)
+  await progress.getByText('Fixed. Waiting for the new preview').waitFor()
+  // GitHub builds no preview for a PR with merge conflicts, so waiting would never end.
+  changeWorld((world) => Object.assign(world.prs.find((pr) => pr.number === 15416), { mergeable: 'CONFLICTING' }))
   await tick('preview-tests')
-  await page.waitForTimeout(1000)
+  await progress.getByText('Fixed, but not tested again: merge conflicts').waitFor({ timeout: 15_000 })
+  await progress.getByRole('button', { name: 'Fix conflicts with Claude' }).waitFor()
+  await see('fixed · not tested again: merge conflicts', line('A pending contact cannot be deleted'))
+  const size = page.viewportSize()
+  await page.setViewportSize({ width: size.width, height: 460 })
+  await card.locator('footer').scrollIntoViewIfNeeded()
+  await page.mouse.move(700, 300)
+  await page.mouse.wheel(0, 2000)
+  await page.waitForTimeout(300)
+  const top = await progress.evaluate((node) => ({ top: node.getBoundingClientRect().top, seen: node.contains(document.elementFromPoint(node.getBoundingClientRect().left + 60, node.getBoundingClientRect().top + 30)) }))
+  if (top.top < 0 || !top.seen) throw new Error(`The progress of the fix scrolled away: ${JSON.stringify(top)}`)
+  await page.screenshot({ path: path.join(process.env.TMPDIR ?? '/tmp', 'pr-review-shots', 'fix-progress-scrolled.png') })
+  await page.setViewportSize(size)
+  await page.getByRole('radio', { name: 'Preview test · stopped' }).or(page.getByRole('tab', { name: 'Preview test · stopped' })).or(page.getByRole('button', { name: 'Preview test · stopped' })).first().waitFor()
   is((await view(15416)).test.runs.length, 1, 'runs while the preview still shows the old commit')
   is(await merge.isDisabled(), true, 'Merge with a fix waiting')
+})
+
+await scene('On the other tabs the bar says that the fix is stopped, and takes you there', async () => {
+  await go('/?pr=15416&tab=changes')
+  await openList()
+  await page.getByText('Fixed, but not tested again: merge conflicts').first().waitFor()
+  await page.getByRole('button', { name: 'See where it is' }).first().click()
+  await progress.waitFor()
+})
+
+await scene('Fix conflicts with Claude works there too, and then it goes on by itself', async () => {
+  execFileSync('git', ['-C', path.join(process.env.E2E_SANDBOX, 'origin', 'anchor-g', 'mono'), 'branch', '-f', 'ancr-5737-f1-pending-contacts', 'master'])
+  await progress.getByRole('button', { name: 'Fix conflicts with Claude' }).click()
+  await progress.getByText('Fixed. Claude is resolving merge conflicts').waitFor({ timeout: 10_000 })
+  await progress.getByRole('link', { name: 'Watch' }).waitFor()
+  await until('the conflict fix pushed', async () => (await view(15416)).test.conflictFix?.state === 'pushed', 30_000)
+  await tick('preview-tests')
+  await progress.getByText('Fixed. Waiting for the new preview').waitFor({ timeout: 15_000 })
+  await until('no conflict any more', async () => (await view(15416)).test.retest?.stuck === false, 15_000)
+  is((await view(15416)).test.runs.length, 1, 'runs before the new preview')
 })
 
 await scene('Once the preview runs the fix commit, the fixed line and the green ones run again by themselves', async () => {
@@ -221,8 +259,10 @@ await scene('Once the preview runs the fix commit, the fixed line and the green 
   const retest = retests()
   is(retest.length, 1, 'retests started by the app')
   if (!/TC-003: A pending contact cannot be deleted/.test(retest[0].prompt) || !/TC-002/.test(retest[0].prompt)) throw new Error('the retest is not the fixed line plus the green ones')
+  await progress.getByText('Testing the fix again').waitFor({ timeout: 10_000 })
   await until('the line is green after the retest', async () => (await line('A pending contact cannot be deleted').getAttribute('class')) === 'pt-line green', 40_000)
   await see('3 of 3 pass', card)
+  await progress.getByText('Fixed, tested again, and it works').waitFor()
 })
 
 await scene('Merge is enabled when every line is green, and it is the merge queue on your click', async () => {
