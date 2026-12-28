@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { type JobView, requestJob } from '../../api'
 import { bugSubject, isTestRepo, mediaUrl } from '../../hub/devtest'
 import type { JobRequest } from '../../hub/jobs'
-import { E2E_REPO, type E2eBug, e2eBugTicket, e2eBugView, type E2eBugView, type E2eFix, e2eFixRequest, e2eFlowOf, e2eMachineNeed, type E2eReadiness, e2eStartInput, e2eStartNeeds, type E2eStartNeeds, type E2eTarget, e2eTargetOf, isE2eKind, parseE2eRun, parseE2eShip, prNumberOf, type TestidAsk } from '../../hub/featureE2e'
+import { E2E_REPO, type E2eBug, type E2eCase, e2eBugTicket, e2eBugView, type E2eBugView, type E2eFix, e2eFixRequest, e2eFlowOf, e2eMachineNeed, e2ePrOf, type E2eReadiness, e2eStartInput, e2eStartNeeds, type E2eStartNeeds, type E2eTarget, e2eTargetOf, isE2eKind, parseE2eRun, parseE2eShip, prNumberOf, type TestidAsk, type Verdict } from '../../hub/featureE2e'
 import type { Rollout, BugTicket } from '../../hub/automation'
 import { e2eHeadline, type E2eProgress, e2eProgressOf, withoutE2eTag } from '../../hub/e2eProgress'
 import { MarkdownDoc } from '../../components/Markdown'
@@ -24,7 +24,7 @@ const took = (job: JobView) => {
   return spent >= 60 ? `${Math.floor(spent / 60)}h ${String(spent % 60).padStart(2, '0')}m` : spent > 0 ? `${spent} min` : ''
 }
 
-export const RUN_ROW = { title: 'End-to-end tests of the feature', detail: 'tests that stay in playwright-e2e · run in CI on demo · stops at the results and again before anything goes out · about 2 to 4 hours' }
+export const RUN_ROW = { title: 'End-to-end tests of the feature', detail: 'tests that stay in playwright-e2e · opens a draft PR with all of them · runs them in CI on demo · stops at the results · about 2 to 4 hours' }
 
 /* ---------- the one click ---------- */
 
@@ -275,41 +275,80 @@ const BugEdit = ({ project, keep, request, act, onClose }: { project: string; ke
   )
 }
 
+const VERDICT: Record<Verdict, { word: string; tone: 'done' | 'stopped' | 'waiting' | 'you' }> = {
+  pass: { word: 'passed', tone: 'done' },
+  'product bug': { word: 'product bug', tone: 'stopped' },
+  'test bug': { word: 'test problem', tone: 'you' },
+  env: { word: 'demo problem', tone: 'you' },
+  flaky: { word: 'sometimes fails', tone: 'waiting' },
+  'spec question': { word: 'question', tone: 'you' },
+  blocked: { word: 'not run', tone: 'waiting' },
+}
+
+const TestCases = ({ cases }: { cases: readonly E2eCase[] }) => {
+  const counts = Object.entries(VERDICT).flatMap(([verdict, { word }]) => {
+    const count = cases.filter((one) => one.verdict === verdict).length
+    return count > 0 ? [`${count} ${word}`] : []
+  })
+  return (
+    <details>
+      <summary>
+        {plural(cases.length, 'test case')} · <span className="sf-muted">{counts.join(' · ')}</span>
+      </summary>
+      <ul className="sf-group" aria-label="The test cases">
+        {cases.map((one) => (
+          <Row key={one.id} lead={<Pill tone={VERDICT[one.verdict].tone}>{VERDICT[one.verdict].word}</Pill>} title={`${one.id} ${one.title}`} detail={one.note} />
+        ))}
+      </ul>
+    </details>
+  )
+}
+
+const DraftLink = ({ url }: { url: string }) => (
+  <a className="sf-btn" href={url} target="_blank" rel="noreferrer">
+    Draft PR #{prNumberOf(url)}
+  </a>
+)
+
 const ShipSheet = ({ project, job, act, onClose }: { project: string; job: JobView; act: Act; onClose: () => void }) => {
   const run = parseE2eRun(job.result)
+  const draft = e2ePrOf(job)
   const [pr, setPr] = useState(true)
   const [ci, setCi] = useState(true)
   const [comment, setComment] = useState(true)
   const ship = () => act(() => requestJob(project, { kind: 'e2e-ship', subject: project, input: { from: job.id, pr: pr ? 'yes' : 'no', ci: ci ? 'yes' : 'no', comment: pr && comment ? 'yes' : 'no' } })).then(onClose)
   return (
     <Sheet
-      title="Send the tests out"
+      title={draft ? 'Finish the tests' : 'Send the tests out'}
       onClose={onClose}
       actions={
         <>
           <Btn onClick={onClose}>Cancel</Btn>
           <Btn look="primary" onClick={ship} busyText="Starting…">
-            Send out
+            {draft ? 'Finish' : 'Send out'}
           </Btn>
         </>
       }
     >
+      <span>{draft ? `The tests ran, and draft PR #${prNumberOf(draft)} has all of them. No test runs again here. This is the last step before you merge that PR.` : 'The tests ran. No test runs again here. This puts them in a PR.'}</span>
       <span className="sf-muted">{[job.input.branch ? `${job.input.branch} (already pushed)` : '', run?.spec, run ? plural(run.cases.length, 'case') : ''].filter(Boolean).join(' · ')}</span>
       <fieldset className="sf-choices" aria-label="What goes out">
-        <label>
-          <input type="checkbox" checked={pr} onChange={(event) => setPr(event.target.checked)} />
-          <span>Open a draft PR in playwright-e2e</span>
-          <span className="sf-muted">with what failed and why, and the link of the CI run · its checks run once</span>
-        </label>
+        {!draft && (
+          <label>
+            <input type="checkbox" checked={pr} onChange={(event) => setPr(event.target.checked)} />
+            <span>Open a draft PR in playwright-e2e</span>
+            <span className="sf-muted">with what failed and why, and the link of the CI run</span>
+          </label>
+        )}
         <label>
           <input type="checkbox" checked={ci} onChange={(event) => setCi(event.target.checked)} />
-          <span>Let CI run the tests from now on</span>
-          <span className="sf-muted">they run on later pushes to main, or only when somebody starts them if they change shared demo data. Off: CI does not run them.</span>
+          <span>Keep a way to run these tests again later</span>
+          <span className="sf-muted">leaves a CI file: anyone can start all of them on GitHub, for example after a change to the feature. They never start by themselves. One short test of the main flow also joins the nightly run, when one fits. Off: the tests stay in the repo, but CI cannot run them.</span>
         </label>
         <label>
           <input type="checkbox" checked={pr && comment} disabled={!pr} onChange={(event) => setComment(event.target.checked)} />
           <span>Comment on {project}</span>
-          <span className="sf-muted">one comment with the links of the PR, the CI run and the bugs</span>
+          <span className="sf-muted">one comment on the ticket with the links of the PR, the CI run and the bugs</span>
         </label>
       </fieldset>
     </Sheet>
@@ -329,6 +368,7 @@ const GateB = ({ project, job, jobs, merged, rollouts, tracked, act }: { project
   const answers = answersOf(answered)
   const again = () => act(() => requestJob(project, { kind: 'e2e-run', subject: project, input: { from: job.id, answers } }))
   const branch = job.input.branch || 'its branch'
+  const draft = e2ePrOf(job)
   const bugs = run.bugs.map((bug) => {
     const view = e2eBugView({ title: bug.title, dismissed: job.dismissed ?? [], jobs, merged, now: Date.now() })
     return { bug, view, progress: e2eProgressOf({ view, rollouts, jobs, bugs: tracked }) }
@@ -347,7 +387,7 @@ const GateB = ({ project, job, jobs, merged, rollouts, tracked, act }: { project
       <div className="sf-e2e-ci">
         {run.ciUrl ? (
           <>
-            <b>Ran in CI:</b>{' '}
+            <b>Ran in CI (on GitHub, not on a computer of yours):</b>{' '}
             <a href={run.ciUrl} target="_blank" rel="noreferrer">
               {run.ciUrl.replace('https://github.com/', '')}
             </a>
@@ -357,6 +397,7 @@ const GateB = ({ project, job, jobs, merged, rollouts, tracked, act }: { project
           <Problem>No CI run link in the answer: nothing shows that the tests ran in CI. Look at the whole answer under Open.</Problem>
         )}
       </div>
+      {run.cases.length > 0 && <TestCases cases={run.cases} />}
       {canFix && <span className="sf-muted">Create the ticket makes a bug ticket in Linear. Fix it does that too, and Claude opens a draft PR with the fix.</span>}
       {(run.bugs.length > 0 || run.flakyCases.length > 0) && (
         <ul className="sf-group">
@@ -392,16 +433,17 @@ const GateB = ({ project, job, jobs, merged, rollouts, tracked, act }: { project
         </>
       )}
       <div className="sf-card-actions">
-        <span className="sf-muted">{isEarly ? 'The tests are ready to keep. A test of a bug fails until its fix is on demo.' : 'The tests are ready to keep.'}</span>
+        <span className="sf-muted">{`The tests ran${draft ? ' and are in the draft PR' : ''}.${isEarly ? ' A test of a bug fails until its fix is on demo.' : ''}`}</span>
+        {draft && <DraftLink url={draft} />}
         {run.plan?.plan && <Btn onClick={() => setReading(true)}>Open plan</Btn>}
         {answers !== '' && (
           <Btn title="Claude plans, writes and runs the tests in CI again, with your answers. Only this button starts it." onClick={again} busyText="Starting…">
             Run again with my answers
           </Btn>
         )}
-        {!job.seen && <Btn look="ghost" title={`Nothing else happens. The tests stay on the branch ${branch}, and you can send them out later.`} onClick={() => act(() => call('/agents/seen', { id: job.id }))}>Stop here</Btn>}
-        <Btn look={isEarly ? undefined : 'primary'} title={`Puts the tests in playwright-e2e: a draft PR, CI that runs them, and a comment on ${project}. You choose which. It does not fix bugs.`} onClick={() => setShipping(true)}>
-          Send out…
+        {!job.seen && <Btn look="ghost" title={`Nothing else happens. The tests stay ${draft ? `in draft PR #${prNumberOf(draft)}` : `on the branch ${branch}`}, and you can go on later.`} onClick={() => act(() => call('/agents/seen', { id: job.id }))}>Stop here</Btn>}
+        <Btn look={isEarly ? undefined : 'primary'} title={`The last step: ${draft ? '' : 'a draft PR, '}a CI file to run the tests again later, and a comment on ${project}. You choose which. It does not fix bugs.`} onClick={() => setShipping(true)}>
+          {draft ? 'Finish…' : 'Send out…'}
         </Btn>
       </div>
       {reading && <PlanSheet job={job} onClose={() => setReading(false)} />}
@@ -420,7 +462,7 @@ const Shipped = ({ job, jobs }: { job: JobView; jobs: readonly JobView[] }) => {
         <h3>{ship.prUrl ? `End-to-end tests: draft PR #${prNumberOf(ship.prUrl)} in ${E2E_REPO}` : `End-to-end tests on ${ship.branch || 'its branch'}, pushed, no PR`}</h3>
         <span className="sf-muted">{timeAgo(job.finishedAt ?? job.createdAt)}</span>
       </div>
-      <span className="sf-muted">{[ship.lane ? `CI runs them as ${ship.lane}${ship.trigger === 'dispatch' ? ', only when somebody starts them' : ''}` : 'CI does not run them', comment ? `comment on the ticket: ${comment.summary}` : ''].filter(Boolean).join(' · ')}</span>
+      <span className="sf-muted">{[ship.lane ? `CI runs them as ${ship.lane}${ship.trigger === 'dispatch' ? ', only when somebody starts them' : ''}` : 'No CI file: CI cannot run them again', comment ? `comment on the ticket: ${comment.summary}` : ''].filter(Boolean).join(' · ')}</span>
       {ship.secrets.length > 0 && <Problem>{`CI needs secrets that Claude could not check: ${ship.secrets.join(', ')}. Create them yourself before the first run.`}</Problem>}
       <div className="sf-card-actions">
         {ship.runUrl && (
@@ -449,11 +491,12 @@ export const FeatureE2e = ({ project, jobs, merged, rollouts, tracked, act, save
           <h3>{job.title}</h3>
           <span className="sf-muted">{flow.phase === 'working' ? (job.state === 'queued' ? 'waiting for its turn' : (job.steps?.find((step) => step.state === 'now')?.label ?? 'working…')) : job.summary}</span>
         </div>
-        {flow.phase === 'working' && <p className="sf-muted">Claude plans, writes and runs the tests in CI on demo, then stops at the results. Nothing goes to main, Linear or Slack until you say so there.</p>}
+        {flow.phase === 'working' && <p className="sf-muted">Claude plans and writes the tests, opens a draft PR with all of them, and runs them in CI on demo. Then it stops at the results. Nothing goes to main, Linear or Slack until you say so there.</p>}
         <div className="sf-card-actions">
           <Btn look="ghost" onClick={() => openRun(`job:${job.id}`)}>
             {flow.phase === 'working' ? 'Watch' : 'Details'}
           </Btn>
+          {e2ePrOf(job) && <DraftLink url={e2ePrOf(job)} />}
           {flow.phase === 'working' ? <StopRun id={`job:${job.id}`} onStopped={saved} /> : <Btn onClick={() => act(() => call('/agents/retry', { id: job.id }))}>Try again</Btn>}
         </div>
       </section>

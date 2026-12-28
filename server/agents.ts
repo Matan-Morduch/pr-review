@@ -4,6 +4,7 @@ import { jobAgents } from './jobs.ts'
 import { listWork } from './work.ts'
 import { agentCounts, describeRun, shownAgents } from '../src/hub/agentsView.ts'
 import { reachedSteps, stepsView, withStepLinks } from '../src/hub/agentSteps.ts'
+import { E2E_REPO, isE2eKind } from '../src/hub/featureE2e.ts'
 import { taskSteps } from '../src/work/task.ts'
 import { shownHub } from './hub.ts'
 import { herdrAgents } from './herdrAgents.ts'
@@ -39,7 +40,7 @@ export const listAgents = async (all = false) => {
   })
   const linearBase = (hub.projects.map((project) => /^(https:\/\/linear\.app\/[^/]+\/issue\/)/.exec(project.url)?.[1]).find(Boolean) ?? null)
   const repoOf = (ticket: string) => hub.projects.find((project) => project.ticket === ticket)?.prs[0]?.repo ?? DEFAULT_REPO
-  const linked = fromJobs.map((job) => ({ ...job, steps: job.steps ? withStepLinks(job.steps, linearBase, repoOf(job.ticket)) : null }))
+  const linked = fromJobs.map((job) => ({ ...job, steps: job.steps ? withStepLinks(job.steps, linearBase, isE2eKind(job.kind) ? E2E_REPO : repoOf(job.ticket)) : null }))
   const claimed = new Set(linked.flatMap((job) => (job.continuedIn && job.sessionId ? [job.sessionId] : [])))
   const tasks = new Map(items.filter((item) => item.task).map((item) => [item.id, item.task]))
   const taskStepsOf = (key: string) => {

@@ -71,7 +71,7 @@ export const JOB_TITLE: Record<JobKind, string> = {
   implement: 'Build a ticket',
   revert: 'Revert a fix',
   'e2e-run': 'End-to-end tests: plan, write and run in CI',
-  'e2e-ship': 'End-to-end tests: open a draft PR',
+  'e2e-ship': 'End-to-end tests: finish up',
   comment: 'Comment on the ticket',
   'preview-test': 'Test on the preview',
   'preview-fix': 'Fix a bug from the preview test',

@@ -171,9 +171,9 @@ describe('the feature E2E jobs', () => {
     for (const tool of ['mcp__linear__get_issue', 'mcp__claude-artifacts__read_file']) expect(denies(kind, tool)).toBe(false)
   })
   it('the run pushes its qa branch and runs, reruns and downloads its suite in CI', () => {
-    const CI = ['git push -u origin qa/ancr-2713-team-contacts', `git -C ${e2e} push origin qa/x`, `cd ${e2e} && git commit -m x`, 'gh workflow run ancr-2713-team-contacts.yml -R anchor-g/playwright-e2e --ref qa/ancr-2713-team-contacts -f grep=TC-014', 'gh run rerun 1 -R anchor-g/playwright-e2e --failed', 'gh run download 1 -R anchor-g/playwright-e2e -D /home/m/pr-review-media/j1/ci/run-1', 'gh run watch 1 -R anchor-g/playwright-e2e --exit-status', 'gh pr create --draft --base main --title x --body y', 'gh pr close 77']
+    const CI = ['git push -u origin qa/ancr-2713-team-contacts', `git -C ${e2e} push origin qa/x`, `cd ${e2e} && git commit -m x`, 'gh workflow run ancr-2713-team-contacts.yml -R anchor-g/playwright-e2e --ref qa/ancr-2713-team-contacts -f grep=TC-014', 'gh run rerun 1 -R anchor-g/playwright-e2e --failed', 'gh run download 1 -R anchor-g/playwright-e2e -D /home/m/pr-review-media/j1/ci/run-1', 'gh run watch 1 -R anchor-g/playwright-e2e --exit-status', 'gh pr create --draft --base main --title x --body y']
     for (const command of CI) expect([command, bash('job:e2e-run', command)]).toEqual([command, false])
-    for (const command of ['git reset --hard', 'git stash', 'git rebase origin/main', 'gh workflow enable x.yml', 'gh run delete 1']) expect([command, bash('job:e2e-run', command)]).toEqual([command, true])
+    for (const command of ['git reset --hard', 'git stash', 'git rebase origin/main', 'gh workflow enable x.yml', 'gh run delete 1', 'gh pr close 77']) expect([command, bash('job:e2e-run', command)]).toEqual([command, true])
   })
   it('the ship pushes its branch and opens one draft, nothing more', () => {
     for (const command of ['git push -u origin qa/ancr-2713-team-contacts', `git -C ${e2e} push origin qa/x`, 'gh pr create --draft --base main --title x --body y', 'gh pr view 77 --json url']) expect([command, bash('job:e2e-ship', command)]).toEqual([command, false])

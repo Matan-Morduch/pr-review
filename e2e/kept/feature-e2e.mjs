@@ -16,7 +16,7 @@ const is = (found, wanted, what) => {
 const prompts = (pattern) => outward().filter((entry) => entry.to === 'claude' && pattern.test(entry.prompt))
 
 const PLAN = { plan: 'dev-test-plans/ANCR-5737-ad-hoc-returns.md', suites: [{ name: 'Return a paid invoice', cases: 9, verified: false, blocked: 0 }, { name: 'Return twice', cases: 7, verified: false, blocked: 2 }], cases: 16, fixtureGroups: 4, fullRunMinutes: 25, blocked: [{ tc: 'TC-011', why: 'no testid on the Returned pill' }], testids: [{ element: 'Returned pill', surface: 'Invoice page', pr: 'anchor-g/mono#14737', enum: 'InvoicePageTestIds', tcs: ['TC-011', 'TC-012'] }], unverified: [], summary: 'Plan ready.' }
-const RUN = { ...PLAN, passed: 14, productBugs: 3, testFixed: 1, flaky: 1, blocked: 0, spec: 'tests/ancr-5737-ad-hoc-returns/', cases: [{ id: 'TC-001', title: 'Return a paid invoice', verdict: 'pass', note: '', media: [] }], bugs: [{ tc: 'TC-014', title: '[E2E] Return email keeps the old memo', summary: 'The email after a return shows the memo of the first invoice.', steps: [{ text: 'Return a paid invoice', media: '' }], expected: 'The memo of the returned invoice', source: 'AC 3', actual: 'The first memo', reproduced: '2/2', suspect: 'go/services/email/returned.go:40', rerun: 'npx playwright test -g "TC-014"', media: [] }, { tc: 'TC-020', title: '[E2E] Second return shows a blank page', summary: 'A blank page.', steps: [], expected: 'A message', source: 'design', actual: 'Blank', reproduced: '2/2', suspect: '', rerun: '', media: [] }, { tc: 'TC-025', title: '[E2E] Refund total is off by a cent', summary: 'The refund total is one cent short.', steps: [], expected: '10.00', source: 'AC 5', actual: '9.99', reproduced: '2/2', suspect: '', rerun: '', media: [] }], flakyCases: [{ tc: 'TC-031', title: 'Return list times out', note: '1 of 3 runs timed out' }], questions: ['Should a partly paid invoice be returnable?', 'Who gets the return email?', 'No design handoff on ANCR-5737 or its parent: is there one?'], ciRuns: [{ url: 'https://github.com/anchor-g/playwright-e2e/actions/runs/101', conclusion: 'failure', what: 'full run 1 of 3' }, { url: 'https://github.com/anchor-g/playwright-e2e/actions/runs/102', conclusion: 'success', what: 'full run 2 of 3' }], summary: '14 pass' }
+const RUN = { ...PLAN, passed: 14, productBugs: 3, testFixed: 1, flaky: 1, blocked: 0, spec: 'tests/ancr-5737-ad-hoc-returns/', prUrl: 'https://github.com/anchor-g/playwright-e2e/pull/77', cases: [{ id: 'TC-001', title: 'Return a paid invoice', verdict: 'pass', note: '', media: [] }, { id: 'TC-011', title: 'The Returned pill shows', verdict: 'blocked', note: 'no testid on the Returned pill', media: [] }], bugs: [{ tc: 'TC-014', title: '[E2E] Return email keeps the old memo', summary: 'The email after a return shows the memo of the first invoice.', steps: [{ text: 'Return a paid invoice', media: '' }], expected: 'The memo of the returned invoice', source: 'AC 3', actual: 'The first memo', reproduced: '2/2', suspect: 'go/services/email/returned.go:40', rerun: 'npx playwright test -g "TC-014"', media: [] }, { tc: 'TC-020', title: '[E2E] Second return shows a blank page', summary: 'A blank page.', steps: [], expected: 'A message', source: 'design', actual: 'Blank', reproduced: '2/2', suspect: '', rerun: '', media: [] }, { tc: 'TC-025', title: '[E2E] Refund total is off by a cent', summary: 'The refund total is one cent short.', steps: [], expected: '10.00', source: 'AC 5', actual: '9.99', reproduced: '2/2', suspect: '', rerun: '', media: [] }], flakyCases: [{ tc: 'TC-031', title: 'Return list times out', note: '1 of 3 runs timed out' }], questions: ['Should a partly paid invoice be returnable?', 'Who gets the return email?', 'No design handoff on ANCR-5737 or its parent: is there one?'], ciRuns: [{ url: 'https://github.com/anchor-g/playwright-e2e/actions/runs/101', conclusion: 'failure', what: 'full run 1 of 3' }, { url: 'https://github.com/anchor-g/playwright-e2e/actions/runs/102', conclusion: 'success', what: 'full run 2 of 3' }], summary: '14 pass' }
 const AGAIN = { ...RUN, passed: 15, questions: [], ciRuns: [{ url: 'https://github.com/anchor-g/playwright-e2e/actions/runs/103', conclusion: 'success', what: 'full run 1 of 3' }], summary: '15 pass' }
 const SHIP = { branch: 'qa/ancr-5737-ad-hoc-returns', prUrl: 'https://github.com/anchor-g/playwright-e2e/pull/77', lane: '.github/workflows/ancr-5737-ad-hoc-returns.yml', trigger: 'dispatch', runUrl: '', secrets: [], summary: 'Shipped.' }
 const TOOLS = [
@@ -25,6 +25,8 @@ const TOOLS = [
   { name: 'Bash', input: { command: 'cd ~/pr-review-work/e2e/ANCR-5737 && npx tsc --noEmit' } },
   { name: 'Bash', input: { command: 'git push -u origin qa/ancr-5737-return-an-ad-hoc-invoice' } },
   { name: 'Bash', input: { command: 'gh run watch 101 -R anchor-g/playwright-e2e --exit-status' } },
+  { name: 'Bash', input: { command: 'gh pr create --draft -R anchor-g/playwright-e2e --base main --title x --body-file /tmp/x.md' } },
+  { text: '[step:pr] #77' },
   { text: '[step:ci] run 1 of 3: failed at TC-003 locator' },
   { name: 'Bash', input: { command: 'gh run download 101 -R anchor-g/playwright-e2e -D ~/pr-review-media/run/ci/run-1' } },
   { name: 'Bash', input: { command: 'gh workflow run ancr-5737-ad-hoc-returns.yml -R anchor-g/playwright-e2e --ref qa/ancr-5737-return-an-ad-hoc-invoice -f grep="TC-014"' } },
@@ -84,7 +86,7 @@ await scene('Nothing starts by itself: the jobs timer and Autopilot pass, and no
 
 await scene('The Run… sheet has a Feature E2E suite row with a plain Run button', async () => {
   await openRunSheet()
-  await dialog.getByText('tests that stay in playwright-e2e · run in CI on demo · stops at the results and again before anything goes out · about 2 to 4 hours').waitFor()
+  await dialog.getByText('tests that stay in playwright-e2e · opens a draft PR with all of them · runs them in CI on demo · stops at the results · about 2 to 4 hours').waitFor()
   await runRow().getByRole('button', { name: 'Run', exact: true }).waitFor()
   if (await dialog.getByText(/asks you 3 times/).count()) throw new Error('the row still says it asks 3 times')
   await dialog.getByRole('button', { name: 'Cancel' }).click()
@@ -111,7 +113,8 @@ await scene('Build an E2E suite starts at once with demo, the PRs and the ready 
   await api(`/jobs?ticket=${PROJECT}`, { kind: 'devtest', subject: PROJECT, input: {} })
   if (await dialog.count()) throw new Error('a sheet opened although the app knew everything')
   await see('End-to-end tests: plan, write and run in CI', working)
-  await see('then stops at the results', working)
+  await see('Then it stops at the results', working)
+  await working.getByRole('link', { name: 'Draft PR #77' }).waitFor({ timeout: 20_000 })
   let both = false
   for (let tries = 0; tries < 80 && !both; tries += 1) {
     const now = jobs()
@@ -131,7 +134,12 @@ await scene('Build an E2E suite starts at once with demo, the PRs and the ready 
 await scene('The results: CI link, counts, the plan and the questions, with no stop at a plan in between', async () => {
   await results.waitFor({ timeout: 30_000 })
   await see('End-to-end tests: 14 passed · 3 product bugs · 1 sometimes failed', results)
-  await see('Ran in CI:', results)
+  await see('Ran in CI (on GitHub, not on a computer of yours):', results)
+  is(await results.getByRole('link', { name: 'Draft PR #77' }).getAttribute('href'), 'https://github.com/anchor-g/playwright-e2e/pull/77', 'the draft of the run')
+  await results.getByText('2 test cases').click()
+  await see('TC-011 The Returned pill shows', results)
+  await see('1 passed · 1 not run', results)
+  await page.screenshot({ path: `${process.env.E2E_SHOTS ?? '/tmp'}/card-cases.png`, fullPage: true })
   await results.getByRole('link', { name: 'anchor-g/playwright-e2e/actions/runs/102' }).waitFor()
   await see('2 CI runs in all', results)
   await see('TC-031 Return list times out', results)
@@ -198,12 +206,11 @@ await scene('Run again with my answers: a new run from the last one, with your a
 const ticketJobs = (title) => jobs().filter((job) => job.kind === 'ticket' && title.startsWith(job.subject))
 const fixJobs = (id) => jobs().filter((job) => job.kind === 'fix' && job.subject === id)
 
-await scene('Gate B says in plain words what File, Fix it, Stop here and Ship do', async () => {
+await scene('Gate B says in plain words what File, Fix it, Stop here and Finish do', async () => {
   await see('Create the ticket makes a bug ticket in Linear. Fix it does that too, and Claude opens a draft PR with the fix.', results)
-  const branch = jobs().findLast((job) => job.kind === 'e2e-run').input.branch
   const hint = (name) => results.getByRole('button', { name }).getAttribute('title')
-  is(await hint('Stop here'), `Nothing else happens. The tests stay on the branch ${branch}, and you can send them out later.`, 'what Stop here says')
-  if (!/a draft PR, CI that runs them, and a comment on .* It does not fix bugs\./.test(await hint('Send out…'))) throw new Error('Send out does not say what it does')
+  is(await hint('Stop here'), 'Nothing else happens. The tests stay in draft PR #77, and you can go on later.', 'what Stop here says')
+  if (!/The last step: a CI file to run the tests again later, and a comment on .* It does not fix bugs\./.test(await hint('Finish…'))) throw new Error('Finish does not say what it does')
   await see('A test of a bug fails until its fix is on demo.', results)
 })
 
@@ -273,19 +280,23 @@ await scene('Once the fixes are merged the card says what is left: demo, the che
   await results.waitFor()
 })
 
-await scene('Gate C: on the already pushed branch, draft PR, CI lane and the comment are each their own choice, all on', async () => {
-  await results.getByRole('button', { name: 'Send out…' }).click()
-  await see('Send the tests out', dialog)
+await scene('Gate C: the draft PR is open already, so only the CI file and the comment are left to choose, both on', async () => {
+  await results.getByRole('button', { name: 'Finish…' }).click()
+  await see('Finish the tests', dialog)
+  await see('draft PR #77 has all of them', dialog)
+  is(await dialog.getByRole('checkbox', { name: /Open a draft PR/ }).count(), 0, 'a choice to open a second draft')
   await see('(already pushed)', dialog)
-  for (const name of ['Open a draft PR in playwright-e2e', 'Let CI run the tests from now on', `Comment on ${PROJECT}`]) if (!(await dialog.getByRole('checkbox', { name }).isChecked())) throw new Error(`${name} is not on`)
+  for (const name of ['Keep a way to run these tests again later', `Comment on ${PROJECT}`]) if (!(await dialog.getByRole('checkbox', { name }).isChecked())) throw new Error(`${name} is not on`)
+  await page.screenshot({ path: `${process.env.E2E_SHOTS ?? '/tmp'}/finish-sheet.png` })
 })
 
 await scene('Ship: the draft shows, and the comment goes to the ticket job with the PR and the filed bug', async () => {
-  await dialog.getByRole('button', { name: 'Send out', exact: true }).click()
+  await dialog.getByRole('button', { name: 'Finish', exact: true }).click()
   await shipped.waitFor({ timeout: 30_000 })
   await see('End-to-end tests: draft PR #77 in anchor-g/playwright-e2e', shipped)
   const ran = prompts(/--from=ci/).at(-1)
   if (!/TC-014 ANCR-9150/.test(ran?.prompt ?? '') || !/TC-020 ANCR-9151/.test(ran.prompt) || !/Refund total is off by a cent/.test(ran.prompt)) throw new Error('the ship did not get the filed and dropped bugs')
+  if (/gh pr create/.test(ran.prompt) || !/already open: https:\/\/github.com\/anchor-g\/playwright-e2e\/pull\/77/.test(ran.prompt)) throw new Error('the last step would open a second draft')
   if (!/is already pushed/.test(ran.prompt) || !ran.prompt.includes('actions/runs/103')) throw new Error('the ship does not know the branch is pushed and ran in CI')
   let comment = null
   for (let tries = 0; tries < 60 && !comment; tries += 1) {

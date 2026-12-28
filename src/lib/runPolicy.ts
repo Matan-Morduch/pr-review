@@ -19,7 +19,7 @@ export interface RunPolicy {
   markReady: boolean
   /** The page of this run is shown in the app and goes nowhere else: no artifact tool at all. */
   noArtifacts?: true
-  /** Only the qa-e2e tier: the push of its branch and its runs in CI; or the push and one draft pull request. The one-branch tier: commits, pushed only by the app's push tool to the one branch of the run. */
+  /** Only the qa-e2e tier: the push of its branch, one draft pull request and its runs in CI; or the push and the draft alone. The one-branch tier: commits, pushed only by the app's push tool to the one branch of the run. */
   git?: 'ci' | 'ship' | 'branch'
   /** Deny everything that is not on the short allow list. Only for a kind nobody gave a tier. */
   allowListOnly?: true
@@ -259,10 +259,10 @@ const LOCAL_BROWSER = [
   'mcp__*computer*__*',
 ]
 
-// What each E2E job may do on GitHub besides reading: the run pushes its branch and runs it in CI (a draft it opens only
-// when CI runs from a pull request alone, and closes again); the ship pushes and opens its one draft. gh secret stays denied.
+// What each E2E job may do on GitHub besides reading: the run pushes its branch, opens the one draft with
+// the tests and runs them in CI; the ship pushes, and opens the draft only for a run from before that. gh secret stays denied.
 const E2E_GH_ALLOWED: Record<NonNullable<RunPolicy['git']>, string[]> = {
-  ci: ['gh pr create *', 'gh pr close *', 'gh workflow run *', 'gh run rerun *'].map(bash),
+  ci: ['gh pr create *', 'gh workflow run *', 'gh run rerun *'].map(bash),
   ship: [bash('gh pr create *')],
   branch: [],
 }

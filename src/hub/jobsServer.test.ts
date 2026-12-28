@@ -132,6 +132,17 @@ describe('a feature E2E job', { timeout: 30_000 }, () => {
     await server.jobsAtRest()
   })
 
+  it('finishing keeps the draft the run opened, whatever the page says', async () => {
+    const prUrl = 'https://github.com/anchor-g/playwright-e2e/pull/77'
+    const run = first()
+    await setJobs([{ ...run, result: { ...run.result, prUrl } }])
+    await server.requestJob(PROJECT, { kind: 'e2e-ship', input: { from: 'first', pr: 'no', ci: 'yes', comment: 'no', prUrl: 'https://github.com/anchor-g/playwright-e2e/pull/1' } }, true)
+    const ship = jobs().find((one) => one.kind === 'e2e-ship')
+    expect(ship?.input).toMatchObject({ prUrl, pr: 'yes', ci: 'yes' })
+    await ended(ship?.id ?? '')
+    await server.jobsAtRest()
+  })
+
   it('a finished gate starts nothing by itself: not the jobs tick, not Autopilot', async () => {
     await setJobs([first(), job({ id: 'run', kind: 'e2e-run', subject: `e2e:${PROJECT}`, by: 'you', state: 'done', finishedAt: new Date().toISOString(), input: { from: 'first', answers: '1. Yes' }, result: { passed: 2, bugs: [{ title: 'Wrong', tc: 'TC-1' }], questions: ['Which one?'] } })])
     await automation.setSwitch(PROJECT, true)
@@ -184,12 +195,13 @@ describe('a feature E2E job on a made-up machine', { timeout: 60_000 }, () => {
 
   it('one click plans, writes and runs on dev-vm in that worktree, stops at the results, and nothing goes on by itself', async () => {
     const answers = path.join(root, 'answers.json')
-    writeFileSync(answers, JSON.stringify([{ match: 'Gate A is waived', text: 'Run done.\n{"plan": "dev-test-plans/ANCR-5737-returns.md", "suites": [{"name": "Return", "cases": 3, "verified": true}], "cases": 3, "passed": 3, "questions": ["Keep it?"], "ciRuns": [{"url": "https://github.com/anchor-g/playwright-e2e/actions/runs/1", "conclusion": "success", "what": "full run 1 of 3"}]}' }, ...JSON.parse(readFileSync(answers, 'utf8'))]))
+    writeFileSync(answers, JSON.stringify([{ match: 'Gate A is waived', text: 'Run done.\n{"plan": "dev-test-plans/ANCR-5737-returns.md", "suites": [{"name": "Return", "cases": 3, "verified": true}], "cases": 3, "passed": 3, "questions": ["Keep it?"], "prUrl": "https://github.com/anchor-g/playwright-e2e/pull/77", "ciRuns": [{"url": "https://github.com/anchor-g/playwright-e2e/actions/runs/1", "conclusion": "success", "what": "full run 1 of 3"}]}' }, ...JSON.parse(readFileSync(answers, 'utf8'))]))
     await setJobs([])
     await server.requestJob(PROJECT, { kind: 'e2e-run', input: { target: 'https://demo.anchor-hq.io', why: 'all PRs reached demo', prs: 'anchor-g/mono#14737' } }, true)
     await vi.waitFor(() => expect(jobs()[0]?.state).toBe('done'), { timeout: 40_000, interval: 100 })
     await server.jobsAtRest()
     const [run] = jobs()
+    expect(JSON.parse(readFileSync(path.join(root, 'data', 'attached-prs.json'), 'utf8')).prs).toMatchObject({ 'anchor-g/playwright-e2e#77': PROJECT })
     expect(run).toMatchObject({ kind: 'e2e-run', by: 'you', machine: 'dev-vm', input: { branch: expect.stringMatching(/^qa\/ancr-5737-/), dir: path.join(root, 'home', 'dev-vm', 'pr-review-work', 'e2e', 'ANCR-5737') }, result: { cases: 3, questions: ['Keep it?'] } })
     const ran = outward().filter((entry) => entry.to === 'claude' && String(entry.prompt).includes('Gate A is waived')).at(-1)
     expect(ran).toMatchObject({ host: 'dev-vm', e2eDir: run.input.dir })
