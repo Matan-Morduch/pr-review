@@ -62,7 +62,23 @@ addEventListener('click', (event) => {
 })
 </script>`
 
-const shownPage = (html: string, kind: WalkthroughKind): string => (kind === 'tests' ? html.replace(/<html(?=[\s>])/i, '<html data-theme="dark"') + LINK_FORWARDER : html) + KEY_FORWARDER
+// The pages come with a column of 900px or so. In full screen the app says so, and the column fills the window; what was at the top stays there.
+const FULL_WIDTH = `<style>
+html[data-wide] body, html[data-wide] body > * { max-width: none !important; }
+html[data-wide] svg { max-width: min(100%, 1100px); }
+</style>
+<script>
+addEventListener('message', (event) => {
+  const wide = event.source === parent ? event.data?.prReviewWide : undefined
+  if (typeof wide !== 'boolean' || wide === document.documentElement.hasAttribute('data-wide')) return
+  const top = scrollY > 0 ? [...document.body.querySelectorAll('h1, h2, h3, h4, p, li, tr, pre, summary')].find((part) => part.getBoundingClientRect().bottom > 0 && part.getClientRects().length > 0) : undefined
+  const before = top?.getBoundingClientRect().top
+  document.documentElement.toggleAttribute('data-wide', wide)
+  if (top) scrollBy({ top: top.getBoundingClientRect().top - before, behavior: 'instant' })
+})
+</script>`
+
+const shownPage = (html: string, kind: WalkthroughKind): string => (kind === 'tests' ? html.replace(/<html(?=[\s>])/i, '<html data-theme="dark"') + LINK_FORWARDER : html) + KEY_FORWARDER + FULL_WIDTH
 
 export const readExplainPage = (ref: PrRef, kind: WalkthroughKind) =>
   readFile(pageFile(ref, kind), 'utf8')

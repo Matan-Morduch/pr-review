@@ -1,5 +1,5 @@
 import { plainTool } from '../lib/plainRun'
-import { useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import { explainPageUrl, type PrData } from '../api'
 import { keyPressed } from '../lib/settings'
 import type { KeyPress } from '../lib/shortcuts'
@@ -79,6 +79,9 @@ export const ExplainTab = ({ data, walkthrough, worktreePath, focus, onToggleFoc
       window.removeEventListener('message', onMessage)
     }
   }, [hasPage, focus, onToggleFocus, repo])
+  // The page is of another origin to the browser, so it is told, also once it has loaded.
+  const tellWidth = useCallback(() => frame.current?.contentWindow?.postMessage({ prReviewWide: focus }, '*'), [focus])
+  useEffect(() => tellWidth(), [tellWidth])
   const latestTool = running ? run?.events.filter((event) => event.t === 'tool').slice(-1)[0]?.text : undefined
 
   return (
@@ -131,7 +134,7 @@ export const ExplainTab = ({ data, walkthrough, worktreePath, focus, onToggleFoc
           <Empty title={lacking && plugin ? lacking.title(plugin.machine) : ABOUT[kind].question}>{lacking?.body ?? ABOUT[kind].body}</Empty>
         </div>
       )}
-      {page && ref && <iframe ref={frame} key={`${kind} ${page.generatedAt}`} className="explain-frame" title="Explanation of this PR" sandbox="allow-scripts" src={explainPageUrl(ref, kind, page.generatedAt)} />}
+      {page && ref && <iframe ref={frame} onLoad={tellWidth} key={`${kind} ${page.generatedAt}`} className="explain-frame" title="Explanation of this PR" sandbox="allow-scripts" src={explainPageUrl(ref, kind, page.generatedAt)} />}
     </div>
   )
 }

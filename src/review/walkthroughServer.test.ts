@@ -64,6 +64,14 @@ describe('the walkthrough from the tests, on the server', { timeout: 30_000 }, (
     expect(await explain.readExplainPage(ref, 'code')).not.toContain('prReviewLink')
   })
 
+  it('gives each page, also an old one, what it needs to fill the window in full screen', async () => {
+    for (const kind of ['code', 'tests'] as const) {
+      const page = await explain.readExplainPage(ref, kind)
+      expect(page).toContain('prReviewWide')
+      expect(page).toContain('html[data-wide] body > *')
+    }
+  })
+
   it('empties its folder before the next run, and says what Claude said when no page came', async () => {
     writeFileSync(path.join(folder, 'evidence.json'), '{}')
     writeFileSync(path.join(root, 'answers.json'), JSON.stringify([{ match: 'pr-test-evidence', text: 'The checkout is not a clone of the repository.', delayMs: 50 }]))
