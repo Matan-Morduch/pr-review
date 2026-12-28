@@ -53,6 +53,7 @@ export type ActionName =
   | 'ticket'
   | 'question'
   | 'e2e-start'
+  | 'release'
 
 export interface ItemAction {
   label: string

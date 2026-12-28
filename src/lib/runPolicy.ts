@@ -29,6 +29,7 @@ const ISSUE = ['save_issue', 'create_issue', 'update_issue']
 const COMMENT = ['save_comment', 'create_comment']
 const UPLOAD = ['prepare_file_upload', 'prepare_attachment_upload', 'create_attachment', 'create_attachment_from_upload']
 const SEND = ['slack_send_message']
+const SLACK_UPLOAD = ['slack_get_file_upload_url', 'slack_complete_file_upload']
 const REACT = ['slack_add_reaction']
 
 const policy = (tier: Tier, changes: Partial<RunPolicy>): RunPolicy => ({ tier, linear: [], slack: [], edits: 'none', curl: 'no', webFetch: false, forceWithLease: false, markReady: false, ...changes })
@@ -79,6 +80,8 @@ const JOB_POLICY: Record<JobKind, RunPolicy> = {
   'preview-test': LOCAL_TEST,
   'preview-video': LOCAL_TEST,
   'preview-fix': ONE_BRANCH,
+  // It may take new pictures on demo; the message itself is sent by release-post, from your click.
+  'release-draft': LOCAL_TEST,
 }
 
 const STEP_POLICY: Record<StepName, RunPolicy> = {
@@ -124,6 +127,7 @@ export const RUN_POLICIES: Readonly<Record<string, RunPolicy>> = {
   'slack-channels': READ,
   'waits-ping': oneWrite({ slack: SEND }),
   'hand-over-dm': oneWrite({ slack: SEND }),
+  'release-post': oneWrite({ slack: [...SEND, ...SLACK_UPLOAD], curl: 'checked' }),
   orchestrator: oneWrite({ slack: SEND }),
   'orchestrator-lead': CODE_WITH_OWNER,
   'merge-judge': READ,
@@ -302,7 +306,12 @@ const e2eDenies = (found: RunPolicy): string[] => [
   ...OTHER_WRITES,
 ]
 
-export const denyRules = (found: RunPolicy): string[] => {
+// The key that can change production belongs to one click in the app, never to a run, whatever its tier.
+const NO_PRODUCTION_KEY = ['Read(~/.pr-review/production-backoffice.json)', bash('*production-backoffice.json*'), bash('curl *boapi.app.sayanchor.com*')]
+
+export const denyRules = (found: RunPolicy): string[] => [...NO_PRODUCTION_KEY, ...tierDenies(found)]
+
+const tierDenies = (found: RunPolicy): string[] => {
   if (found.tier === 'as-you') return [...KEPT_FOR_OWNER, ...noMergeFor(found), ...NO_RISKY_PUSH]
   if (found.tier === 'qa-e2e') return e2eDenies(found)
   if (found.git === 'branch') return branchDenies(found)

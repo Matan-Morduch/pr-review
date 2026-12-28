@@ -15,7 +15,7 @@ const tell = (said: string, work: () => Promise<unknown>) => async () => {
 
 const SECTIONS: [string, string, string][] = [
   ['general', 'Autopilot', 'level off ask me first recommended custom work hours messages qa bugs without a project'],
-  ['integrations', 'Connections', 'linear key integrations'],
+  ['integrations', 'Connections', 'linear key integrations production backoffice'],
   ['slack', 'Connections › Slack', 'alerts escalations channels'],
   ['machines', 'Connections › Machines', 'ssh investigations load'],
   ['review', 'Review', 'fold never skip rules imports builders types'],

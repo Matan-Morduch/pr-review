@@ -248,7 +248,7 @@ const start = async (job: Job): Promise<void> => {
     const session = kept && kept.cwd === cwd ? { sessionId: kept.sessionId, resume: true } : { sessionId: randomUUID(), resume: false }
     await changeJob(job.id, (before) => ({ ...before, sessionId: session.sessionId, cwd, machine: machine.id }))
     const suite = e2e ? await e2eSetup(job, machine, hubProject?.title ?? '') : null
-    const input = { ...job.input, mediaDir: mediaDirOf(job.id), ...(job.kind === 'improvements' ? { known: await knownImprovements(job.ticket) } : {}), ...(suite?.input ?? {}), ...(job.kind === 'preview-video' ? await videoToolOn(machine.host) : {}) }
+    const input = { ...job.input, mediaDir: mediaDirOf(job.id), ...(job.kind === 'improvements' ? { known: await knownImprovements(job.ticket) } : {}), ...(suite?.input ?? {}), ...(job.kind === 'release-draft' ? { media: picturesSoFar(marked.jobs, job) } : {}), ...(job.kind === 'preview-video' ? await videoToolOn(machine.host) : {}) }
     if (suite) await changeJob(job.id, (before) => ({ ...before, input: { ...before.input, ...suite.kept } }))
     const task = jobPrompt({ ...job, input }, settings, demoTool)
     const prompt = job.retryReason !== undefined ? retryPrompt(task, job.retryReason) : task
@@ -429,7 +429,16 @@ export const retryAgent = async (body: Record<string, unknown>) => {
   return { ok: true }
 }
 
-const MEDIA_KINDS = new Set<string>(['devtest', 'verify', 'investigate', 'fix', 'e2e-run', 'preview-test', 'preview-video'])
+const MEDIA_KINDS = new Set<string>(['devtest', 'verify', 'investigate', 'fix', 'e2e-run', 'preview-test', 'preview-video', 'release-draft'])
+
+// The folders with the pictures of a project's finished tests, newest first, as the machine names them.
+const picturesSoFar = (jobs: readonly Job[], job: Job): string =>
+  jobs
+    .filter((one) => one.ticket === job.ticket && one.id !== job.id && one.state === 'done' && MEDIA_KINDS.has(one.kind))
+    .slice(-12)
+    .reverse()
+    .map((one) => `- ${mediaDirOf(one.id)} (${JOB_TITLE[one.kind]}, ${one.finishedAt?.slice(0, 10) ?? ''})`)
+    .join('\n')
 
 // The suite's draft shows on its project, also when the run failed after it opened one.
 const attachDraft = async (ticket: string, prUrl: string): Promise<void> => {

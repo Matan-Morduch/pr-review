@@ -105,6 +105,8 @@ import { afterBtw, askBtw, handSideTurns, isBtwFollowUp, listBtw, onSideAnswer, 
 import { withAnswer } from '../src/review/answers.ts'
 import { listAgents } from './agents.ts'
 import { serveMedia } from './media.ts'
+import { productionKey, saveProductionKey } from './production.ts'
+import { lastRelease, loadRelease, releaseRun, startRelease } from './release.ts'
 import { readyVideo, serveVideo } from './videos.ts'
 import { afterJob, devtestStates, dismissBug, rewriteReport, isJobFollowUp, jobNotices, retryAgent, listJobs, markJobSeen, onFixOpenedPr, requestJob, stopJob } from './jobs.ts'
 import { markBuildersApplied, publicSkipReview, readSkipReview, saveSkipReview } from './skipReview.ts'
@@ -750,6 +752,12 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   if (url.pathname === '/item/close' && req.method === 'POST') return remote(closeItem(await requireJson(req)))
   if (url.pathname === '/item/hand-over' && req.method === 'GET') return remote(loadHandOver(url))
   if (url.pathname === '/item/hand-over' && req.method === 'POST') return remote(handOver(await requireJson(req)))
+  if (url.pathname === '/item/release' && req.method === 'GET') return remote(loadRelease(url))
+  if (url.pathname === '/item/release' && req.method === 'POST') return remote(startRelease(await requireJson(req)))
+  if (url.pathname === '/item/release/run' && req.method === 'GET') return releaseRun(url)
+  if (url.pathname === '/item/release/last' && req.method === 'GET') return lastRelease(url)
+  if (url.pathname === '/production-key' && req.method === 'GET') return productionKey()
+  if (url.pathname === '/production-key' && req.method === 'PUT') return saveProductionKey(await requireJson(req))
   if (url.pathname === '/item/to-idea' && req.method === 'POST') return remote(turnIntoIdea(await requireJson(req)))
   if (url.pathname === '/item/build' && req.method === 'POST') return remote(buildSlices(await requireJson(req)))
   if (url.pathname === '/item/plan-review' && req.method === 'POST') return remote(changePlanReview(await requireJson(req)))

@@ -12,9 +12,10 @@ import { e2ePrompt, e2eSummary, isE2eKind } from './featureE2e'
 import { previewFixPrompt, previewTestPrompt, previewVideoPrompt } from './previewPrompts'
 import { previewLaneOf } from './previewTest'
 import { ownerName } from '../lib/owner'
+import { releaseDraftPrompt } from '../factory/release'
 import { bugFlow } from '../work/bugFlow'
 
-export type JobKind = 'devtest' | 'investigate' | 'handover' | 'fix' | 'verify' | 'ticket' | 'ask' | 'replies' | 'spec-sync' | 'improvements' | 'done-report' | 'monitor' | 'chat' | 'research' | 'build' | 'implement' | 'revert' | 'e2e-run' | 'e2e-ship' | 'comment' | 'preview-test' | 'preview-fix' | 'preview-video'
+export type JobKind = 'devtest' | 'investigate' | 'handover' | 'fix' | 'verify' | 'ticket' | 'ask' | 'replies' | 'spec-sync' | 'improvements' | 'done-report' | 'monitor' | 'chat' | 'research' | 'build' | 'implement' | 'revert' | 'e2e-run' | 'e2e-ship' | 'comment' | 'preview-test' | 'preview-fix' | 'preview-video' | 'release-draft'
 
 export type JobState = 'queued' | 'running' | 'done' | 'failed'
 
@@ -76,6 +77,7 @@ export const JOB_TITLE: Record<JobKind, string> = {
   'preview-test': 'Test on the preview',
   'preview-fix': 'Fix a bug from the preview test',
   'preview-video': 'Record the preview videos',
+  'release-draft': 'Prepare the release message',
 }
 
 
@@ -324,9 +326,10 @@ const PROMPTS: Record<JobKind, PromptOf> = {
   'preview-test': (ticket, input) => previewTestPrompt(ticket, input, { limits: LIMITS, shape: DEVTEST_SHAPE, writing: WRITING_RULE, media: mediaRule }),
   'preview-fix': (ticket, input) => previewFixPrompt(ticket, input, { limits: LIMITS }),
   'preview-video': (ticket, input) => previewVideoPrompt(ticket, input, { limits: LIMITS }),
+  'release-draft': (ticket, input) => releaseDraftPrompt(ticket, input, { limits: LIMITS }),
 }
 
-const DEMO_KINDS: JobKind[] = ['devtest', 'investigate', 'verify', 'e2e-run', 'preview-test', 'preview-video']
+const DEMO_KINDS: JobKind[] = ['devtest', 'investigate', 'verify', 'e2e-run', 'preview-test', 'preview-video', 'release-draft']
 
 export const usesDemo = (kind: JobKind): boolean => DEMO_KINDS.includes(kind)
 
@@ -431,6 +434,10 @@ export const jobSummary = (job: Job): string => {
       return e2eSummary(job)
     case 'comment':
       return `${result.done === true ? 'commented' : 'not commented'}: ${text(result.detail)}`
+    case 'release-draft': {
+      const pictures = list(result.pictures).length
+      return `the message is ready with ${pictures === 0 ? 'no pictures' : pictures === 1 ? '1 picture' : `${pictures} pictures`}, not sent`
+    }
     case 'preview-video': {
       const made = list(result.videos).length
       return `${made === 0 ? 'no video' : made === 1 ? '1 video' : `${made} videos`}${text(result.note) ? ` · ${text(result.note)}` : ''}`

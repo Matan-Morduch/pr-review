@@ -56,6 +56,7 @@ const RUN_WHAT: Record<string, string> = {
   'waits-ping': 'Send a reminder',
   'work-alerts': 'Read the alert channels',
   'slack-channels': 'List the Slack channels',
+  'release-post': 'Send the release message',
   btw: 'Answer a question',
   evidence: 'Walkthrough from the tests',
   improve: 'Read your notes about this app',
@@ -77,6 +78,7 @@ const RUN_WHAT: Record<string, string> = {
   'job:build': 'Build',
   'job:implement': 'Build',
   'job:revert': 'Revert',
+  'job:release-draft': 'Prepare the release message',
 }
 
 export const runWhat = (kind: string, fallback = 'Claude'): string => RUN_WHAT[kind] ?? (/^(ask|reply|explain|fields):/.test(kind) ? 'Answer a question' : fallback)

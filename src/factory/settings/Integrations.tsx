@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { fetchConfig, saveLinearKey } from '../../api'
+import { fetchConfig, fetchProductionKey, type ProductionKey, saveLinearKey, saveProductionKey } from '../../api'
 import { Btn, Group, Label, Pill, Row, showToast } from '../ui/kit'
 import { Field, FormSheet, saveOr, useLoaded } from './parts'
 
@@ -24,11 +24,43 @@ const LinearSheet = ({ connected, onSaved, onClose }: { connected: boolean; onSa
   )
 }
 
+const ProductionSheet = ({ onSaved, onClose }: { onSaved: (key: ProductionKey) => void; onClose: () => void }) => {
+  const [key, setKey] = useState('')
+  return (
+    <FormSheet
+      title="Production key"
+      saveText="Save key"
+      canSave={key.trim() !== ''}
+      onSave={async () => {
+        const saved = await saveProductionKey(key)
+        onSaved(saved)
+        showToast(`Saved the key of ${saved.email}.`)
+      }}
+      onClose={onClose}
+    >
+      <ol>
+        <li>Sign in to production Backoffice in Chrome.</li>
+        <li>Press F12, open Application, then Cookies, and pick the Backoffice address.</li>
+        <li>Copy the value of BoAuthToken and paste it here.</li>
+      </ol>
+      <Field label="Backoffice key" note="It is checked with one read, stored in a file on the server that only you can open, and never shown again.">
+        <input type="password" autoFocus autoComplete="off" spellCheck={false} value={key} placeholder="Paste your key" onChange={(event) => setKey(event.target.value)} />
+      </Field>
+      <p className="sf-muted">This key can change production as you. The app uses it only to read flags and to open the one you confirm. But a program that runs as you on that computer could read the file. Remove the key when you do not need it.</p>
+    </FormSheet>
+  )
+}
+
+const keyDetail = (key: ProductionKey | null) => (key?.saved ? [key.email, key.until && `${key.expired ? 'ended' : 'works until'} ${new Date(key.until).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}`].filter(Boolean).join(' · ') : 'Lets “Open in production…” on a feature open its flag. Without it, everything else works')
+
 const state = (known: boolean, on: boolean, yes: string, no: string) => (!known ? <Pill>checking…</Pill> : <Pill tone={on ? 'done' : undefined}>{on ? yes : no}</Pill>)
 
 export const Integrations = () => {
   const linear = useLoaded(fetchConfig)
+  const production = useLoaded(fetchProductionKey)
   const [open, setOpen] = useState(false)
+  const [keyOpen, setKeyOpen] = useState(false)
+  const hasKey = production.data?.saved === true
   const connected = linear.data?.linear === true
   return (
     <>
@@ -52,6 +84,27 @@ export const Integrations = () => {
           }
         />
       </Group>
+      <Label>Production</Label>
+      <Group label="Production">
+        <Row
+          title="Production key"
+          pill={production.data?.expired ? <Pill tone="stopped">ended</Pill> : state(production.data !== null, hasKey, 'saved', 'not saved')}
+          detail={production.error ?? keyDetail(production.data)}
+          actions={
+            <>
+              {hasKey && (
+                <Btn look="ghost" onClick={() => saveOr(saveProductionKey('').then(production.setData))} aria-label="Remove the production key">
+                  Remove
+                </Btn>
+              )}
+              <Btn onClick={() => setKeyOpen(true)} aria-label={hasKey ? 'Change the production key' : 'Add the production key'}>
+                {hasKey ? 'Change' : 'Add'}
+              </Btn>
+            </>
+          }
+        />
+      </Group>
+      {keyOpen && <ProductionSheet onSaved={production.setData} onClose={() => setKeyOpen(false)} />}
       {open && (
         <LinearSheet
           connected={connected}
