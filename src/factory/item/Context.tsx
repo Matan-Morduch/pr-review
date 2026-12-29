@@ -43,7 +43,7 @@ export const Context = ({ work, act, focusLink = false }: { work: WorkView; act:
     void upload(pasted)
   }
   const saved = notes === work.notes
-  const readDesign = () => act(() => runWorkStep(work.id, designReadOf(work, work.teamMachineName ?? 'the team machine')))
+  const readDesign = () => act(() => runWorkStep(work.id, designReadOf(work)))
   return (
     <>
       <Label>Links</Label>
@@ -61,7 +61,7 @@ export const Context = ({ work, act, focusLink = false }: { work: WorkView; act:
               </span>
               <span className="sf-docs-actions">
                 {status.canRead && (
-                  <Btn disabled={work.running || work.teamRunning} title={`Claude here cannot open claude.ai links. Claude on ${work.teamMachineName} reads it and saves a copy here.`} onClick={readDesign}>
+                  <Btn disabled={work.running || work.teamRunning} title={`Claude here cannot open claude.ai links. Claude on ${work.teamMachineName} reads it and saves a copy here. If its account may not open the link, your other machines try.`} onClick={readDesign}>
                     Read it now
                   </Btn>
                 )}

@@ -12,12 +12,13 @@ import { isPaused, unlessPaused } from './autopilot.ts'
 import { noteMovesOf, rememberStates } from './ticketMoves.ts'
 import { currentRun, type OnFinish, startRun, stopRun } from './claude.ts'
 import { assignTicketToMe, ensureProjectFor, loadBugDetail, myOpenTickets, type OpenTicket } from './hub.ts'
-import { allMachines, investigationMachine, type Machine, machineById, machineOfProject, machineRoom, usableMachine } from './machines.ts'
+import { allMachines, investigationMachine, type Machine, machineById, machineOfProject, machineRoom, teamMachine, usableMachine } from './machines.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
 import { bump } from './topics.ts'
 import { workTopic } from '../src/lib/topics.ts'
 import { COMMON, runRemoteNode } from './vm.ts'
 import { branchPr, machinesPrompt, openingSessions, openSessions } from './sessions.ts'
+import { nextReaders, readerFirst, shouldReadElsewhere, triedReaders } from '../src/work/designReaders.ts'
 import { designAsked, designRule, leadDesignRead } from '../src/work/leadDesign.ts'
 import { sessionRequests, sessionsNotice, sliceSessions } from '../src/work/sessions.ts'
 import { ACCESS_SCRIPT } from './accessScript.ts'
@@ -208,7 +209,7 @@ const viewOf = async (item: WorkItem, known?: Machine[], channels?: StoredAlertC
     running: currentRun(runKey(item.id, false))?.status === 'running',
     teamRunning: currentRun(runKey(item.id, true))?.status === 'running',
     machineName: main?.name ?? item.machine,
-    teamMachineName: team?.name ?? null,
+    teamMachineName: (team && readerFirst(item, machines)?.name) ?? team?.name ?? null,
     sessionsOpening: openingSessions(item.id),
     ...(buildsStarting.has(item.id) ? { buildStarting: true } : {}),
     ...(item.kind === 'alert' ? { alertFrom: alertFrom(item.links, channels ?? (await alertChannels())) } : {}),
@@ -859,8 +860,8 @@ export const afterWork =
       }
       if (work.step === 'design' && status === 'done') {
         const boards = parseDesign(result) ?? []
-        const team = await teamOrMain(work.id)
-        if (team) await pullDesign(work.id, team, boards.map((board) => board.file ?? '').filter(Boolean)).catch((error: unknown) => console.error('[pr-review] design boards could not be copied', error))
+        const reader = await readerOf(work.id, work.payload)
+        if (reader) await pullDesign(work.id, reader, boards.map((board) => board.file ?? '').filter(Boolean)).catch((error: unknown) => console.error('[pr-review] design boards could not be copied', error))
       }
       const said = status === 'done' || work.team ? result : await withVpnReason(await machineById((await readItem(work.id))?.machine ?? ''), result)
       const saved = await change(work.id, (item) => applyResult(item, work.step, status, said, work.payload, at))
@@ -877,6 +878,7 @@ export const afterWork =
         if (doc) await change(work.id, (item) => ({ ...item, ideaDoc: doc, stage: item.stage === 'explore' ? 'decide' : item.stage }))
       }
       if (work.step === 'fix' && status === 'done' && saved.fix?.pr) await adoptFixTicket(saved.id).catch((error: unknown) => console.error('[pr-review] the fix ticket could not be added as a project', error))
+      if (work.step === 'design' && shouldReadElsewhere(status, result) && (await readElsewhere(saved, work.payload ?? {}))) return
       const afterRead = work.step === 'design' ? afterDesignRead(saved, work.payload ?? {}, status === 'done' && parseDesign(result) !== null) : null
       if (afterRead) await runStep(saved.id, afterRead).catch((error: unknown) => console.error('[pr-review] could not go on after reading the design', error))
       if (work.step === 'task-plan' && work.payload?.thenRun === true && status === 'done' && saved.task && saved.task.plan.length > 0) await runStep(saved.id, { step: 'task-run' }).catch((error: unknown) => console.error('[pr-review] could not start the task', error))
@@ -889,14 +891,35 @@ const teamName = async (): Promise<string | null> => (await allMachines()).find(
 const readDesignForLead = async (id: string): Promise<void> => {
   const team = await teamName()
   if (!team || canvasLinks(await requireItem(id)).length === 0) return
-  await runStep(id, leadDesignRead(team, remoteDir(id, 'design'))).catch((error: unknown) => console.error(`[pr-review] ${id}: the design the lead asked for could not be read`, error))
+  await runStep(id, leadDesignRead(remoteDir(id, 'design'))).catch((error: unknown) => console.error(`[pr-review] ${id}: the design the lead asked for could not be read`, error))
 }
 
-const teamOrMain = async (id: string): Promise<Machine | null> => {
+const teamReader = async (item: WorkItem, step: 'design' | 'check'): Promise<Machine> => {
+  const known = readerFirst(item, await allMachines())
+  return known ? (await usableMachine(known)).machine : (await machineFor(step, item.ticket)).machine
+}
+
+// The boards are on the machine that read them, which may be another one than a read would start on now.
+const readerOf = async (id: string, payload: Record<string, unknown> | undefined): Promise<Machine | null> => {
+  const last = triedReaders(payload).at(-1)
+  if (last) return machineById(last)
   const item = await readItem(id)
-  if (!item) return null
-  const { machine } = await machineFor('design', item.ticket)
-  return machine
+  return item && teamReader(item, 'design')
+}
+
+// Each machine may be signed in to another claude.ai account, so a link one cannot open may open on the next.
+const readElsewhere = async (item: WorkItem, payload: Record<string, unknown>): Promise<boolean> => {
+  const tried = triedReaders(payload)
+  for (const machine of nextReaders(await allMachines(), item.machine, tried)) {
+    tried.push(machine.id)
+    const started = await runStep(item.id, { ...payload, step: 'design', readOn: machine.id, tried }).then(
+      () => true,
+      (error: unknown) => (console.error(`[pr-review] ${item.id}: the design could not be read on ${machine.name}`, error), false),
+    )
+    if (started) return true
+  }
+  await change(item.id, (current) => ({ ...current, designOn: undefined, teamSessionId: null, teamStarted: false }))
+  return false
 }
 
 const canvasLinks = (item: WorkItem) => item.links.filter((link) => link.kind === 'canvas').map((link) => link.url)
@@ -936,7 +959,8 @@ export const runStep = async (id: string, body: Record<string, unknown>): Promis
     return viewOf(await requireItem(id))
   }
   if (currentRun(key)?.status === 'running') throw new HttpError(409, 'Claude is already working on this. Wait for the answer or press Stop.')
-  const machine = team ? (await machineFor(step === 'check' ? 'check' : 'design', item.ticket)).machine : await machineById(item.machine)
+  const readOn = step === 'design' && typeof body.readOn === 'string' ? body.readOn : null
+  const machine = readOn ? await machineById(readOn) : team ? await teamReader(item, step === 'check' ? 'check' : 'design') : await machineById(item.machine)
   if (!machine) throw new HttpError(409, `The machine ${item.machine} is no longer in Settings → Connections`)
   const at = new Date().toISOString()
   const payload: Record<string, unknown> = step === 'task-plan' && body.thenRun === true ? { thenRun: true } : step === 'ask' && body.thenBuild === true ? { thenBuild: true } : {}
@@ -955,11 +979,14 @@ export const runStep = async (id: string, body: Record<string, unknown>): Promis
 finish({ root: roots.find(matchesRepo) || null })`, { repo: REPO }, machine.host)
     if (!root.root) throw new HttpError(409, `The code of ${REPO} is not on ${machine.name}, so Claude cannot work there`)
     cwd = root.root
-    sessionId = item.teamSessionId ?? randomUUID()
-    resume = item.teamStarted
+    const sameReader = (item.designOn ?? (await teamMachine())?.id ?? machine.id) === machine.id
+    sessionId = (sameReader ? item.teamSessionId : null) ?? randomUUID()
+    resume = sameReader && item.teamStarted
     if (step === 'design') {
       prompt = designPrompt(links, `${remoteDir(id, 'design')}`)
       payload.thenUnderstand = body.thenUnderstand === true
+      payload.tried = [...new Set([...triedReaders(body), machine.id])]
+      if (readOn) shown = `${STEP_LABEL[step]} on ${machine.name}`
       if (body.then && typeof body.then === 'object') payload.then = body.then
     } else {
       const { spec } = await readSpecFiles(item)
@@ -996,7 +1023,7 @@ finish({ root: roots.find(matchesRepo) || null })`, { repo: REPO }, machine.host
       task,
       stage: step === 'task-run' ? 'work' : sent.stage,
       ...(step === 'launch' && !team ? { launch: launchWithGoal(sent, payload, body.auto === true, at) } : {}),
-      ...(team ? { teamSessionId: sessionId } : { sessionId }),
+      ...(team ? { teamSessionId: sessionId, teamStarted: resume, designOn: machine.id } : { sessionId }),
       ...(body.guided === true ? { guided: true } : {}),
       step: { name: step, status: 'running', startedAt: at, finishedAt: null, error: null },
       messages: [...sent.messages, { role: 'me', text: shown, at, step }],
