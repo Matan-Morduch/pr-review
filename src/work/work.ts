@@ -214,6 +214,8 @@ export interface WorkItem {
   started: boolean
   teamSessionId: string | null
   teamStarted: boolean
+  // The machine whose Claude read the design last, when it was another one than the team machine.
+  designOn?: string
   worktree: string | null
   branch: string | null
   messages: WorkMessage[]
@@ -828,7 +830,7 @@ export const syncSpecText = (stale: 'spec' | 'plan', specDir: string): string =>
 export const unreadDesign = (item: Pick<WorkItem, 'links' | 'designReadAt'>): string[] =>
   item.links.filter((link) => link.kind === 'canvas' && (item.designReadAt === null || link.addedAt > item.designReadAt)).map((link) => link.url)
 
-export const designReadOf = (item: Pick<WorkItem, 'id' | 'kind'>, team: string): { step: StepName } & Record<string, unknown> =>
+export const designReadOf = (item: Pick<WorkItem, 'id' | 'kind'>): { step: StepName } & Record<string, unknown> =>
   item.kind === 'ticket'
     ? { step: 'design', thenUnderstand: true }
-    : { step: 'design', then: { step: 'ask', text: `I had the claude.ai link read for you on ${team}; its copy is saved on this machine in ~/.pr-review/work/${item.id}/design. Read it and go on with what I asked.` } }
+    : { step: 'design', then: { step: 'ask', text: `I had the claude.ai link read for you; its copy is saved on this machine in ~/.pr-review/work/${item.id}/design. Read it and go on with what I asked.` } }

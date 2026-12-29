@@ -335,7 +335,7 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
       case 'e2e-start':
         return e2e.start()
       case 'read-design':
-        return view && step('design', designReadOf(view, view.teamMachineName ?? 'the team machine'))
+        return view && step('design', designReadOf(view))
       case 'sync-spec':
         return step('ask', { syncSpec: true })
       case 'keep-spec':

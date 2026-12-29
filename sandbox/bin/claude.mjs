@@ -5,7 +5,7 @@ import { plugin } from './plugins.mjs'
 import { answerTo, push } from './made-up.mjs'
 import { log, readJson, setupFake, stdin } from './lib.mjs'
 
-// answers.json: [{ match: "regex on the prompt", text: "final answer", make: "order" | "place" | "review", push: {number, name, files}, tools: [{name, input} or {text}], delayMs, fail, opens, files, writes: {path, text} }] (opens, files, writes and $1: see changes.mjs)
+// answers.json: [{ match: "regex on the prompt", host: "only on this machine", text: "final answer", make: "order" | "place" | "review", push: {number, name, files}, tools: [{name, input} or {text}], delayMs, fail, opens, files, writes: {path, text} }] (opens, files, writes and $1: see changes.mjs)
 const args = process.argv.slice(2)
 if (args[0] === 'plugin') process.exit(plugin(args.slice(1)))
 if (args[0] === 'auth' && args[1] === 'status') {
@@ -25,7 +25,7 @@ if (!args.includes('-p')) {
 }
 const prompt = stdin()
 const sessionId = option('--session-id') ?? option('--resume') ?? 'sandbox'
-const found = readJson('answers.json', []).find((entry) => new RegExp(entry.match, 's').test(prompt))
+const found = readJson('answers.json', []).find((entry) => (!entry.host || entry.host === process.env.PR_REVIEW_SANDBOX_HOST) && new RegExp(entry.match, 's').test(prompt))
 const reply = found ?? { text: 'Sandbox Claude: nothing is set up for this question, so this is a made-up answer.' }
 log({ to: 'claude', cwd: process.cwd(), ...(process.env.ANCHOR_E2E_DIR ? { e2eDir: process.env.ANCHOR_E2E_DIR } : {}), sessionId, args: args.filter((arg) => arg !== '-p'), prompt: prompt.slice(0, 20000), matched: found?.match ?? null })
 

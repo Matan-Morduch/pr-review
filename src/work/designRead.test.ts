@@ -18,9 +18,9 @@ describe('the design links Claude has not read', () => {
 
 describe('reading the design', () => {
   it('reads the ticket again after the design of a feature, the same as Read it again', () => {
-    expect(designReadOf({ id: 'w-1', kind: 'ticket' }, 'anchor-mac')).toEqual({ step: 'design', thenUnderstand: true })
+    expect(designReadOf({ id: 'w-1', kind: 'ticket' })).toEqual({ step: 'design', thenUnderstand: true })
   })
   it('goes on with the conversation after the design of an idea or a task', () => {
-    expect(designReadOf({ id: 'w-1', kind: 'task' }, 'anchor-mac')).toMatchObject({ step: 'design', then: { step: 'ask', text: expect.stringContaining('~/.pr-review/work/w-1/design') } })
+    expect(designReadOf({ id: 'w-1', kind: 'task' })).toMatchObject({ step: 'design', then: { step: 'ask', text: expect.stringContaining('~/.pr-review/work/w-1/design') } })
   })
 })

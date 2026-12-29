@@ -25,6 +25,7 @@ describe('what the lead is told about the design canvas', () => {
     expect(rule).toContain('Read the design')
     expect(rule).toMatch(/screenshots/)
     expect(rule).toMatch(/herdr sessions/)
+    expect(rule).toMatch(/other machines/)
   })
 
   it('a read design: where its boards are saved and which they are', () => {
@@ -63,7 +64,7 @@ describe('the lead asking the app to read the design', () => {
     expect(designAsked([`I could write ${READ_DESIGN} later`])).toBe(false)
   })
   it('reads the design, then starts the lead again, marked so it cannot ask in a loop', () => {
-    expect(leadDesignRead('anchor-mac', DIR)).toEqual({ step: 'design', then: { step: 'ask', afterDesign: true, text: expect.stringContaining(DIR) } })
+    expect(leadDesignRead(DIR)).toEqual({ step: 'design', then: { step: 'ask', afterDesign: true, text: expect.stringContaining(DIR) } })
   })
 })
 

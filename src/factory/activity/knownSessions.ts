@@ -18,6 +18,7 @@ export interface SessionSources {
     sessionId: string | null
     previousSessions?: readonly string[]
     teamSessionId: string | null
+    designOn?: string
     worktree: string | null
     sessions?: readonly OpenedSession[]
     slices: readonly { id: string; title: string }[]
@@ -40,7 +41,7 @@ const workSessions = (item: SessionSources['work'][number], teamMachine: string 
   const base = { title: item.title, ticket: item.ticket, href: `?work=${item.id}` }
   const folders = [...(item.worktree ? [item.worktree] : []), `~/pr-review-work/${item.id}`]
   const main: KnownSession = { ...base, what, ids: ids(item.sessionId, ...(item.previousSessions ?? [])), folders, machine: item.machine }
-  const team: KnownSession[] = item.teamSessionId ? [{ ...base, what: 'Claude reads the design', ids: [item.teamSessionId], folders: [], machine: teamMachine }] : []
+  const team: KnownSession[] = item.teamSessionId ? [{ ...base, what: 'Claude reads the design', ids: [item.teamSessionId], folders: [], machine: item.designOn ?? teamMachine }] : []
   const sliceOf = new Map(item.slices.map((slice) => [`${sessionPrefix(item.ticket)}${slice.id.toLowerCase()}`, slice]))
   const built = (item.sessions ?? [])
     .filter((session) => !session.error)
