@@ -7,6 +7,11 @@ describe('environment of a Claude run', () => {
     expect(claudeEnvPrefix('work:check')).toBe('env CLAUDE_CODE_ARTIFACT=1 ')
   })
 
+  it('the conversation and the task run can open and make claude.ai pages', () => {
+    expect(claudeEnvPrefix('work:ask')).toBe('env CLAUDE_CODE_ARTIFACT=1 ')
+    expect(claudeEnvPrefix('work:task-run')).toBe('env CLAUDE_CODE_ARTIFACT=1 ')
+  })
+
   it('a Slack reply keeps its gate switch, and other runs get nothing', () => {
     expect(claudeEnvPrefix('job:handover')).toBe('env CLAUDE_SLACK_SKILL_GATE=off ')
     expect(claudeEnvPrefix('work:investigate')).toBe('env CLAUDE_SLACK_SKILL_GATE=off ')

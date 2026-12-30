@@ -4,7 +4,7 @@ import { ClaudeFull } from '../../components/ClaudeAnswer'
 import { MarkdownDoc } from '../../components/Markdown'
 import { firstSentence } from '../../lib/firstSentence'
 import { commandRunOf } from '../../work/runAsYou'
-import { extraSteps, taskSteps } from '../../work/task'
+import { extraSteps, hasOldPlan, taskStartedAt, taskSteps } from '../../work/task'
 import { readTicketEdit, saveTicketEdit } from '../../work/ticketDraftEdit'
 import type { Finding } from '../itemBug'
 import type { ItemAction, ItemTone, StackRow } from '../itemTypes'
@@ -168,6 +168,14 @@ export const TaskPlan = ({ work, note, saved, act, closed = false, rows }: { not
   const asked = task.report?.status === 'waiting' ? task.report.runAsYou : undefined
   const options = task.report?.status === 'waiting' ? (task.report.options ?? []) : []
   const run = commandRunOf(task)
+  const started = taskStartedAt(work) !== null
+  const planList = (
+    <ol className="sf-group sf-lines" aria-label="Plan">
+      {steps.map((step, at) => (
+        <Row key={step.key} tone={STEP_TONE[step.state]} title={`${at + 1}. ${step.label}`} detail={firstSentence(step.note || task.plan[at]?.detail || '')} more={step.note || task.plan[at]?.detail || ''} actions={task.plan[at]?.asksFirst && <Pill tone="you">asks you first</Pill>} />
+      ))}
+    </ol>
+  )
   return (
     <>
       {asked && (
@@ -214,12 +222,17 @@ export const TaskPlan = ({ work, note, saved, act, closed = false, rows }: { not
           <pre className="sf-code">{run.output.slice(-4000) || '(no output)'}</pre>
         </details>
       )}
-      <Label>Plan</Label>
-      <ol className="sf-group sf-lines" aria-label="Plan">
-        {steps.map((step, at) => (
-          <Row key={step.key} tone={STEP_TONE[step.state]} title={`${at + 1}. ${step.label}`} detail={firstSentence(step.note || task.plan[at]?.detail || '')} more={step.note || task.plan[at]?.detail || ''} actions={task.plan[at]?.asksFirst && <Pill tone="you">asks you first</Pill>} />
-        ))}
-      </ol>
+      {hasOldPlan(work) ? (
+        <details>
+          <summary>The first plan, from before you let Claude start in the chat</summary>
+          {planList}
+        </details>
+      ) : (
+        <>
+          <Label>Plan</Label>
+          {planList}
+        </>
+      )}
       {extra.length > 0 && (
         <>
           <Label>Also done · not in the plan</Label>
@@ -230,8 +243,8 @@ export const TaskPlan = ({ work, note, saved, act, closed = false, rows }: { not
           </ol>
         </>
       )}
-      {Object.keys(task.found).length > 0 && !task.approvedAt && <div className="sf-muted">Claude found: {Object.entries(task.found).map(([key, value]) => `${key} ${value}`).join(' · ')}</div>}
-      {task.questions.length > 0 && !task.approvedAt && !closed && (
+      {Object.keys(task.found).length > 0 && !started && <div className="sf-muted">Claude found: {Object.entries(task.found).map(([key, value]) => `${key} ${value}`).join(' · ')}</div>}
+      {task.questions.length > 0 && !started && !closed && (
         <section className="sf-card">
           <h3>Claude asks</h3>
           <ul>
@@ -241,7 +254,7 @@ export const TaskPlan = ({ work, note, saved, act, closed = false, rows }: { not
           </ul>
         </section>
       )}
-      {!task.approvedAt && !work.running && !closed && (
+      {!started && !work.running && !closed && (
         <section className="sf-card">
           <label className="sf-field">
             <span className="sf-muted">Change the plan, or add something Claude should know</span>

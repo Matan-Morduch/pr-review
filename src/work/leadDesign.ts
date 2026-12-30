@@ -15,7 +15,7 @@ const lastFailure = (item: DesignFacts): string | null => {
 export const designRule = (item: DesignFacts, team: string | null, dir: string): string => {
   const canvases = item.links.filter((link) => link.kind === 'canvas').map((link) => link.url)
   if (canvases.length === 0) return ''
-  const cannot = `Design canvas: ${canvases.join(', ')}. You cannot open claude.ai links, and neither can the herdr sessions you open, so never hand this to a session and never ask ${ownerName()} for screenshots of it.`
+  const cannot = `Design canvas: ${canvases.join(', ')}. The account of your machine may not open it, and the herdr sessions you open cannot open claude.ai links, so never hand this to a session and never ask ${ownerName()} for screenshots of it.`
   if (!team) return `${cannot} No team machine is set up to read it: ask ${ownerName()} to add one in Settings → Connections.`
   const boards = item.design.length > 0 ? `The app read it with Claude and saved its boards as HTML on this machine in ${dir}: ${item.design.map((board) => (board.file ? `${board.name} (${board.file})` : board.name)).join(', ')}. Read those files for the design. The app copies them to the same folder on the machine of every session it opens, so a session's task may name these files.` : ''
   const unread = unreadDesign(item)

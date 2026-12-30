@@ -309,7 +309,10 @@ const e2eDenies = (found: RunPolicy): string[] => [
 // The key that can change production belongs to one click in the app, never to a run, whatever its tier.
 const NO_PRODUCTION_KEY = ['Read(~/.pr-review/production-backoffice.json)', bash('*production-backoffice.json*'), bash('curl *boapi.app.sayanchor.com*')]
 
-export const denyRules = (found: RunPolicy): string[] => [...NO_PRODUCTION_KEY, ...tierDenies(found)]
+// A run may make and update claude.ai pages. Only the owner deletes one.
+const NO_PAGE_DELETE = ['mcp__*rtifact*__delete_*']
+
+export const denyRules = (found: RunPolicy): string[] => [...NO_PRODUCTION_KEY, ...NO_PAGE_DELETE, ...tierDenies(found)]
 
 const tierDenies = (found: RunPolicy): string[] => {
   if (found.tier === 'as-you') return [...KEPT_FOR_OWNER, ...noMergeFor(found), ...NO_RISKY_PUSH]

@@ -106,23 +106,36 @@ export const ideaDecidePrompt = (decisions: string, ideaPath: string) =>
     IDEA_JSON,
   ].join('\n')
 
-const TASK_CHAT = () =>
-  `The plan of this task is approved. When ${ownerName()}'s message lets you do work on it, work as in the run step: a line "[step:ID] a few words" each time you finish a step, stop before the next step that asks ${ownerName()} first, and end with the task report below (status waiting, done or blocked). When the message is only a question, just answer it.\n${ANSWER_LAST}\n${REPORT_SHAPE()}`
+const PLAN_IN_CHAT =
+  'When what you will do is no longer what the plan in the app says, add the whole plan as it is now to that line of JSON, so the app shows it in place of the old one: "plan": [{"title": "", "detail": "", "asksFirst": false, "done": false}]. At most 12 steps, "done": true on each finished one. From then on the step ids are s1, s2… in that order.'
+
+const TASK_NOT_STARTED = () =>
+  `${ownerName()} has not approved your plan in the app yet. When the message is only a question, just answer it, without JSON. When it changes the plan, end with the whole new plan. When it lets you start, that is the approval: say so with "started": true, send the plan you follow, and work as in the run step: a line "[step:ID] a few words" each time you finish a step, and stop before a step that asks ${ownerName()} first.\n${ANSWER_LAST}\n{"started": false, "plan": [{"title": "", "detail": "", "asksFirst": false, "done": false}], "questions": [""]}`
+
+const TASK_CHAT = (old: boolean) =>
+  `The plan of this task is approved. When ${ownerName()}'s message lets you do work on it, work as in the run step: a line "[step:ID] a few words" each time you finish a step, stop before the next step that asks ${ownerName()} first, and end with the task report below (status waiting, done or blocked). When the message is only a question, just answer it.\n${ANSWER_LAST}\n${REPORT_SHAPE()}\n${PLAN_IN_CHAT} ${old ? `The plan the app shows is out of date: ${ownerName()} let you start in this chat after you wrote it. Send the plan you follow now with this answer, also when the message is only a question; then the line of JSON may hold only "plan".` : 'When the plan did not change, leave "plan" out.'}`
+
+const PAGES_IN_CHAT = () =>
+  `You can open, make and update claude.ai pages (artifacts) here with your claude-artifacts tools. When ${ownerName()} asks for a page or a document to look at, publish it as a page and give the link: a new page is private to the account of this machine. When ${ownerName()} names a page to follow, read that very page first; if it is refused, say so before you make anything, and do not follow another one in its place.`
 
 const SPLIT_CHAT =
   'If you change the tasks or the split, update tasks.md and work-split.md in your worktree, then end your answer with one line of JSON and nothing after it: the whole updated split, every slice and not only the ones that changed, in exactly the shape below. When the split did not change, leave the JSON line out.\n{"slices": [{"id": "S1", "title": "", "lane": "go", "dependsOn": [], "tasks": 0, "summary": ""}]}'
 
-export const askPrompt = (text: string, context: string, ideaPath: string | null, alert = false, task = false, split = false) =>
+// Not a task; its plan waits for a yes; it was approved; or it was started in the chat and the app still shows the old plan.
+export type TaskChat = false | 'plan' | true | 'old-plan'
+
+export const askPrompt = (text: string, context: string, ideaPath: string | null, alert = false, task: TaskChat = false, split = false) =>
   [
     context,
     `${ownerName()} writes: ${text}`,
     READY_WHEN_ASKED(),
+    PAGES_IN_CHAT(),
     ideaPath
       ? `Answer ${ownerName()}. Then ${ideaDocRule(ideaPath).replace(/^K/, 'k')}\n${IDEA_QUESTIONS()}\n${ANSWER_LAST}\n${IDEA_JSON}`
       : alert
         ? `Answer ${ownerName()}. Then keep the investigation page up to date: if anything you found changes, confirms or adds to the findings, end with the whole updated findings (not only what changed).\n${ALERT_FIELDS()}\n${ANSWER_LAST}\n${ALERT_JSON}`
         : task
-          ? `Answer ${ownerName()}. ${TASK_CHAT()}`
+          ? `Answer ${ownerName()}. ${task === 'plan' ? TASK_NOT_STARTED() : TASK_CHAT(task === 'old-plan')}`
           : [`Answer ${ownerName()}. If ${ownerName()} tells you to change the spec or the plan, change it in your worktree and say what you changed.`, ...(split ? [SPLIT_CHAT] : [])].join('\n'),
   ]
     .filter(Boolean)

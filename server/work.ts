@@ -31,7 +31,7 @@ import { answerAudit, auditAnswersText, buildBlock, withSplitAudits } from '../s
 import { planBlock, planReview, refreshedPrints } from '../src/work/planReview.ts'
 import { mergeMarks, sliceMarks } from '../src/work/buildProgress.ts'
 import { blockedIn, type BuildGoal, doneIn, nextGoal, PROGRESS_TOOL_CALLS, startGoal } from '../src/work/buildGoal.ts'
-import { parseTaskPlan, parseTaskReport } from '../src/work/task.ts'
+import { afterTaskChat, hasOldPlan, parseTaskPlan, parseTaskReport, taskStartedAt } from '../src/work/task.ts'
 import { leadItem, takeQueue } from '../src/work/lead.ts'
 import {
   type AlertEntry,
@@ -748,8 +748,10 @@ export const applyResult = (item: WorkItem, step: StepName, status: 'done' | 'er
     if (planned) next = { ...next, stage: 'plan', task: { ...planned, approvedAt: null, reached: {}, report: null } }
   }
   if (step === 'ask' && next.kind === 'task' && next.task) {
-    const report = parseTaskReport(result)
-    if (report) next = { ...next, stage: report.status === 'done' ? 'review' : 'work', task: { ...next.task, report } }
+    const before = next.task
+    const task = afterTaskChat(before, result, taskStartedAt(next), at)
+    const answered = task.report !== before.report ? task.report : null
+    next = { ...next, stage: answered ? (answered.status === 'done' ? 'review' : 'work') : before.approvedAt === null && task.approvedAt !== null ? 'work' : next.stage, task }
   }
   if (step === 'task-run' && next.task) {
     const report = parseTaskReport(result)
@@ -1005,7 +1007,7 @@ finish({ root: roots.find(matchesRepo) || null })`, { repo: REPO }, machine.host
       const text = stale && fresh.specDir ? syncSpecText(stale, fresh.specDir) : typeof body.text === 'string' ? body.text.trim().slice(0, 20_000) : ''
       if (!text) throw new HttpError(400, body.syncSpec === true ? 'The spec is up to date with the design already' : 'Write a message first')
       shown = text
-      prompt = askPrompt(text, intro, fresh.kind === 'idea' ? ideaPath(id) : null, fresh.kind === 'alert' || fresh.alert !== null, fresh.kind === 'task' && fresh.task?.approvedAt != null, fresh.kind === 'ticket' && fresh.slices.length > 0)
+      prompt = askPrompt(text, intro, fresh.kind === 'idea' ? ideaPath(id) : null, fresh.kind === 'alert' || fresh.alert !== null, fresh.kind === 'task' && fresh.task ? (fresh.task.approvedAt !== null ? true : hasOldPlan(fresh) ? 'old-plan' : 'plan') : false, fresh.kind === 'ticket' && fresh.slices.length > 0)
     } else {
       const access = step === 'investigate' ? accessText(await checkAccess(machine)) : ''
       const stepped = withStepContext(await promptFor(fresh, step, body, payload, access), shown, body.context)
