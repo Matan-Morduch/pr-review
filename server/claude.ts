@@ -75,7 +75,8 @@ export const REMOTE_PATH = /^\/[A-Za-z0-9._/-]+$/
 export const CLAUDE_MODEL = 'claude-opus-5-5'
 const MODEL = /^claude-[a-z0-9.-]{1,60}$/
 const SENDS_SLACK = new Set(['job:handover', 'job:ask', 'work:investigate', 'work:close', 'work:reply', 'hand-over-dm', 'release-post'])
-const READS_DESIGNS = new Set(['work:design', 'work:check', 'job:e2e-run', 'job:e2e-ship'])
+// Claude's tools for claude.ai pages are off when it runs non-interactively, unless this is set.
+const USES_PAGES = new Set(['work:design', 'work:check', 'work:ask', 'work:task-run', 'job:e2e-run', 'job:e2e-ship'])
 const PRIVACY_PLUGIN_OFF = `--settings '{"enabledPlugins":{"cc-plugin-privacy@builtin":false}}' `
 
 export const mergeQueueRun = (prompt: string, target: { cwd: string; sessionId: string }, host: string, policy: 'merge-judge' | 'merge-fix' | 'merge-checks'): RunRequest => ({
@@ -93,7 +94,7 @@ const e2eDirPrefix = (dir: string | undefined) => (dir && REMOTE_PATH.test(dir) 
 
 const pushBranchPrefix = (policy: RunPolicy | null, branch: string | undefined) => (policy?.git === 'branch' && isPushableBranch(branch) ? `env PR_REVIEW_PUSH_BRANCH=${shellQuote(branch)} ` : '')
 
-export const claudeEnvPrefix = (kind: string) => (SENDS_SLACK.has(kind) ? 'env CLAUDE_SLACK_SKILL_GATE=off ' : READS_DESIGNS.has(kind) ? 'env CLAUDE_CODE_ARTIFACT=1 ' : '')
+export const claudeEnvPrefix = (kind: string) => (SENDS_SLACK.has(kind) ? 'env CLAUDE_SLACK_SKILL_GATE=off ' : USES_PAGES.has(kind) ? 'env CLAUDE_CODE_ARTIFACT=1 ' : '')
 const MAX_EVENTS = 2000
 const PROGRESS_LINE = /^\[(step|slice):/m
 const KEEP_ALIVE_MS = 20_000

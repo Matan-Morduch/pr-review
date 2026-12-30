@@ -1,5 +1,6 @@
 import { parseJobResult } from '../hub/jobs'
 import type { StepView } from '../hub/agentSteps'
+import type { OpenedSession } from './sessions'
 import { type CommandRun, keptForOwner, parseRunAsYou, type RunAsYou } from './runAsYou'
 
 export interface TaskStep {
@@ -100,4 +101,30 @@ export const taskSteps = (plan: readonly TaskStep[], reached: Record<string, str
     if (report?.status === 'waiting') return { ...base, state: 'waiting' }
     return { ...base, state: 'next' }
   })
+}
+
+type TaskFacts = { task: TaskState | null; sessions?: readonly OpenedSession[] }
+
+const openedAt = (item: TaskFacts): string | null => item.sessions?.find((session) => !session.error)?.at ?? null
+
+// The owner can also say "go" in the chat: a task whose Claude opened sessions to build it has started, whatever the button says.
+export const taskStartedAt = (item: TaskFacts): string | null => (item.task ? (item.task.approvedAt ?? openedAt(item)) : null)
+
+// Started in the chat, and the plan is still the one from before that.
+export const hasOldPlan = (item: TaskFacts): boolean => item.task !== null && item.task.approvedAt === null && openedAt(item) !== null
+
+export const builtInSessions = (item: TaskFacts): number => new Set((item.sessions ?? []).filter((session) => !session.error).map((session) => session.name)).size
+
+const stepsDone = (answer: string): Record<string, string> => {
+  const steps = parseJobResult(answer)?.plan
+  if (!Array.isArray(steps)) return {}
+  return Object.fromEntries(steps.filter((step) => text(step?.title, 160)).slice(0, MAX_STEPS).flatMap((step, index) => (step.done === true ? [[`s${index + 1}`, '']] : [])))
+}
+
+export const afterTaskChat = (task: TaskState, answer: string, startedAt: string | null, at: string): TaskState => {
+  const plan = parseTaskPlan(answer)
+  const report = parseTaskReport(answer)
+  const said = parseJobResult(answer)?.started === true || report !== null
+  const next = plan ? { ...task, plan: plan.plan, found: { ...task.found, ...plan.found }, questions: plan.questions, reached: stepsDone(answer) } : task
+  return { ...next, approvedAt: task.approvedAt ?? (plan || said ? (startedAt ?? (said ? at : null)) : null), report: report ?? task.report }
 }

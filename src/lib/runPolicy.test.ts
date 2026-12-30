@@ -98,6 +98,10 @@ describe('runs that only read', () => {
     expect(denies('evidence', 'Write', { file_path: '/home/m/pr-review-explain/a__b__1.tests/evidence.json' })).toBe(false)
     for (const command of ['python3 -I /home/m/.claude/plugins/cache/x/skills/pr-test-evidence/scripts/pr-hunks https://github.com/a/b/pull/1 --out /home/m/pr-review-explain/a__b__1.tests', 'git -C /w show abc:go/a.go', 'git -C /w grep -n -e foo abc -- go', 'git fetch -q origin pull/1/head']) expect([command, bash('evidence', command)]).toEqual([command, false])
   })
+  it('the conversation may make a claude.ai page, and no run deletes one', () => {
+    for (const tool of ['mcp__claude-artifacts__publish_files', 'mcp__claude-artifacts__read_artifact']) expect([tool, denies('work:ask', tool)]).toEqual([tool, false])
+    for (const kind of ['work:ask', 'work:task-run', 'work:design', 'chat']) expect([kind, denies(kind, 'mcp__claude-artifacts__delete_artifact')]).toEqual([kind, true])
+  })
   it('an alert investigation writes its assessment and adds only the eyes', () => {
     expect(denies('work:investigate', 'Write', { file_path: `${cwd}/.specify/bugs/x/assessment.md` })).toBe(false)
     expect(denies('work:investigate', 'Edit', { file_path: `${cwd}/go/a.go` })).toBe(true)

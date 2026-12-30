@@ -404,6 +404,18 @@ describe('an idea and a task', () => {
     expect(task({ approvedAt: ago(1), report: { ...report, status: 'done', prUrl: `https://github.com/${REPO}/pull/12` } })).toMatchObject({ stage: 'review', next: { text: 'Next: you, review #12' } })
   })
 
+  test('a task started from the chat does not ask for its old plan again', () => {
+    const task = { plan: [{ id: 's1', title: 'Count', detail: '', asksFirst: true }], found: {}, questions: ['Which?'], approvedAt: null, reached: {}, report: null }
+    const sessions = [{ name: 'ab-1-h1', machine: 'homebox', branch: 'me/ab-1-h1', at: ago(2) }]
+    const alone = item({ work: [work({ kind: 'task', ticket: null, task, sessions })] }, 'work:w-aaaaaaaa')
+    expect(alone).toMatchObject({ stage: 'build', next: { who: 'app', sub: '1 Claude session started from the chat' } })
+    const withPrs = item({ work: [work({ kind: 'task', ticket: 'AB-1', task, sessions })], projects: [project([pr(1)])] }, 'feature:AB-1')
+    expect(withPrs.next.text).not.toContain('approve the plan')
+    expect(withPrs.next.text).toContain('review')
+    // The plan was brought up to date in the chat: the same, also with the time it started saved.
+    expect(item({ work: [work({ kind: 'task', ticket: null, task: { ...task, approvedAt: ago(2) }, sessions })] }, 'work:w-aaaaaaaa').next.text).not.toContain('go on')
+  })
+
   test('a task whose PR is merged or closed asks you to close it, also when the PR is in no project', () => {
     const report = { status: 'done', summary: 'Cleaned up', waitingFor: '', tested: '', logs: '', prUrl: `https://github.com/${REPO}/pull/12`, ticket: null }
     const task = { plan: [], found: {}, questions: [], approvedAt: ago(1), reached: {}, report } as never

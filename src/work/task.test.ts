@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { extraSteps, parseTaskPlan, parseTaskReport, taskSteps, waitingStep } from './task'
-import { taskContinuePrompt, taskPlanPrompt, taskRunPrompt } from './prompts'
+import { afterTaskChat, extraSteps, hasOldPlan, parseTaskPlan, parseTaskReport, taskSteps, taskStartedAt, waitingStep, type TaskState } from './task'
+import { askPrompt, taskContinuePrompt, taskPlanPrompt, taskRunPrompt } from './prompts'
 
 const planAnswer = JSON.stringify({
   plan: [
@@ -126,5 +126,66 @@ describe('a task that waits on a choice', () => {
     const report = parseTaskReport('{"status": "waiting", "summary": "s", "waitingFor": "Push the branch"}')
     expect(report?.options).toEqual([])
     expect(report?.recommended).toBeNull()
+  })
+})
+
+describe('a task that moves on in the chat', () => {
+  const AT = '2026-12-30T09:00:00.000Z'
+  const EARLIER = '2026-12-29T18:10:00.000Z'
+  const waiting: TaskState = { plan: parseTaskPlan(planAnswer)?.plan ?? [], found: { ticket: 'ANCR-7001' }, questions: ['Which vendor?'], approvedAt: null, reached: {}, report: null }
+  const session = { name: 'ab-1-h1', machine: 'homebox', branch: 'me/ab-1-h1', at: EARLIER }
+
+  it('counts as started once a session of it opened, also without the button', () => {
+    expect(taskStartedAt({ task: waiting })).toBeNull()
+    expect(taskStartedAt({ task: waiting, sessions: [{ ...session, error: 'no room' }] })).toBeNull()
+    expect(taskStartedAt({ task: waiting, sessions: [session] })).toBe(EARLIER)
+    expect(taskStartedAt({ task: { ...waiting, approvedAt: AT }, sessions: [session] })).toBe(AT)
+    expect(taskStartedAt({ task: null, sessions: [session] })).toBeNull()
+  })
+
+  it('its plan is an old one until Claude sends the plan it follows now', () => {
+    expect(hasOldPlan({ task: waiting })).toBe(false)
+    expect(hasOldPlan({ task: waiting, sessions: [session] })).toBe(true)
+    expect(hasOldPlan({ task: { ...waiting, approvedAt: AT }, sessions: [session] })).toBe(false)
+  })
+
+  it('a plain answer changes nothing', () => {
+    expect(afterTaskChat(waiting, 'Two rules are left.', null, AT)).toEqual(waiting)
+  })
+
+  it('a changed plan replaces the old one and still waits for the button', () => {
+    const next = afterTaskChat({ ...waiting, reached: { s2: 'x' } }, JSON.stringify({ plan: [{ title: 'One PR per rule', detail: '', asksFirst: false }], questions: [] }), null, AT)
+    expect(next).toMatchObject({ plan: [{ id: 's1', title: 'One PR per rule' }], questions: [], found: { ticket: 'ANCR-7001' }, approvedAt: null, reached: {} })
+  })
+
+  it('a go given in the chat starts it, and done steps are ticked', () => {
+    const answer = JSON.stringify({ started: true, plan: [{ title: 'Read the list', done: true }, { title: 'One PR per rule' }] })
+    expect(afterTaskChat(waiting, answer, null, AT)).toMatchObject({ approvedAt: AT, reached: { s1: '' }, plan: [{ id: 's1' }, { id: 's2' }] })
+    expect(afterTaskChat(waiting, JSON.stringify({ started: true }), null, AT)).toMatchObject({ approvedAt: AT, plan: waiting.plan })
+  })
+
+  it('a new plan of a task its sessions already build keeps the time it started', () => {
+    expect(afterTaskChat(waiting, JSON.stringify({ plan: [{ title: 'One PR per rule' }] }), EARLIER, AT).approvedAt).toBe(EARLIER)
+    expect(afterTaskChat(waiting, 'Just an answer.', EARLIER, AT).approvedAt).toBeNull()
+  })
+
+  it('a report starts it too, and may come with a plan', () => {
+    const answer = JSON.stringify({ status: 'done', summary: 'All open.', plan: [{ title: 'One PR per rule', done: true }] })
+    expect(afterTaskChat(waiting, answer, null, AT)).toMatchObject({ approvedAt: AT, report: { status: 'done' }, plan: [{ title: 'One PR per rule' }], reached: { s1: '' } })
+  })
+
+  it('the chat tells Claude how to send the plan, and when the shown one is old', () => {
+    const chat = (task: Parameters<typeof askPrompt>[4]) => askPrompt('make one PR per rule', '', null, false, task)
+    expect(chat('plan')).toContain('"started"')
+    expect(chat('plan')).toContain('not approved')
+    expect(chat(true)).toContain('"plan"')
+    expect(chat(true)).not.toContain('out of date')
+    expect(chat('old-plan')).toContain('out of date')
+    expect(chat(false)).not.toContain('"plan"')
+  })
+
+  it('the chat may open and make claude.ai pages, and says when a link is refused', () => {
+    expect(askPrompt('make a page', '', null)).toContain('claude-artifacts')
+    expect(askPrompt('make a page', '', null)).toContain('refused')
   })
 })

@@ -270,7 +270,7 @@ export const featureParts = (world: World, project: HubProject | null, item: Wor
   const build = candidates.filter((candidate) => candidate.who === 'app' && candidate.stage === 'build')
   const halted = world.halted !== null && !item?.running && pending.some((row) => row.detail.startsWith('ready'))
   const buildLine: Candidate[] = launched && build.length > 0 && pending.length > 0 ? halted ? [{ who: 'you', stage: 'build', urgency: 1, what: 'let the build go on', sub: `Autopilot is paused, so no new part starts`, action: { label: 'Open Activity', do: 'open', href: '?at=activity' } }] : [{ who: 'app', stage: 'build', urgency: 0, what: `build ${pending.length === 1 ? pending[0].label : `${pending.length} parts`}`, sub: buildNote(pending), action: { label: 'Watch', do: 'watch' } }] : []
-  const own = item ? workCandidate(item, waitingReviewsOf(world)) : null
+  const own = item ? workCandidate(item, waitingReviewsOf(world), prs.length > 0) : null
   const move = project ? behindCandidate(world, project, plan, full) : null
   const allMerged = project ? doneOf(full.map((row) => row.status), project) : null
   const verifySkipped = project && allMerged ? verifySkipOf(world.marks, project.ticket, allMerged.at) : null

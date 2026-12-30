@@ -7,6 +7,7 @@ import { hiddenByWait, type Wait, waitCandidates } from '../hub/waits'
 import { openAudits } from '../work/buildGate'
 import { buildRows } from '../work/buildProgress'
 import { type DecisionScope, decisionsOf, openDecisions, unsentDecisions } from '../work/decisions'
+import { taskStartedAt } from '../work/task'
 import { fixTicketOf, investigationState, STEP_LABEL, titleOf } from '../work/work'
 import { failedChecksOf } from './autopilotWork'
 import { alertId, featureId, type ItemIds, itemIds, prId, readId, taskId, workItemId } from './ids'
@@ -489,15 +490,15 @@ const workRows = (context: Context): HoldingRow[] =>
     if (audit) return [rowOf({ ...base, ...build, key: `cards:${item.id}`, rule: 'decision', bucket: 'blocked', what: 'A check before building needs you', detail: `${checkPurpose(audit.name)}: ${audit.note}`, was: `${audit.name}: ${audit.note}`, effort: '~5 min', primary: { label: 'Answer', kind: 'answer', href, request: { method: 'PUT', path: `/api/work/item?id=${item.id}`, body: { auditAnswer: { name: audit.name } }, textAt: ['auditAnswer', 'text'] } } })]
     if (item.kind === 'alert') return alertItemRows(item, base, href)
     if (item.kind === 'task' && item.task) {
-      const { report, plan, approvedAt } = item.task
+      const { report, plan } = item.task
       if (report && report.status !== 'done')
         return [rowOf({ ...base, key: `task:${item.id}`, rule: 'question', bucket: 'blocked', what: report.status === 'waiting' ? 'Question from Claude' : 'A task is stuck', detail: report.waitingFor || report.summary, effort: '~2 min answer', tone: report.status === 'waiting' ? 'you' : 'stopped', primary: report.status === 'waiting' ? { label: 'Answer', kind: 'answer', href, request: { method: 'POST', path: `/api/work/step?id=${item.id}`, body: { step: 'task-run', context: '' }, textAt: ['approve'] } } : open('Open', href) })]
-      if (!report && plan.length > 0 && !approvedAt)
+      if (!report && plan.length > 0 && !taskStartedAt(item))
         return [rowOf({ ...base, key: `task:${item.id}`, rule: 'decision', bucket: 'blocked', what: 'Plan to approve', detail: `${plural(plan.length, 'step')}, ${plan.filter((step) => step.asksFirst).length} ask you first`, effort: '~5 min', primary: open('Open', href) })]
     }
     if (item.step?.status !== 'done') return []
     const note = STEP_DONE_NOTE[item.step.name]
-    if (WAITS_FOR_GO.has(item.step.name) && !item.launch && !item.task?.approvedAt)
+    if (WAITS_FOR_GO.has(item.step.name) && !item.launch && !taskStartedAt(item))
       return [rowOf({ ...base, ...build, key: `go:${item.id}`, rule: 'decision', bucket: 'blocked', what: 'Waits for your yes', detail: upperFirst(note ?? `${STEP_LABEL[item.step.name]}: done, check it`), was: item.step.name === 'split' ? 'Plan split into slices, review it before the build' : upperFirst(note ?? `${STEP_LABEL_THEN[item.step.name] ?? STEP_LABEL[item.step.name]}: done, check it`), effort: '~5 min', primary: open('Open', href) })]
     if (item.step.name === 'launch' || item.step.name === 'create-ticket' || item.step.name === 'close') return []
     if (item.step.name === 'task-run') return [rowOf({ ...base, key: `report:${item.id}`, rule: 'report', bucket: 'new', what: 'Task finished', detail: item.task?.report?.summary || 'Claude finished the task, check it', primary: open('Open', href) })]

@@ -2,7 +2,7 @@ import { decisionsOf, type DecisionScope, openDecisions, unsentDecisions } from 
 import { openAudits } from '../work/buildGate'
 import { planBlock, planReview, REVIEW_PARTS, reviewLine } from '../work/planReview'
 import { commandRunOf } from '../work/runAsYou'
-import { waitingStep } from '../work/task'
+import { builtInSessions, taskStartedAt, waitingStep } from '../work/task'
 import { type AtOnce, STEP_LABEL, staleAfterDesign, unreadDesign, type WorkItem } from '../work/work'
 import type { WorkFacts } from './itemWorld'
 import type { Candidate, ChildStage, ItemAction } from './itemTypes'
@@ -20,7 +20,7 @@ export const stageOfWork = (item: WorkItem): ChildStage => {
   if (item.kind === 'task') {
     const report = item.task?.report
     if (report?.status === 'done') return report.prUrl ? 'review' : 'done'
-    return item.task?.approvedAt || item.stage === 'work' ? 'build' : item.task ? 'decide' : 'understand'
+    return taskStartedAt(item) || item.stage === 'work' ? 'build' : item.task ? 'decide' : 'understand'
   }
   if (isBuilt(item)) return 'build'
   if (item.slices.length > 0 || item.audits.length > 0) return 'plan'
@@ -143,12 +143,12 @@ const ideaWork = (item: WorkFacts): Candidate => {
 
 const firstSentence = (text: string): string => text.trim().split('\n')[0].match(/^.+?[.!?](?=\s|$)/)?.[0] ?? text.trim().split('\n')[0]
 
-const taskWork = (item: WorkFacts): Candidate | null => {
+const taskWork = (item: WorkFacts, hasPrs: boolean): Candidate | null => {
   const task = item.task
   const base = { at: item.step?.finishedAt ?? item.updatedAt }
   if (!task) return { ...base, who: 'you', stage: 'understand', urgency: 1, what: 'ask for a plan', action: act('Plan it', 'continue', { step: 'task-plan' }) }
   const asks = task.plan.filter((step) => step.asksFirst).length
-  if (!task.approvedAt) return { ...base, who: 'you', stage: 'decide', urgency: 1, what: 'approve the plan', sub: [plural(task.plan.length, 'step'), asks > 0 ? `${asks} ask${asks === 1 ? 's' : ''} you first` : ''].filter(Boolean).join(' · '), action: act('Approve and start', 'approve-plan') }
+  if (!taskStartedAt(item)) return { ...base, who: 'you', stage: 'decide', urgency: 1, what: 'approve the plan', sub: [plural(task.plan.length, 'step'), asks > 0 ? `${asks} ask${asks === 1 ? 's' : ''} you first` : ''].filter(Boolean).join(' · '), action: act('Approve and start', 'approve-plan') }
   const report = task.report
   if (report?.status === 'waiting') {
     const command = commandRunOf(task)
@@ -160,18 +160,21 @@ const taskWork = (item: WorkFacts): Candidate | null => {
   }
   if (report?.status === 'blocked') return { ...base, who: 'you', stage: 'build', urgency: 0, tone: 'stopped', what: 'it is stuck', sub: report.summary.split('\n')[0], action: act('Tell Claude how', 'reply') }
   if (report?.status === 'done') return null
+  const sessions = builtInSessions(item)
+  // Its sessions build it: once it has pull requests, those say what comes next.
+  if (sessions > 0 && !report) return hasPrs ? null : { ...base, who: 'app', stage: 'build', urgency: 1, what: 'build it', sub: `${plural(sessions, 'Claude session')} started from the chat`, action: act('Watch', 'watch') }
   return { ...base, who: 'you', stage: 'build', urgency: 1, what: 'go on with the task', sub: 'Claude stopped before the end', action: act('Go on', 'continue', { step: 'task-run' }) }
 }
 
 // Approved, and the app prepares the machine for the run that builds.
 const startingOf = (item: WorkFacts): Candidate | null => (item.buildStarting ? { who: 'app', stage: 'build', urgency: 0, what: 'build', sub: `on ${item.machineName}`, at: item.updatedAt, action: act('Watch', 'watch') } : null)
 
-export const workCandidate = (item: WorkFacts, waitingReviews = 0): Candidate | null => {
+export const workCandidate = (item: WorkFacts, waitingReviews = 0, hasPrs = false): Candidate | null => {
   const active = runningOf(item) ?? startingOf(item) ?? failedOf(item)
   if (active) return active
   if (item.kind === 'ticket') return featureWork(item, waitingReviews)
   if (item.kind === 'idea') return ideaWork(item)
-  if (item.kind === 'task') return taskWork(item)
+  if (item.kind === 'task') return taskWork(item, hasPrs)
   return null
 }
 
