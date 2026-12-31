@@ -1,8 +1,9 @@
 import { readFile, stat } from 'node:fs/promises'
+import { parsedJsonNow } from './keptJson.ts'
 import { homedir, hostname } from 'node:os'
 import { rebootNotice, stuckRebootText } from '../src/lib/machineHealth.ts'
 import { sshGateState } from './sshGate.ts'
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { addSkillsOn } from './bugSkills.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
@@ -62,7 +63,7 @@ const read = async (): Promise<Stored> => shaped(await readJson(FILE))
 
 const readNow = (): Stored => {
   try {
-    return shaped(JSON.parse(readFileSync(FILE, 'utf8')))
+    return shaped(parsedJsonNow(FILE))
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return shaped(null)
     // Guessing the usual machine here would start work on the wrong one.
@@ -102,7 +103,7 @@ const ownersNow = (): SessionOwner[] => {
     .filter((name) => name.endsWith('.json'))
     .flatMap((name) => {
       try {
-        return ownersFrom(JSON.parse(readFileSync(path.join(WORK_DIR, name), 'utf8'))) ?? []
+        return ownersFrom(parsedJsonNow(path.join(WORK_DIR, name))) ?? []
       } catch {
         return []
       }
@@ -117,7 +118,7 @@ const reviewFileOf = (ref: PrRef) => path.join(DATA_DIR, `${ref.owner}__${ref.re
 
 const sessionNow = (ref: PrRef): { worktree: string } | null => {
   try {
-    const target = (JSON.parse(readFileSync(reviewFileOf(ref), 'utf8')) as { target?: { worktree?: unknown; cwd?: unknown } | null } | null)?.target
+    const target = (parsedJsonNow(reviewFileOf(ref)) as { target?: { worktree?: unknown; cwd?: unknown } | null } | null)?.target
     if (!target) return null
     return { worktree: typeof target.worktree === 'string' && target.worktree ? target.worktree : typeof target.cwd === 'string' ? target.cwd : '' }
   } catch {

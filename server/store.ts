@@ -1,7 +1,8 @@
 import { execFile } from 'node:child_process'
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { mkdir, rename, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { promisify } from 'node:util'
+import { parsedJson, savedJson } from './keptJson.ts'
 import { unreadable } from './unreadable.ts'
 import { bump, wrote } from './topics.ts'
 
@@ -43,9 +44,10 @@ const nameOf = (file: string) => path.relative(DATA_DIR, file)
 const explain = (file: string) => `data/${nameOf(file)} could not be read. It is kept as it is`
 
 // A file that is broken stays as it is until somebody repairs it: reading says so, and `writeJson` refuses to write over it.
+// The value is shared by every reader until the file changes (`keptJson.ts`): copy it, never change it.
 export const readJson = async (file: string): Promise<unknown> => {
   try {
-    const value: unknown = JSON.parse(await readFile(file, 'utf8'))
+    const value = await parsedJson(file)
     if (unreadable.mended(nameOf(file))) bump('inbox')
     return value
   } catch (error) {
@@ -75,5 +77,6 @@ export const writeJson = async (file: string, value: unknown, mode?: number) => 
   const text = JSON.stringify(value)
   await writeFile(temp, text, mode === undefined ? undefined : { mode })
   await rename(temp, file)
+  savedJson(file)
   wrote(path.relative(DATA_DIR, file), text)
 }
