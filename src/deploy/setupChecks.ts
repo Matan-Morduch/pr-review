@@ -1,5 +1,7 @@
 // Setting up Deploy on its own page: which machine, which anchor-deployment folder, and whether a deploy could run there.
 
+import type { OwnSecret } from '../lib/ownSecrets.ts'
+
 export const DEPLOYMENT_REPO = 'anchor-g/anchor-deployment'
 
 // What the machine has: anchor-deployment checkouts and mono checkouts found in its home folder.
@@ -37,6 +39,8 @@ export interface SetupCheck {
   repair?: { kind: SetupRepair; label: string }
   // Something only a look at the machine solves: the words of a task for Claude.
   task?: string
+  // A secret you type on the page.
+  secret?: OwnSecret
 }
 
 export const SETUP_REPAIRS = ['mono', 'yarn', 'branch', 'install'] as const
@@ -52,7 +56,7 @@ export const cloneTargetOf = (monos: readonly string[], folders: readonly string
   return folders.includes(target) ? null : target
 }
 
-const check = (id: string, name: string, ok: boolean, fix: string, way: Pick<SetupCheck, 'repair' | 'task'> = {}): SetupCheck => ({ id, name, ok, fix: ok ? '' : fix, ...(ok ? {} : way) })
+const check = (id: string, name: string, ok: boolean, fix: string, way: Pick<SetupCheck, 'repair' | 'task' | 'secret'> = {}): SetupCheck => ({ id, name, ok, fix: ok ? '' : fix, ...(ok ? {} : way) })
 const repair = (kind: SetupRepair, label: string) => ({ repair: { kind, label } })
 
 export const setupChecks = (facts: SetupFacts, machine: string, dir: string): SetupCheck[] => {
@@ -60,7 +64,7 @@ export const setupChecks = (facts: SetupFacts, machine: string, dir: string): Se
     check('mono', 'The mono folder is next to it', facts.mono, `It is not in ${parentOf(dir)}/mono on ${machine}. The app reads it to see what is in production.`, repair('mono', 'Copy it from GitHub')),
     check('login', 'Your settings there load without errors', facts.login, `~/.zshrc on ${machine} gives an error.`, { task: `On ${machine}, ~/.zshrc gives an error when a login zsh reads it (zsh -lic true). Find the reason and fix it, and keep everything else in that file.` }),
     check('yarn', 'yarn is installed', facts.yarn, `yarn is not on ${machine}.`, repair('yarn', 'Install yarn')),
-    check('slack', 'Slack token is set', facts.slack, `SLACK_REPORTER_TOKEN is not in ~/.zshrc on ${machine}. Ask your team for the token. A deploy posts to #production-updates with it.`),
+    check('slack', 'Slack token is set', facts.slack, `${machine} has none yet. Ask your team for the token. A deploy posts to #production-updates with it.`, { secret: 'deploy-slack' }),
     check('github', 'GitHub login works', facts.gh.ok, `${facts.gh.reason ?? 'GitHub login does not work.'} A deploy on ${machine} reads GitHub with it.`),
   ]
   if (!facts.checkout) return [check('folder', 'anchor-deployment is there', false, `${dir} on ${machine} is not a copy of a repository. Press Clone it, or type the right folder.`), ...machineWide]

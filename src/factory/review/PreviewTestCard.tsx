@@ -10,6 +10,7 @@ import { closeDraft, draftId, draftText, openDraft, writeDraft } from '../../lib
 import { useTopic } from '../../lib/stream/useTopic'
 import type { Notice } from '../../components/pr/StateBar'
 import { call } from '../shell/api'
+import { SecretEntry } from '../signin/SecretEntry'
 import { Btn, Mark } from '../ui/kit'
 import type { VideosShown } from '../../hub/previewVideos'
 import type { FixProgress } from '../../hub/fixProgress'
@@ -66,7 +67,7 @@ export const usePreviewTest = (refKey: string | null): PreviewControl => {
 
 const STATE_WORDS: Record<Line['state'], string> = { grey: 'not tested yet', green: 'passed', red: 'bug', yellow: 'retesting', setup: 'setup problem', 'not-a-bug': 'not a bug' }
 
-const CheckRow = ({ check, anyway, conflictFix }: { check: Check; anyway?: () => unknown; conflictFix?: { shown: ConflictFixShown; fix: () => unknown } }) => (
+const CheckRow = ({ check, machine, onToken, anyway, conflictFix }: { check: Check; machine: string; onToken?: () => unknown; anyway?: () => unknown; conflictFix?: { shown: ConflictFixShown; fix: () => unknown } }) => (
   <li className={check.skipped ? 'pt-check skipped' : check.ok ? 'pt-check ok' : 'pt-check'}>
     <span aria-hidden="true">{check.skipped ? '⤼' : check.ok ? '✓' : '✗'}</span> <b>{CHECK_LABEL[check.name]}</b> <span>{check.text}</span>
     {anyway && (
@@ -75,6 +76,15 @@ const CheckRow = ({ check, anyway, conflictFix }: { check: Check; anyway?: () =>
       </Btn>
     )}
     {conflictFix && <ConflictFix {...conflictFix} />}
+    {check.needsToken && machine && onToken && (
+      <SecretEntry kind="demo-backoffice" machine={machine} title={`Demo Backoffice token for ${machine}`} label="Demo Backoffice key" onSaved={onToken}>
+        <ol>
+          <li>Sign in to demo Backoffice in Chrome.</li>
+          <li>Press F12, open Application, then Cookies, and pick the Backoffice address.</li>
+          <li>Copy the value of BoAuthToken and paste it here.</li>
+        </ol>
+      </SecretEntry>
+    )}
   </li>
 )
 
@@ -355,6 +365,8 @@ export const PreviewTestCard = ({ refKey, control, mine, onMerge, merge, headSha
               <CheckRow
                 key={check.name}
                 check={check}
+                machine={test.machine}
+                onToken={actions.testAgain ? control.start : undefined}
                 anyway={actions.edit && test.phase === 'blocked' && check.name === 'backend' && !check.ok ? () => control.post('/anyway', {}) : undefined}
                 conflictFix={actions.edit && check.name === 'preview' && view.conflictFix ? { shown: view.conflictFix, fix: () => control.post('/fix-conflicts', {}) } : undefined}
               />

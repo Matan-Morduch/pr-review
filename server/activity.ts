@@ -307,7 +307,7 @@ const loadMachines = async (fresh: boolean): Promise<{ machines: MachineRow[] }>
       const vpn = vpnState ? { vpn: { up: vpnState.up, since: vpnState.since } } : {}
       if (!load) return [{ ...vpn,  id: machine.id, name: machine.name, checking: true, reachable: true, problem: '', downSince: null, cpu: null, freeMemGb: null, freeDiskGb: null, sessions: 0, forInvestigations: investigations?.id === machine.id, waits: work.get(machine.id) ?? [], takesNew: false }]
       const gb = (bytes: number | null) => (load.reachable && bytes !== null ? Math.round(bytes / GB) : null)
-      return [{ ...vpn, id: machine.id, name: machine.name, reachable: load.reachable, problem: load.reachable ? load.problems.join('; ') : plainSshReason(load.problems.join('; ')), downSince: load.downSince ?? null, cpu: load.reachable ? cpuBusy(load) : null, freeMemGb: gb(load.freeMemBytes), freeDiskGb: gb(load.freeDiskBytes), sessions: load.sessions, claude: claude.get(machine.id)?.rows ?? [], cpuNow: claude.get(machine.id)?.cpu ?? null, forInvestigations: investigations?.id === machine.id, waits: work.get(machine.id) ?? [], takesNew: machine.id === best }]
+      return [{ ...vpn, id: machine.id, name: machine.name, reachable: load.reachable, problem: load.reachable ? load.problems.join('; ') : plainSshReason(load.problems.join('; ')), signIns: load.signIns ?? [], downSince: load.downSince ?? null, cpu: load.reachable ? cpuBusy(load) : null, freeMemGb: gb(load.freeMemBytes), freeDiskGb: gb(load.freeDiskBytes), sessions: load.sessions, claude: claude.get(machine.id)?.rows ?? [], cpuNow: claude.get(machine.id)?.cpu ?? null, forInvestigations: investigations?.id === machine.id, waits: work.get(machine.id) ?? [], takesNew: machine.id === best }]
     }),
   }
 }

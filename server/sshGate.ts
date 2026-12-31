@@ -125,4 +125,5 @@ registerTimer({
   },
 })
 
+export const forgiveSshFailures = () => gate.forgive()
 export const sshGateState = (host: string) => gate.state(host, Date.now())

@@ -3,6 +3,7 @@ import { call } from '../factory/shell/api'
 import { openNew } from '../factory/new/openNew'
 import { placeLink } from '../factory/shell/routes'
 import { Field } from '../factory/settings/parts'
+import { SecretEntry } from '../factory/signin/SecretEntry'
 import { Btn, LinkBtn, Mark, Problem, Title } from '../factory/ui/kit'
 import { DEPLOYMENT_REPO, draftFrom, type SetupCheck, type SetupRepair, type SetupDraft, type SetupLook } from './setupChecks'
 import type { DeployView } from './deployState'
@@ -106,7 +107,7 @@ const Repo = ({ machine, path, setPath }: { machine: string; path: string; setPa
   )
 }
 
-const Checks = ({ checks, repair }: { checks: SetupCheck[]; repair: (kind: SetupRepair) => Promise<unknown> }) => (
+const Checks = ({ checks, machine, checkAgain, repair }: { checks: SetupCheck[]; machine: string; checkAgain: () => unknown; repair: (kind: SetupRepair) => Promise<unknown> }) => (
   <ul className="sf-deploy-setup-checks" aria-label="What the check found">
     {checks.map((one) => (
       <li key={one.id}>
@@ -120,6 +121,11 @@ const Checks = ({ checks, repair }: { checks: SetupCheck[]; repair: (kind: Setup
             <Btn onClick={() => one.repair && repair(one.repair.kind)} busyText="Working…">
               {one.repair.label}
             </Btn>
+          )}
+          {one.secret && (
+            <SecretEntry kind={one.secret} machine={machine} title={`Slack token for ${machine}`} label="Slack token" onSaved={checkAgain}>
+              <p className="sf-muted">The bot token your team uses for deploys. It starts with xoxb-.</p>
+            </SecretEntry>
           )}
           {one.task && <Btn onClick={() => openNew('task', { text: one.task })}>Let Claude look at it…</Btn>}
         </div>
@@ -188,7 +194,7 @@ export const DeploySetup = ({ view, done }: { view: DeployView; done: () => Prom
             </Btn>
             {view.running && <span className="sf-muted">Something runs there now. Wait until it is done.</span>}
           </div>
-          {checks && <Checks checks={checks} repair={(kind) => check({ repair: kind })} />}
+          {checks && <Checks checks={checks} machine={draft.machine} checkAgain={() => check()} repair={(kind) => check({ repair: kind })} />}
         </li>
       </ol>
     </div>

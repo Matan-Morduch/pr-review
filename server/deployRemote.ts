@@ -76,12 +76,21 @@ const dropGhConfig = () => {
 }
 process.on('exit', dropGhConfig)
 const SLACK_TOKEN = /^xoxb-[A-Za-z0-9-]+$/
+const NO_SLACK = 'The Slack token is not set on this machine. Press Set up on the Deploy page and enter it.'
+// The one of the login shell, else the one typed on the Deploy page.
+const slackTokenOf = (login) => {
+  if (login && SLACK_TOKEN.test(login.SLACK_REPORTER_TOKEN)) return login.SLACK_REPORTER_TOKEN
+  try {
+    const typed = fs.readFileSync(path.join(os.homedir(), '.pr-review', 'slack-reporter-token'), 'utf8').trim()
+    return SLACK_TOKEN.test(typed) ? typed : ''
+  } catch { return '' }
+}
 const succeeds = (command, args, env) => {
   try { execFileSync(command, args, { env, stdio: 'ignore', timeout: 60000 }); return true }
   catch (error) { return error.code === 'ENOENT' ? null : false }
 }
 const readiness = (env, slackSet, ghToken) => {
-  if (!slackSet) return { ok: false, reason: 'The Slack token is not set on this machine (SLACK_REPORTER_TOKEN in ~/.zshrc).' }
+  if (!slackSet) return { ok: false, reason: NO_SLACK }
   const auth = succeeds('gh', ['auth', 'status'], env)
   if (auth === null) return { ok: false, reason: 'The GitHub command gh is not installed on this machine.' }
   if (!auth) return { ok: false, reason: 'GitHub login does not work on this machine' + (ghToken ? ', also not with its GH_TOKEN.' : ', and GH_TOKEN is not set in ~/.zshrc.') }
@@ -200,10 +209,10 @@ const main = () => {
     if (!login || !login.PATH) return refuse('The settings in ~/.zshrc could not be read on this machine.')
     env.PATH = login.PATH
   }
-  const slackToken = login ? login.SLACK_REPORTER_TOKEN : 'made-up-token'
+  const slackToken = login ? slackTokenOf(login) : 'made-up-token'
   const slackSet = SLACK_TOKEN.test(slackToken) || INPUT.shell !== 'login-zsh'
   if (INPUT.mode === 'dry') env.SLACK_REPORTER_TOKEN = 'unused-in-a-dry-run'
-  else if (!slackSet) return refuse('The Slack token is not set on this machine (SLACK_REPORTER_TOKEN in ~/.zshrc).')
+  else if (!slackSet) return refuse(NO_SLACK)
   else env.SLACK_REPORTER_TOKEN = slackToken
   const ghToken = (login && login.GH_TOKEN) || process.env.GH_TOKEN || ''
   if (ghToken) {

@@ -489,29 +489,21 @@ describe('Fix conflicts with Claude', () => {
 })
 
 describe('check: the demo Backoffice token is on the machine', () => {
-  const devVm = { name: 'dev-vm', host: 'dev-vm' }
-  const homebox = { name: 'homebox', host: 'homebox' }
+  const devVm = { name: 'dev-vm' }
   it('is the fourth check, by its own name', () => {
     expect(CHECK_LABEL.token).toBe('Backoffice token')
   })
   it('passes when the file is there, never saying what is in it', () => {
-    expect(tokenCheck(devVm, { ok: true }, [])).toEqual({ name: 'token', ok: true, text: 'The demo Backoffice token is on dev-vm' })
+    expect(tokenCheck(devVm, { ok: true })).toEqual({ name: 'token', ok: true, text: 'The demo Backoffice token is on dev-vm' })
   })
-  it('fails with the command that copies it from a machine that has one; the app never runs it', () => {
-    expect(tokenCheck(devVm, { ok: false }, [homebox])).toEqual({
-      name: 'token',
-      ok: false,
-      text: "No demo Backoffice token on dev-vm, so Claude can't turn the feature flag on. Copy it from a machine that has one: ssh homebox 'cat ~/.pr-review/demo-backoffice-token' | ssh dev-vm 'umask 077; mkdir -p ~/.pr-review && cat > ~/.pr-review/demo-backoffice-token'",
-    })
-  })
-  it('says where it must go when no known machine has one', () => {
-    expect(tokenCheck(devVm, { ok: false }, []).text).toBe("No demo Backoffice token on dev-vm, so Claude can't turn the feature flag on. No known machine has one: it goes in ~/.pr-review/demo-backoffice-token on dev-vm, readable only by you.")
+  it('asks you for it when it is missing, and names no command', () => {
+    expect(tokenCheck(devVm, { ok: false })).toEqual({ name: 'token', ok: false, needsToken: true, text: "No demo Backoffice token on dev-vm, so Claude can't turn the feature flag on." })
   })
   it('fails when the machine did not answer', () => {
-    expect(tokenCheck(devVm, null, [homebox])).toEqual({ name: 'token', ok: false, text: 'Could not check the demo Backoffice token on dev-vm' })
+    expect(tokenCheck(devVm, null)).toEqual({ name: 'token', ok: false, text: 'Could not check the demo Backoffice token on dev-vm' })
   })
   it('blocks the run, and Test anyway does not skip it', () => {
-    const missing = tokenCheck(devVm, { ok: false }, [])
+    const missing = tokenCheck(devVm, { ok: false })
     expect(checksBlock([{ name: 'backend', ok: true, text: '' }, missing], 'start')).toBe(true)
     expect(skipBackendCheck(missing)).toEqual(missing)
   })

@@ -3,7 +3,8 @@ import { fetchMachineStatuses, type MachineStatus } from '../api'
 import { publishMachineStatuses } from '../lib/machinesDown'
 import { clearNotice, setNotice } from '../lib/notices'
 import { useTopic } from '../lib/stream/useTopic'
-import { copyText } from '../lib/copyText'
+import { SignInSheet } from '../factory/signin/SignIn'
+import { APP_ITSELF } from '../lib/signIn'
 
 const CHECK_EVERY_MS = 60_000
 const CHECK_WHEN_DOWN_MS = 10_000
@@ -15,9 +16,9 @@ const UPDATES_NOTICE = 'machine:updates'
 export const VmWatch = () => {
   const [statuses, setStatuses] = useState<MachineStatus[]>([])
   const [notices, setNotices] = useState<string[]>([])
-  const [loginCommand, setLoginCommand] = useState('gcloud auth login')
   const [checking, setChecking] = useState(false)
-  const [copied, setCopied] = useState(false)
+  const [signsIn, setSignsIn] = useState(false)
+  const closeSignIn = useCallback(() => setSignsIn(false), [])
   const running = useRef(false)
   const noticed = useRef<string[]>([])
   const check = useCallback((fresh: boolean) => {
@@ -29,7 +30,6 @@ export const VmWatch = () => {
         setStatuses(answer.statuses)
         publishMachineStatuses(answer.statuses)
         setNotices(answer.notices ?? [])
-        if (answer.loginCommand) setLoginCommand(answer.loginCommand)
       })
       .catch(() => undefined)
       .finally(() => {
@@ -37,6 +37,7 @@ export const VmWatch = () => {
         setChecking(false)
       })
   }, [])
+  const recheckNow = useCallback(() => check(true), [check])
   const down = statuses.some((status) => status.state !== 'ok')
   useEffect(() => {
     const onFocus = () => check(true)
@@ -53,11 +54,6 @@ export const VmWatch = () => {
     const failing = statuses.filter((status) => status.state !== 'ok')
     for (const id of noticed.current.filter((known) => !failing.some((status) => noticeId(status.id) === known))) clearNotice(id)
     noticed.current = failing.map((status) => noticeId(status.id))
-    const copy = () =>
-      void copyText(loginCommand).then(() => {
-        setCopied(true)
-        window.setTimeout(() => setCopied(false), 1500)
-      })
     const again = { label: checking ? 'Checking…' : 'Check again', run: () => check(true), disabled: checking }
     for (const status of failing) {
       if (status.state === 'rebooting') {
@@ -69,18 +65,18 @@ export const VmWatch = () => {
           ? {
               id: noticeId(status.id),
               level: 'error',
-              title: `Not connected to ${status.name}: the gcloud login expired`,
-              text: `Run ${loginCommand} in a terminal.`,
+              title: `Not connected to ${status.name}: the Google login expired`,
+              text: 'Sign in again to go on.',
               detail: WHAT_WAITS,
-              actions: [{ label: copied ? 'Copied' : 'Copy command', run: copy }, again],
+              actions: [{ label: 'Sign in again', run: () => setSignsIn(true) }, again],
             }
           : { id: noticeId(status.id), level: 'error', title: `Not connected to ${status.name}`, text: status.detail.slice(0, 200) || 'It does not answer.', detail: WHAT_WAITS, actions: [again] },
       )
     }
-  }, [statuses, checking, copied, check, loginCommand])
+  }, [statuses, checking, check])
   useEffect(() => {
     if (notices.length === 0) clearNotice(UPDATES_NOTICE)
     else setNotice({ id: UPDATES_NOTICE, level: 'info', title: 'A machine needs a reboot for updates', text: notices[0] ?? '' })
   }, [notices])
-  return null
+  return signsIn ? <SignInSheet kind="gcloud" machine={APP_ITSELF} machineName="the computer the app runs on" onDone={recheckNow} onClose={closeSignIn} /> : null
 }

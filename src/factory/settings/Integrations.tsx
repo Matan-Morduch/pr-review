@@ -1,5 +1,8 @@
 import { useState } from 'react'
 import { fetchConfig, fetchProductionKey, type ProductionKey, saveLinearKey, saveProductionKey } from '../../api'
+import { APP_ITSELF } from '../../lib/signIn'
+import { useResource } from '../shell/api'
+import { SignInButton } from '../signin/SignIn'
 import { Btn, Group, Label, Pill, Row, showToast } from '../ui/kit'
 import { Field, FormSheet, saveOr, useLoaded } from './parts'
 
@@ -56,6 +59,7 @@ const keyDetail = (key: ProductionKey | null) => (key?.saved ? [key.email, key.u
 const state = (known: boolean, on: boolean, yes: string, no: string) => (!known ? <Pill>checking…</Pill> : <Pill tone={on ? 'done' : undefined}>{on ? yes : no}</Pill>)
 
 export const Integrations = () => {
+  const github = useResource<{ signedIn: boolean }>('/sign-in/github')
   const linear = useLoaded(fetchConfig)
   const production = useLoaded(fetchProductionKey)
   const [open, setOpen] = useState(false)
@@ -64,6 +68,15 @@ export const Integrations = () => {
   const connected = linear.data?.linear === true
   return (
     <>
+      <Label>GitHub</Label>
+      <Group label="GitHub">
+        <Row
+          title="GitHub"
+          pill={state(github.data !== null, github.data?.signedIn === true, 'signed in', 'not signed in')}
+          detail={github.error ?? 'Reads your pull requests and sends your reviews, from the computer the app runs on'}
+          actions={github.data?.signedIn === false && <SignInButton kind="github" machine={APP_ITSELF} machineName="the computer the app runs on" onDone={github.reload} />}
+        />
+      </Group>
       <Label>Linear</Label>
       <Group label="Services">
         <Row

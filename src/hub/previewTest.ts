@@ -2,7 +2,6 @@ import { type DevtestBug, type Media, bugMedia, parseDevtest, safeMediaFile } fr
 import { treeRows } from './hub'
 import type { JobKind, JobRequest } from './jobs'
 import type { FixAnswer } from './mergeDecision'
-import { copyFileCommand } from '../lib/sshCommand'
 
 // A mono frontend PR is dev tested on its own preview (pr-N.preview.anchor-hq.io) between your approval and the merge.
 
@@ -43,6 +42,8 @@ export interface Check {
   // Your Test anyway: the check failed and you started it all the same.
   skipped?: boolean
   conflict?: boolean
+  // You can enter the missing token on the card.
+  needsToken?: boolean
 }
 
 export const CHECK_LABEL: Record<CheckName, string> = { backend: 'Backend merged', preview: 'Preview is current', reachable: 'Preview reachable', token: 'Backoffice token' }
@@ -216,16 +217,11 @@ export const phaseWords = (test: Pick<PreviewTest, 'phase' | 'checks'>): string 
 export const reachCheck = (machine: string, answer: { ok: boolean; detail?: string } | null): Check =>
   answer?.ok ? { name: 'reachable', ok: true, text: `The preview answers on ${machine}` } : { name: 'reachable', ok: false, text: `Preview not reachable from ${machine}${answer?.detail ? ` (${answer.detail})` : ''}` }
 
-export const TOKEN_FILE = '~/.pr-review/demo-backoffice-token'
-
-// The demo script opens the flag with this token. Only whether the file is there is ever asked; the app never runs the copy.
-export const tokenCheck = (machine: { name: string; host: string }, answer: { ok: boolean } | null, holders: readonly { name: string; host: string }[]): Check => {
+// The demo script opens the flag with this token. Only whether the file is there is ever asked.
+export const tokenCheck = (machine: { name: string }, answer: { ok: boolean } | null): Check => {
   if (answer?.ok) return { name: 'token', ok: true, text: `The demo Backoffice token is on ${machine.name}` }
   if (!answer) return { name: 'token', ok: false, text: `Could not check the demo Backoffice token on ${machine.name}` }
-  const missing = `No demo Backoffice token on ${machine.name}, so Claude can't turn the feature flag on.`
-  const from = holders[0]
-  if (!from) return { name: 'token', ok: false, text: `${missing} No known machine has one: it goes in ${TOKEN_FILE} on ${machine.name}, readable only by you.` }
-  return { name: 'token', ok: false, text: `${missing} Copy it from a machine that has one: ${copyFileCommand(from.host, machine.host, TOKEN_FILE)}` }
+  return { name: 'token', ok: false, needsToken: true, text: `No demo Backoffice token on ${machine.name}, so Claude can't turn the feature flag on.` }
 }
 
 export interface PreviewTest {

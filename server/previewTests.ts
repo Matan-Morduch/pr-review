@@ -52,7 +52,7 @@ import { isPaused, noteRun } from './autopilot.ts'
 import { currentRun, type OnFinish } from './claude.ts'
 import { githubRest, loadHub } from './hub.ts'
 import { addJob, allJobs, jobTexts, pump, stopJob } from './jobs.ts'
-import { allMachines, isDown, type Machine, machineOfProject } from './machines.ts'
+import { type Machine, machineOfProject } from './machines.ts'
 import { mediaFilesOf } from './media.ts'
 import { fixConflictsFor } from './mergeQueue.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
@@ -194,14 +194,7 @@ process.stdout.write('\n@@RESULT@@' + JSON.stringify({ ok }))
 
 const hasToken = (host: string): Promise<{ ok: boolean } | null> => runRemoteNode<{ ok: boolean }>(TOKEN_SCRIPT, {}, host, REACH_TIMEOUT_MS + 20_000).catch(() => null)
 
-// Only when it is missing: which other machines that answer have one, to copy it from.
-const tokenOn = async (machine: Machine) => {
-  const answer = await hasToken(machine.host)
-  if (answer?.ok !== false) return tokenCheck(machine, answer, [])
-  const others = (await allMachines()).filter((other) => other.id !== machine.id && other.host !== machine.host)
-  const holders = (await Promise.all(others.map(async (other) => (!(await isDown(other).catch(() => true)) && (await hasToken(other.host))?.ok ? [other] : [])))).flat()
-  return tokenCheck(machine, answer, holders)
-}
+const tokenOn = async (machine: Machine) => tokenCheck(machine, await hasToken(machine.host))
 
 const asPreviewJob = (job: Job): PreviewJob => ({
   id: job.id,

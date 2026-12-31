@@ -36,7 +36,8 @@ describe('what this computer has', () => {
   it('each problem has its own command', () => {
     const gh = (change: Partial<ComputerFacts['gh']>) => fixOf('github', { ...ready, gh: { ...ready.gh, ...change } })
     expect(gh({ installed: false })?.command).toBe('brew install gh')
-    expect(gh({ signedIn: false })?.text).toMatch(/not signed in/)
+    expect(gh({ signedIn: false })).toEqual({ text: 'GitHub is not signed in on this Mac.', command: null, signIn: 'github' })
+    expect([gh({ login: null })?.signIn, gh({ canRead: false })?.signIn, gh({ installed: false })?.signIn]).toEqual(['github', 'github', undefined])
     expect(gh({ login: null })?.text).toMatch(/did not accept/)
     expect(gh({ canRead: false })?.text).toMatch(/^dana-dev cannot read anchor-g\/mono/)
     expect(fixOf('claude', { ...ready, claude: { installed: false, signedIn: false } })?.command).toMatch(/claude\.ai\/install\.sh/)
