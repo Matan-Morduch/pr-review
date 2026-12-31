@@ -1,6 +1,13 @@
 export const PRIORITIES = ['high', 'normal', 'low'] as const
 export type Priority = (typeof PRIORITIES)[number]
 
+export const PRIORITY_NAME: Record<Priority, string> = { high: 'High', normal: 'Normal', low: 'Low' }
+export const ABOUT_PRIORITY: Record<Priority, string> = {
+  high: 'Goes first. Its Claude sessions get the CPU before the other projects, on every machine.',
+  normal: 'Shares the CPU equally with the other normal projects.',
+  low: 'Gets what the other projects leave over. Runs at full speed when they are quiet.',
+}
+
 export const isPriority = (value: unknown): value is Priority => PRIORITIES.includes(value as Priority)
 
 // Only what differs from normal is kept; anything unknown counts as normal.
