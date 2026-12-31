@@ -10,7 +10,7 @@ const [bug] = test.result.bugs
 const [settledQuestion, skipped] = test.result.questions
 answers([{ match: 'The blank page is fixed', text: `Noted.\n<test-settled item="${test.id}:B0" pr="14734">The page loads again</test-settled>\n<test-settled item="${test.id}:Q0">No, refund the paid part first</test-settled>` }])
 
-const { page, scene, see, go, finish } = await startFlow('settled-fixes')
+const { page, scene, see, go, api, finish } = await startFlow('settled-fixes')
 const waiting = page.getByRole('region', { name: 'Waiting on you' })
 const row = (text) => waiting.locator('li', { hasText: text })
 const toClaude = () => outward().filter((entry) => entry.to === 'claude')
@@ -32,5 +32,14 @@ await scene('What was settled in the chat says where its fix is, and asks for no
   await page.getByRole('button', { name: `Create ${test.result.bugs.length - 1} tickets…` }).waitFor()
   const prompt = toClaude().findLast((entry) => /The blank page is fixed/.test(entry.prompt)).prompt
   if (!prompt.includes(`${test.id}:B0 bug: ${bug.title}`) || prompt.includes(`question: ${skipped}`)) throw new Error('Claude must hear what is open, and not what you skipped')
+})
+await scene('The next test hears what was decided and what was fixed since', async () => {
+  await api('/jobs?ticket=ANCR-5737', { kind: 'devtest', subject: 'ANCR-5737', input: {} })
+  let prompt
+  for (let tries = 0; tries < 60 && !prompt; tries += 1) {
+    prompt = toClaude().findLast((entry) => /Dev test project ANCR-5737/.test(entry.prompt))?.prompt
+    await page.waitForTimeout(250)
+  }
+  for (const text of ['do not ask them again', skipped, `- ${bug.title} (#14734)`]) if (!prompt?.includes(text)) throw new Error(`The test does not hear: ${text}`)
 })
 await finish()

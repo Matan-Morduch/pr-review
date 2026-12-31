@@ -132,6 +132,8 @@ const PROMPTS: Record<JobKind, PromptOf> = {
         ? `Dev test only ${input.scope} of project ${ticket}${input.what ? ` (${input.what})` : ''} with the dev-test skill, from start to finish, without stopping for approval: ${ownerName()} waives the plan review and reads the plan afterwards. Test what ${input.scope} and its pull requests changed, plus one neighbouring case that could have broken; not the rest of the project.`
         : `Dev test project ${ticket} with the dev-test skill, from start to finish, without stopping for approval: ${ownerName()} waives the plan review and reads the plan afterwards.`,
       'Plan: read the spec of the ticket (and of its sub-tickets when you test the whole project), then write the plan as a list of user actions, as detailed as you can, covering every edge case the spec and the code imply.',
+      ...(input.decided ? [`${input.decided}\n\nUse them as part of the spec: what follows one of these answers is not a bug, and a question that one of them answers is not a question for product.`] : []),
+      ...(input.fixed ? [`Fixed since the last test on demo, so check each of these again first and say in its case whether it holds:\n${input.fixed}`] : []),
       devtestBranchRule(input.scope ?? ticket),
       'Then study every failure: reproduce it by hand before calling it a product bug. A failure caused by your own test is not a bug: fix the test and run it again.',
       'For each product bug decide whether it is a backend bug (Go services) or a frontend bug, and whether you are sure it is a real bug. Collect every question that only product can answer.',

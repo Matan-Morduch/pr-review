@@ -62,3 +62,7 @@ export const settledWords = (mark: SettledFacts, stateOf: (pr: number) => PrStat
   if (state === 'merged') return `Fixed in #${mark.pr} · ${testing ? 'checking on demo' : 'the next test on demo checks it'}`
   return state === 'closed' ? `#${mark.pr} was closed without merging` : `Fix in #${mark.pr}, not merged yet`
 }
+
+// For the next test: what is fixed and merged since, one line each.
+export const fixedText = (marks: readonly DevtestQuestionMark[], stateOf: (pr: number) => PrStateName | null, since: string | null): string =>
+  marks.flatMap((mark) => (mark.pr !== undefined && stateOf(mark.pr) === 'merged' && (since === null || mark.at >= since) ? [`- ${mark.question} (#${mark.pr})`] : [])).slice(-20).join('\n')

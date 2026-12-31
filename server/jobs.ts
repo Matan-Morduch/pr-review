@@ -1,3 +1,5 @@
+import { isFeatureDevtest } from '../src/factory/itemWorld.ts'
+import { fixedSinceLastTest } from './devtestMarks.ts'
 import { activityWords } from '../src/lib/plainRun.ts'
 import { registerTimer } from './timers.ts'
 import { events } from './events.ts'
@@ -227,6 +229,18 @@ export const afterJob =
     void work.finally(() => finishing.delete(work))
   }
 
+// The decisions are read through the lead, which starts jobs itself, so they are loaded when they are needed. A test without them still runs.
+const knownToTest = async (ticket: string, jobs: readonly Job[], prs: Parameters<typeof fixedSinceLastTest>[2]): Promise<Record<string, string>> => {
+  try {
+    const { decisionsTextOf } = await import('./decisionLog.ts')
+    const [decided, fixed] = await Promise.all([decisionsTextOf(ticket), fixedSinceLastTest(ticket, jobs, prs)])
+    return { decided, fixed }
+  } catch (error) {
+    console.error(`[pr-review] ${ticket}: the test on demo starts without what was decided before`, error)
+    return {}
+  }
+}
+
 // Being prepared: a design that is read first can take minutes, and such a job is not lost.
 const preparing = new Set<string>()
 
@@ -253,7 +267,7 @@ const start = async (job: Job): Promise<void> => {
     const session = kept && kept.cwd === cwd ? { sessionId: kept.sessionId, resume: true } : { sessionId: randomUUID(), resume: false }
     await changeJob(job.id, (before) => ({ ...before, sessionId: session.sessionId, cwd, machine: machine.id }))
     const suite = e2e ? await e2eSetup(job, machine, hubProject?.title ?? '') : null
-    const input = { ...job.input, mediaDir: mediaDirOf(job.id), ...(job.kind === 'improvements' ? { known: await knownImprovements(job.ticket) } : {}), ...(suite?.input ?? {}), ...(job.kind === 'release-draft' ? { media: picturesSoFar(marked.jobs, job) } : {}), ...(job.kind === 'preview-video' ? await videoToolOn(machine.host) : {}) }
+    const input = { ...job.input, mediaDir: mediaDirOf(job.id), ...(isFeatureDevtest(job) ? await knownToTest(job.ticket, marked.jobs, hubProject?.prs ?? []) : {}), ...(job.kind === 'improvements' ? { known: await knownImprovements(job.ticket) } : {}), ...(suite?.input ?? {}), ...(job.kind === 'release-draft' ? { media: picturesSoFar(marked.jobs, job) } : {}), ...(job.kind === 'preview-video' ? await videoToolOn(machine.host) : {}) }
     if (suite) await changeJob(job.id, (before) => ({ ...before, input: { ...before.input, ...suite.kept } }))
     const task = jobPrompt({ ...job, input }, settings, demoTool)
     const prompt = job.retryReason !== undefined ? retryPrompt(task, job.retryReason) : task
