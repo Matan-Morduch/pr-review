@@ -136,6 +136,15 @@ export const machinesText = (loads: readonly MachineLoad[], names: readonly Name
   ].join('\n')
 }
 
+// Between two full blocks: enough to choose a machine, for a lead that already knows how to open a session.
+export const machinesLine = (loads: readonly MachineLoad[], names: readonly NamedMachine[], here: string): string => {
+  const nameOf = (id: string) => names.find((machine) => machine.id === id)?.name ?? id
+  const best = recommendMachine(loads.filter(canHostSessions))
+  const full = loads.filter((load) => !canHostSessions(load) || overCeiling(load)).map((load) => nameOf(load.id))
+  const now = loads.length === 0 ? 'the load could not be measured right now' : [best ? `the freest is ${nameOf(best)}` : 'no machine has room for a new session', full.length > 0 && best ? `no room on ${full.join(', ')}` : ''].filter(Boolean).join('; ')
+  return `Machines (you run on ${here}): ${now}. A [session] {…} line still opens a Claude session there, in the form the app gave you.`
+}
+
 export const sessionsNotice = (opened: readonly OpenedSession[], names: readonly NamedMachine[]): string => {
   const nameOf = (id: string) => names.find((machine) => machine.id === id)?.name ?? id
   return opened

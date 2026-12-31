@@ -152,9 +152,17 @@ const requireItem = async (id: string): Promise<WorkItem> => {
   return item
 }
 
+export const findWork = (id: string): Promise<WorkItem | null> => readItem(requireId(id))
+
 const readItems = async (): Promise<WorkItem[]> => {
   const names = await readdir(WORK_DIR).catch(() => [] as string[])
   return (await Promise.all(names.filter((name) => name.endsWith('.json')).map((name) => readItem(name.slice(0, -5)).catch(() => null)))).filter((item): item is WorkItem => item !== null)
+}
+
+// The work item of a feature: the one whose plan was split, else the last one of its ticket.
+export const findWorkOf = async (ticket: string): Promise<WorkItem | null> => {
+  const items = await readItems()
+  return leadItem(items, ticket) ?? items.findLast((item) => item.kind === 'ticket' && item.ticket === ticket) ?? null
 }
 
 const queues = new Map<string, Promise<unknown>>()
@@ -258,11 +266,24 @@ export const findLead = async (ticket: string): Promise<Lead | null> => (await f
 
 export const leadWorktree = async (lead: Lead): Promise<string> => ensureWorktree(await requireItem(lead.id), lead.machine)
 
+// What the owner decided is read from the lead's questions and the test on demo too, which are kept outside this file.
+type DecisionsReader = (item: WorkItem) => Promise<string>
+let decisionsReader: DecisionsReader | null = null
+export const setDecisionsReader = (reader: DecisionsReader) => {
+  decisionsReader = reader
+}
+
+const decided = async (item: WorkItem): Promise<string> =>
+  (await decisionsReader?.(item).catch((error: unknown) => {
+    console.error(`[pr-review] ${item.id} could not read what was decided`, error)
+    return ''
+  })) ?? ''
+
 export const leadIntro = async (lead: Lead, cwd: string): Promise<string | null> => {
   const item = await requireItem(lead.id)
   if (item.started) return null
   await pushFiles(item, lead.machine)
-  return [workIntro(item, remoteDir(item.id, 'files'), cwd), takeoverPrompt(item.ticket, item.specDir), redoPrompt(item)].filter(Boolean).join('\n\n')
+  return [workIntro(item, remoteDir(item.id, 'files'), cwd), takeoverPrompt(item.ticket, item.specDir, await decided(item)), redoPrompt(item)].filter(Boolean).join('\n\n')
 }
 
 export const markLeadStarted = (id: string) => change(id, (item) => ({ ...item, started: true, freshLead: undefined, redo: undefined }))
@@ -856,7 +877,7 @@ const wakeEach = async (): Promise<void> => {
   }
 }
 
-export const sessionsPromptFor = async (id: string, here: string): Promise<string> => machinesPrompt((await readItem(id))?.sessions ?? [], here)
+export const sessionsPromptFor = async (id: string, here: string, full: boolean): Promise<string> => machinesPrompt((await readItem(id))?.sessions ?? [], here, full)
 
 export const openRequestedSessions = async (id: string, texts: readonly string[]): Promise<number> => {
   const requests = sessionRequests(texts)
@@ -1039,7 +1060,7 @@ finish({ root: roots.find(matchesRepo) || null })`, { repo: REPO }, machine.host
     await pushFiles(item, machine)
     const fresh = await requireItem(id)
     const context = unsentContext(fresh, remoteDir(id, 'files'))
-    const intro = fresh.started ? context : [workIntro(fresh, remoteDir(id, 'files'), cwd), fresh.freshLead ? takeoverPrompt(fresh.ticket, fresh.specDir) : '', redoPrompt(fresh)].filter(Boolean).join('\n\n')
+    const intro = fresh.started ? context : [workIntro(fresh, remoteDir(id, 'files'), cwd), fresh.freshLead ? takeoverPrompt(fresh.ticket, fresh.specDir, await decided(fresh)) : '', redoPrompt(fresh)].filter(Boolean).join('\n\n')
     sessionId = fresh.sessionId ?? randomUUID()
     resume = fresh.started
     if (step === 'ask') {

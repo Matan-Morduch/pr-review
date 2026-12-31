@@ -3,12 +3,12 @@ import { splitMenu } from './menuEntries'
 
 const entries = (...ids: string[]) => ids.map((id) => ({ id, label: id }))
 const ids = (list: { id: string }[]) => list.map((entry) => entry.id)
-const PROJECT = entries('run', 'wait', 'demo-check', 'hold', 'fresh', 'sessions', 'docs', 'history', 'copy', 'rename', 'pin', 'close', 'archive')
+const PROJECT = entries('run', 'wait', 'demo-check', 'hold', 'fresh', 'decisions', 'sessions', 'docs', 'history', 'copy', 'rename', 'pin', 'close', 'archive')
 
 describe('the ⋯ menu of an item', () => {
-  it('shows six entries of a project and keeps the rest behind More', () => {
+  it('shows seven entries of a project and keeps the rest behind More', () => {
     const { shown, more } = splitMenu('feature', PROJECT)
-    expect(ids(shown)).toEqual(['run', 'docs', 'history', 'rename', 'pin', 'close'])
+    expect(ids(shown)).toEqual(['run', 'decisions', 'docs', 'history', 'rename', 'pin', 'close'])
     expect(ids(more)).toEqual(['wait', 'demo-check', 'hold', 'fresh', 'sessions', 'copy', 'archive'])
   })
   it('loses no entry, also one it does not know', () => {

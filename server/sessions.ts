@@ -3,7 +3,7 @@ import { githubToken } from './store.ts'
 import { COMMON, runRemoteNode } from './vm.ts'
 import { denyRules, policyIsOn, policyOf } from '../src/lib/runPolicy.ts'
 import type { MachineLoad } from '../src/hub/machinePick.ts'
-import { machinesText, type OpenedSession, openPlaced, type SessionRequest } from '../src/work/sessions.ts'
+import { machinesLine, machinesText, type OpenedSession, openPlaced, type SessionRequest } from '../src/work/sessions.ts'
 
 const REPO = process.env.PR_REVIEW_DEFAULT_REPO ?? 'anchor-g/mono'
 const LOADS_WAIT_MS = 8_000
@@ -74,9 +74,9 @@ const currentLoads = (): Promise<MachineLoad[]> =>
     [],
   ).catch(() => [])
 
-export const machinesPrompt = async (opened: readonly OpenedSession[], here: string): Promise<string> => {
+export const machinesPrompt = async (opened: readonly OpenedSession[], here: string, full = true): Promise<string> => {
   const [loads, machines] = await Promise.all([currentLoads(), allMachines()])
-  return machinesText(loads, machines, opened, here)
+  return full ? machinesText(loads, machines, opened, here) : machinesLine(loads, machines, here)
 }
 
 const opening = new Map<string, string[]>()

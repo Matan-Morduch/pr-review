@@ -30,7 +30,10 @@ import {
   relayText,
   ORCHESTRATOR_MODEL,
   type OrchestratorMessage,
+  afterRules,
+  needsRules,
   orchestratorPrompt,
+  type RulesSent,
   type OrchestratorView,
 } from '../src/hub/orchestrator.ts'
 
@@ -49,6 +52,7 @@ interface Stored {
   fromPr?: string[]
   leadOf?: string | null
   questions?: OpenQuestion[]
+  rules?: RulesSent
 }
 
 const EMPTY: Stored = { sessionId: null, cwd: null, machine: null, started: false, fallbackUntil: null, messages: [] }
@@ -159,7 +163,8 @@ const send = async (ticket: string, text: string, model: string, retried: boolea
   const sessionId = !moved && before.sessionId ? before.sessionId : randomUUID()
   const sessions = await sessionsOf(repo, project.prs.map((pr) => pr.number))
   const improvements = await improvementsText(ticket)
-  const prompt = orchestratorPrompt({ first, project, machine: machine.name, sessionOf: (number) => sessions.get(number) ?? null, at: new Date().toISOString(), message: text, improvements, questions: [openQuestionsText(questionsOf(ticket, before)), await openTestText(ticket)].filter(Boolean).join('\n\n') })
+  const full = first || needsRules(before.rules, sessionId)
+  const prompt = orchestratorPrompt({ first: full, project, machine: machine.name, sessionOf: (number) => sessions.get(number) ?? null, at: new Date().toISOString(), message: text, improvements, questions: [openQuestionsText(questionsOf(ticket, before)), await openTestText(ticket)].filter(Boolean).join('\n\n') })
   await change(ticket, (stored) => ({
     ...stored,
     cwd,
@@ -168,7 +173,7 @@ const send = async (ticket: string, text: string, model: string, retried: boolea
     started: first ? false : stored.started,
     messages: retried ? stored.messages : [...stored.messages, { role: 'me', text, at: new Date().toISOString(), fromApp: fromApp || undefined }],
   }))
-  const followUp: OrchestratorFollowUp = { type: 'orchestrator', ticket, text, model, retried, hop }
+  const followUp: OrchestratorFollowUp = { type: 'orchestrator', ticket, text, model, retried, hop, rules: { session: sessionId, full } }
   startRun(key, { kind: 'orchestrator', prompt, path: cwd, sessionId, resume: !first, host: machine.host }, afterOrchestrator(followUp), followUp)
 }
 
@@ -177,15 +182,15 @@ const sendToLead = async (ticket: string, project: HubProject, lead: Lead, befor
   const repo = project.prs[0]?.repo ?? process.env.PR_REVIEW_DEFAULT_REPO ?? 'anchor-g/mono'
   const sessions = await sessionsOf(repo, project.prs.map((pr) => pr.number))
   const improvements = await improvementsText(ticket)
-  const first = before.leadOf !== lead.sessionId
+  const full = needsRules(before.rules, lead.sessionId)
   const intro = await leadIntro(lead, cwd)
-  const machines = await sessionsPromptFor(lead.id, lead.machine.name)
-  const prompt = [intro, machines, orchestratorPrompt({ first, lead: true, project, machine: lead.machine.name, sessionOf: (number) => sessions.get(number) ?? null, at: new Date().toISOString(), message: text, improvements, questions: [openQuestionsText(questionsOf(ticket, before)), await openTestText(ticket)].filter(Boolean).join('\n\n') })].filter(Boolean).join('\n\n')
+  const machines = await sessionsPromptFor(lead.id, lead.machine.name, full)
+  const prompt = [intro, machines, orchestratorPrompt({ first: full, lead: true, project, machine: lead.machine.name, sessionOf: (number) => sessions.get(number) ?? null, at: new Date().toISOString(), message: text, improvements, questions: [openQuestionsText(questionsOf(ticket, before)), await openTestText(ticket)].filter(Boolean).join('\n\n') })].filter(Boolean).join('\n\n')
   await change(ticket, (stored) => ({
     ...stored,
     messages: retried ? stored.messages : [...stored.messages, { role: 'me', text, at: new Date().toISOString(), fromApp: fromApp || undefined }],
   }))
-  const followUp: OrchestratorFollowUp = { type: 'orchestrator', ticket, text, model, retried, hop, lead: lead.id, leadSession: lead.sessionId, thenBuild: thenBuild ?? undefined }
+  const followUp: OrchestratorFollowUp = { type: 'orchestrator', ticket, text, model, retried, hop, lead: lead.id, leadSession: lead.sessionId, thenBuild: thenBuild ?? undefined, rules: { session: lead.sessionId, full } }
   startRun(lead.key, { kind: 'orchestrator', prompt, path: cwd, sessionId: lead.sessionId, resume: true, host: lead.machine.host, policy: 'orchestrator-lead' }, afterOrchestrator(followUp), followUp)
 }
 
@@ -199,6 +204,7 @@ interface OrchestratorFollowUp {
   lead?: string
   leadSession?: string
   thenBuild?: string
+  rules?: { session: string; full: boolean }
 }
 
 export const isOrchestratorFollowUp = (value: unknown): value is OrchestratorFollowUp => {
@@ -216,7 +222,7 @@ export const isOrchestratorFollowUp = (value: unknown): value is OrchestratorFol
 }
 
 export const afterOrchestrator =
-  ({ ticket, text, model, retried, hop = 0, lead, leadSession, thenBuild }: OrchestratorFollowUp): OnFinish =>
+  ({ ticket, text, model, retried, hop = 0, lead, leadSession, thenBuild, rules }: OrchestratorFollowUp): OnFinish =>
   (status, result) => {
     const at = new Date().toISOString()
     const handed = status === 'done' ? parseHandoffs(result) : { text: result, handoffs: [] }
@@ -228,6 +234,7 @@ export const afterOrchestrator =
       ...stored,
       questions: asked.asks.length + asked.settled.length > 0 ? mergeAsked(stored.questions ?? [], { project: ticket, askedBy: lead ? 'lead' : 'orchestrator', at, asks: asked.asks, settled: asked.settled, found: questionsInChat(ticket, stored.messages, askedByOf(stored)) }) : stored.questions,
       started: stored.started || (status === 'done' && !lead),
+      rules: rules ? afterRules(stored.rules, { ...rules, done: status === 'done' }) : stored.rules,
       leadOf: lead && status === 'done' ? (leadSession ?? lead) : stored.leadOf,
       messages: [
         ...stored.messages,
@@ -511,7 +518,7 @@ export const stopOrchestrator = async (ticket: string): Promise<OrchestratorView
 
 export const resetOrchestrator = async (ticket: string): Promise<OrchestratorView> => {
   if (await isBusy(ticket)) throw new HttpError(409, 'Stop Claude on the project first')
-  await change(ticket, (stored) => ({ ...EMPTY, fallbackUntil: stored.fallbackUntil }))
+  await change(ticket, (stored) => ({ ...EMPTY, fallbackUntil: stored.fallbackUntil, questions: stored.questions?.filter((question) => question.state !== 'open') }))
   return loadOrchestrator(ticket)
 }
 

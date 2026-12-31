@@ -9,7 +9,7 @@ const lines = async (list) => (await list.locator(':scope > :is(button, a)').all
 const same = (found, wanted) => {
   if (JSON.stringify(found) !== JSON.stringify(wanted)) throw new Error(`The menu has ${found.join(', ')}`)
 }
-const TOP = ['Run…', 'Docs…', 'History', 'Rename…', 'Unpin', 'Close…', 'More']
+const TOP = ['Run…', 'Decisions', 'Docs…', 'History', 'Rename…', 'Unpin', 'Close…', 'More']
 const REST = ['Wait for an answer…', 'Test the whole feature on demo: On…', 'Hold…', 'Start a new conversation', 'Conversations', 'Copy for Linear', 'Open in production…', 'Archive']
 const onScreen = async (list) => {
   const box = await list.boundingBox()
@@ -18,7 +18,7 @@ const onScreen = async (list) => {
   if (await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)) throw new Error('the page scrolls sideways')
 }
 
-await scene('A project shows six entries and More, which opens the rest in the same menu', async () => {
+await scene('A project shows seven entries and More, which opens the rest in the same menu', async () => {
   await go(PROJECT)
   const { list, more } = await openItemMenu(page)
   same(await lines(list), TOP)

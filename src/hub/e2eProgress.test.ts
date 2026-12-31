@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { e2eHeadline, e2eProgressOf, withoutE2eTag } from './e2eProgress'
+import { e2eHeadline, e2eProgressOf, e2eSettled, withoutE2eTag } from './e2eProgress'
 import type { E2eBugView, E2eFix } from './featureE2e'
 
 const filed = (fix: E2eFix): E2eBugView => ({ state: 'filed', id: 'ANCR-9001', url: 'u', fix })
@@ -57,4 +57,35 @@ describe('the headline', () => {
 it('drops the tag every title starts with', () => {
   expect(withoutE2eTag('[E2E] Refund is off')).toBe('Refund is off')
   expect(withoutE2eTag('Refund is off')).toBe('Refund is off')
+})
+
+describe('finished tests with nothing open are one line', () => {
+  const bug = (view: E2eBugView, over = {}) => ({ view, progress: say(view, over) })
+  const run = { productBugs: 0, ciUrl: 'https://github.com/x/actions/runs/1' }
+  const settled = (over: Partial<Parameters<typeof e2eSettled>[0]>) => e2eSettled({ run, bugs: [], asks: 0, stopped: false, ...over })
+
+  it('no bug and no question', () => expect(settled({})).toBe(true))
+  it('a question keeps it open until you press Stop here', () => {
+    expect(settled({ asks: 1 })).toBe(false)
+    expect(settled({ asks: 1, stopped: true })).toBe(true)
+  })
+  it.each<[string, E2eBugView, boolean]>([
+    ['not decided', { state: 'open', failure: '' }, false],
+    ['a ticket on its way', { state: 'filing', fix: false }, false],
+    ['a fix that failed', filed({ state: 'failed', why: 'x' }), false],
+    ['a ticket', filed({ state: 'none' }), true],
+    ['being fixed', filed({ state: 'fixing' }), true],
+    ['dropped', { state: 'dropped' }, true],
+  ])('a bug: %s', (_what, view, is) => {
+    expect(settled({ bugs: [bug(view)], run: { ...run, productBugs: 1 } })).toBe(is)
+    expect(settled({ bugs: [bug(view)], run: { ...run, productBugs: 1 }, stopped: true })).toBe(is)
+  })
+  it('a fix that did not help, or that nobody could check, keeps it open', () => {
+    expect(settled({ bugs: [bug(filed(PR), { ...waiting, jobs: [verify({ result: { fixed: false } })] })] })).toBe(false)
+    expect(settled({ bugs: [bug(filed(PR), { rollouts: [{ number: 15800, state: 'gave-up' }] })] })).toBe(false)
+  })
+  it('bugs that are counted but not listed, or no proof of a CI run, keep it open', () => {
+    expect(settled({ run: { ...run, productBugs: 1 } })).toBe(false)
+    expect(settled({ run: { ...run, ciUrl: '' } })).toBe(false)
+  })
 })

@@ -70,3 +70,10 @@ export const e2eHeadline = (run: { passed: number; productBugs: number; flaky: n
 
 // Claude names the tickets "[E2E] …"; on this card every bug is one.
 export const withoutE2eTag = (title: string): string => title.replace(/^\[E2E\]\s*/i, '')
+
+const isDecided = ({ view, progress }: { view: E2eBugView; progress: E2eProgress }): boolean =>
+  progress.stage === 'open' ? view.state === 'filed' && view.fix.state === 'none' : !(progress.stage === 'merged' && progress.tone === 'you')
+
+// Finished tests that ask nothing of you: the card may be one line. `asks` are questions and marks in the product code Claude needs; Stop here settles those, never a bug.
+export const e2eSettled = ({ run, bugs, asks, stopped }: { run: { productBugs: number; ciUrl: string }; bugs: readonly { view: E2eBugView; progress: E2eProgress }[]; asks: number; stopped: boolean }): boolean =>
+  run.ciUrl !== '' && run.productBugs <= bugs.length && bugs.every(isDecided) && (asks === 0 || stopped)

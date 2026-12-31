@@ -280,6 +280,19 @@ await scene('Once the fixes are merged the card says what is left: demo, the che
   await results.waitFor()
 })
 
+await scene('Every bug is decided: Stop here makes the results one line, with Show and Finish…', async () => {
+  is(await results.getByRole('button', { name: 'Show', exact: true }).count(), 0, 'one line while a mark is not asked for')
+  await results.getByRole('button', { name: 'Stop here', exact: true }).click()
+  await results.getByRole('button', { name: 'Show', exact: true }).waitFor({ timeout: 10_000 })
+  is(await results.getByRole('list').count(), 0, 'lists in the one line')
+  await results.getByRole('button', { name: 'Finish…' }).waitFor()
+  await results.getByRole('button', { name: 'Show', exact: true }).click()
+  await see('Ran in CI (on GitHub, not on a computer of yours):', results)
+  await page.reload()
+  await results.getByRole('button', { name: 'Hide', exact: true }).click()
+  await results.getByRole('button', { name: 'Show', exact: true }).waitFor()
+})
+
 await scene('Gate C: the draft PR is open already, so only the CI file and the comment are left to choose, both on', async () => {
   await results.getByRole('button', { name: 'Finish…' }).click()
   await see('Finish the tests', dialog)

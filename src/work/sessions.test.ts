@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { MachineLoad } from '../hub/machinePick'
-import { machinesText, MAX_SESSIONS_PER_RUN, openPlaced, placeSession, sessionRequests, sessionsNotice, sliceSessionStates, sliceSessions } from './sessions'
+import { machinesLine, machinesText, MAX_SESSIONS_PER_RUN, openPlaced, placeSession, sessionRequests, sessionsNotice, sliceSessionStates, sliceSessions } from './sessions'
 
 const GB = 1024 ** 3
 const load = (id: string, over: Partial<MachineLoad> = {}): MachineLoad => ({ id, reachable: true, problems: [], cpus: 8, load1: 1, freeMemBytes: 30 * GB, totalMemBytes: 64 * GB, freeDiskBytes: 200 * GB, sessions: 1, herdr: true, checkedAt: '2026-12-13T00:00:00Z', ...over })
@@ -73,6 +73,22 @@ describe('machinesText', () => {
 
   it('says when no machine has room', () => {
     expect(machinesText([], names, [], 'dev-vm')).toContain('No machine has room for a new session right now.')
+  })
+})
+
+describe('machinesLine', () => {
+  it('names the freest machine and the ones that take no session, in one line', () => {
+    const line = machinesLine([load('dev-vm'), load('homebox', { cpuUsed: 0.99 }), load('anchor-mac', { reachable: false, problems: ['ssh failed'] })], names, 'dev-vm')
+    expect(line).toContain('freest is dev-vm')
+    expect(line).toContain('no room on homebox, anchor-mac')
+    expect(line).toContain('[session]')
+    expect(line).not.toContain('\n')
+    expect(line.length).toBeLessThan(260)
+  })
+
+  it('says when no machine has room, or nothing could be measured', () => {
+    expect(machinesLine([load('homebox', { cpuUsed: 0.99 })], names, 'homebox')).toContain('no machine has room for a new session')
+    expect(machinesLine([], names, 'homebox')).toContain('the load could not be measured')
   })
 })
 
