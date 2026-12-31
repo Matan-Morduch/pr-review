@@ -2,8 +2,11 @@ import { execFileSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { ANSWER_SCRIPT, HERDR_SCRIPT } from '../../server/herdrScript'
+
+// Every case starts real processes, which is slow on a busy computer.
+vi.setConfig({ testTimeout: 30_000 })
 
 const ask = (id: string, question: string) => ({ type: 'assistant', timestamp: '2026-12-30T17:47:44.000Z', message: { content: [{ type: 'tool_use', id, name: 'AskUserQuestion', input: { questions: [{ question, options: [{ label: 'Delete it' }, { label: 'Keep it' }] }] } }] } })
 const answered = (id: string) => ({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content: 'Delete it' }] } })
