@@ -1,4 +1,4 @@
-// Parts that Claude started from the chat are in the list of the feature, with what their terminals ask, and hold back Ship until they are done or not needed.
+// Waiting on you is one list. Parts that Claude started from the chat are in the list of the feature, with what their terminals ask, and hold back Ship until they are done or not needed.
 import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { answers, changeData } from '../answers.mjs'
@@ -33,6 +33,17 @@ await scene('A part added in the chat is in the list, with the question of its t
   await see('its terminal on dev-vm is closed and there is no PR · started 8 days ago', row('Part 11 Silent returns'))
   await see('look at the stuck Part 11', next)
   if (await page.getByText('Parts at once').count()) throw new Error('Every planned part is built, so nothing is left to start at once')
+})
+await scene('Waiting on you is one list: its first line is the Next card, and a long list folds', async () => {
+  const list = page.locator('section, div').filter({ has: page.getByText(/^Waiting on you/) }).last().locator('xpath=following::*[contains(@class,"sf-row")][1]')
+  await see('Look at the stuck Part 11', list)
+  await see('its terminal on dev-vm is closed', list)
+  const all = page.getByRole('button', { name: 'Show every step that waits on you' })
+  const before = await page.locator('.sf-row').count()
+  await all.click()
+  await page.getByRole('button', { name: 'Show fewer steps that wait on you' }).waitFor()
+  if ((await page.locator('.sf-row').count()) <= before) throw new Error('Show does not add the lines that were folded')
+  await page.getByRole('button', { name: 'Show fewer steps that wait on you' }).click()
 })
 await scene('Answer shows the question, its choices and how to reach the terminal', async () => {
   await row('Part 12 Delete old draft').getByRole('button', { name: 'Answer…' }).click()
