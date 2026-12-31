@@ -895,8 +895,8 @@ export const setSessionLine = (line: SessionLine) => {
 const lineFactsOf = async (item: WorkItem) => ({ waiting: item.waiting ?? [], low: (await sessionLine?.isLow(item)) ?? false, now: Date.now() })
 
 export const sessionsPromptFor = async (id: string, here: string, full: boolean): Promise<string> => {
-  const item = await requireItem(id)
-  return machinesPrompt(item.sessions ?? [], here, await lineFactsOf(item), full)
+  const item = await readItem(id)
+  return machinesPrompt(item?.sessions ?? [], here, item ? await lineFactsOf(item) : { waiting: [], low: false, now: Date.now() }, full)
 }
 
 export const copyBoards = async (id: string, host: string): Promise<void> => {
