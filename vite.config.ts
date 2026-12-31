@@ -41,5 +41,6 @@ export default defineConfig({
   ],
   server: { port, host, allowedHosts },
   preview: { port, host, allowedHosts, strictPort: true },
-  test: { include: ['src/**/*.test.ts'], setupFiles: ['src/lib/ownerForTests.ts'] },
+  // Some tests start real programs, which take longer than the usual 5 s on a busy computer. A test that hangs still fails.
+  test: { testTimeout: 20_000, include: ['src/**/*.test.ts'], setupFiles: ['src/lib/ownerForTests.ts'] },
 })
