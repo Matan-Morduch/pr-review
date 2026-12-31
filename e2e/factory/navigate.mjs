@@ -99,7 +99,8 @@ await scene('Autopilot: one choice for all projects, with a preview before it is
   await all.getByRole('button', { name: 'Save', exact: true }).click()
   await until('the saved choice', async () => (await api('/autopilot')).all.on, false)
   // The page has to know the saved choice before the next one counts as a change.
-  await all.getByRole('button', { name: 'Save', exact: true }).waitFor({ state: 'detached' })
+  await all.getByRole('button', { name: /^Sav/ }).waitFor({ state: 'detached' })
+  await all.getByRole('radio', { name: /^Off/, checked: true }).waitFor()
   await all.getByRole('radio', { name: /^Recommended/ }).check()
   await all.getByRole('button', { name: 'Save', exact: true }).click()
   await until('the saved choice', async () => (await api('/autopilot')).all.header, 'Recommended')

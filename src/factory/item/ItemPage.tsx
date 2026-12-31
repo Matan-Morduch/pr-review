@@ -277,6 +277,8 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
         if (improvement && request) return job({ kind: 'build', subject: improvement.id, input: { id: improvement.id, title: request.title, detail: request.detail, link: request.link } })
         // Every slice in its own herdr session, on the machine with the most room.
         return run(() => call('/item/build', { id: item.workId, slices: info.slice ? [info.slice] : [] }))
+      case 'start-session':
+        return run(() => call('/item/start-session', { id: info.work, name: info.name, machine: info.machine }))
       case 'review-plan':
         return view && run(async () => {
           if (planReview(view).state === 'launched') await changeReview(view.id, { do: 'open' })

@@ -289,7 +289,7 @@ export const readItems = (world: World): Items => {
     }
     if (known.kind === 'feature' && (known.ticket || item)) return featureOf(known, item)
     if (!item) return null
-    const own = workCandidate(item, reviews)
+    const own = workCandidate(item, reviews, false, world.machines, world.now)
     const report = item.task?.report
     const number = report?.status === 'done' && report.prUrl ? Number(/\/pull\/(\d+)/.exec(report.prUrl)?.[1]) : null
     const base = { feature: answeringParts(answeringOf(item)), waitingOn: [], title: titleOf(item), updatedAt: item.updatedAt, source: null, error: null, tones: [], children: [] }

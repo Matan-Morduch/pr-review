@@ -1,6 +1,6 @@
 import { type AppSession, type ClaudeProcess, type KnownSession, matchSessions } from '../factory/activity/machineSessions.ts'
 import type { Places } from '../factory/projectOf.ts'
-import type { Priorities, Priority } from './priority.ts'
+import { placeInLine, type Priorities, type Priority } from './priority.ts'
 
 // The live app has a service of its own beside the groups; its weight is 10000, so it stays above every project.
 export const CPU_WEIGHTS: Record<Priority, number> = { high: 1000, normal: 100, low: 10 }
@@ -16,18 +16,16 @@ type ProjectOf = (session: Pick<AppSession, 'ticket' | 'href'>) => string | null
 
 const WORK_HREF = /^\?work=(w-[a-z0-9]+)$/
 
-// A piece of work without a ticket still belongs to the project you put it under.
+// The project that counts for the CPU, or the sub-ticket with a priority of its own. Work without a ticket belongs to the project you put it under.
 export const projectFinder =
-  (places: Pick<Places, 'of'>, work: readonly { id: string; project?: string | null }[]): ProjectOf => {
+  (places: Pick<Places, 'of'>, work: readonly { id: string; project?: string | null }[], priorities: Priorities): ProjectOf => {
     const under = new Map(work.map((item) => [item.id, item.project ?? null]))
     return ({ ticket, href }) => {
-      const parent = under.get(WORK_HREF.exec(href)?.[1] ?? '') ?? null
-      const named = ticket ?? parent
-      return named === null ? null : (places.of(named, parent).project?.id ?? null)
+      return placeInLine(places, priorities, { ticket, project: under.get(WORK_HREF.exec(href)?.[1] ?? '') }).holder
     }
   }
 
-export const claimsOf = (known: readonly KnownSession[], machine: string, projectOf: ProjectOf, tickets: readonly string[], places: Pick<Places, 'of'>): Claims => {
+export const claimsOf = (known: readonly KnownSession[], machine: string, projectOf: ProjectOf, tickets: readonly string[]): Claims => {
   const ids = new Map<string, string>()
   const folders: Claims['folders'] = []
   const seen = new Set<string>()
@@ -41,7 +39,7 @@ export const claimsOf = (known: readonly KnownSession[], machine: string, projec
     if (project && (record.machine === null || record.machine === machine)) folders.push(...record.folders.map((folder) => ({ folder, project })))
   }
   return { ids: Object.fromEntries(ids), folders, tickets: Object.fromEntries(tickets.flatMap((ticket) => {
-    const project = places.of(ticket).project?.id
+    const project = projectOf({ ticket, href: '' })
     return project && project !== ticket.toUpperCase() ? [[ticket.toUpperCase(), project]] : []
   })) }
 }
@@ -102,7 +100,13 @@ export const cpuByProject = (load: { cpuUsed?: number; claude?: ClaudeProcess[];
     const project = row.app && projectOf(row.app)
     if (project) found.set(project, (found.get(project) ?? 0) + (useOf.get(row.pid) ?? 0))
   }
-  for (const { ticket, use } of cpuUse.groups) found.set(ticket, Math.max(found.get(ticket) ?? 0, use))
+  // A group can be left from when a sub-ticket still had a priority of its own.
+  const grouped = new Map<string, number>()
+  for (const { ticket, use } of cpuUse.groups) {
+    const project = projectOf({ ticket, href: '' }) ?? ticket
+    grouped.set(project, (grouped.get(project) ?? 0) + use)
+  }
+  for (const [project, use] of grouped) found.set(project, Math.max(found.get(project) ?? 0, use))
   const projects = [...found].map(([ticket, use]) => ({ ticket, use })).sort((left, right) => right.use - left.use || left.ticket.localeCompare(right.ticket))
   const sum = projects.reduce((total, { use }) => total + use, 0)
   // Two ways of counting never agree to the last bit; the parts of one bar must.

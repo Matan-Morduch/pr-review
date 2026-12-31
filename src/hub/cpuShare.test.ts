@@ -8,17 +8,28 @@ import type { Priorities } from './priority'
 
 const places = placesOf([{ ticket: 'ANCR-1', title: 'Team members', tickets: [{ id: 'ANCR-1', title: 'Team members' }, { id: 'ANCR-11', title: 'A part' }], prs: [] }])
 const known = (over: Partial<KnownSession>): KnownSession => ({ what: '', title: '', ticket: null, href: '', ids: [], folders: [], machine: null, ...over })
-const projectOf = projectFinder(places, [{ id: 'w-1', project: 'ANCR-1' }, { id: 'w-2' }])
+const projectOf = projectFinder(places, [{ id: 'w-1', project: 'ANCR-1' }, { id: 'w-2' }], {})
 
 describe('what tells the processes of a project', () => {
   it('names the project of a sub-ticket, and of work without a ticket that you put under one', () => {
     const list = [known({ ticket: 'ANCR-11', ids: ['a'] }), known({ href: '?work=w-1', ids: ['b'], folders: ['~/x'], machine: 'homebox' }), known({ href: '?work=w-2', ids: ['c'] })]
-    expect(claimsOf(list, 'homebox', projectOf, ['ANCR-1', 'ANCR-11'], places)).toEqual({ ids: { a: 'ANCR-1', b: 'ANCR-1' }, folders: [{ folder: '~/x', project: 'ANCR-1' }], tickets: { 'ANCR-11': 'ANCR-1' } })
-    expect(claimsOf(list, 'dev-vm', projectOf, [], places).folders).toEqual([])
+    expect(claimsOf(list, 'homebox', projectOf, ['ANCR-1', 'ANCR-11'])).toEqual({ ids: { a: 'ANCR-1', b: 'ANCR-1' }, folders: [{ folder: '~/x', project: 'ANCR-1' }], tickets: { 'ANCR-11': 'ANCR-1' } })
+    expect(claimsOf(list, 'dev-vm', projectOf, []).folders).toEqual([])
   })
 
   it('believes the first record that names a session, also when that one has no project', () => {
-    expect(claimsOf([known({ ids: ['a'] }), known({ ids: ['a'], ticket: 'ANCR-1' })], 'homebox', projectOf, [], places).ids).toEqual({})
+    expect(claimsOf([known({ ids: ['a'] }), known({ ids: ['a'], ticket: 'ANCR-1' })], 'homebox', projectOf, []).ids).toEqual({})
+  })
+})
+
+describe('a sub-ticket with a priority of its own', () => {
+  const own = projectFinder(places, [], { 'ANCR-1': 'high', 'ANCR-11': 'low' })
+  it('has its own group and its own part of the bar', () => {
+    expect(claimsOf([known({ ticket: 'ANCR-11', ids: ['a'] }), known({ ticket: 'ANCR-1', ids: ['b'] })], 'homebox', own, ['ANCR-1', 'ANCR-11'])).toEqual({ ids: { a: 'ANCR-11', b: 'ANCR-1' }, folders: [], tickets: {} })
+  })
+  it('counts for its project again when it has none any more, also what its old group used', () => {
+    const cpuUse: CpuUse = { mac: false, claude: [], others: [], groups: [{ ticket: 'ANCR-1', use: 0.2 }, { ticket: 'ANCR-11', use: 0.3 }] }
+    expect(cpuByProject({ cpuUsed: 0.5, cpuUse }, [], 'homebox', [], projectOf)?.projects).toEqual([{ ticket: 'ANCR-1', use: 0.5 }])
   })
 })
 

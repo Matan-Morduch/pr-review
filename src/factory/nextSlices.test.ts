@@ -17,6 +17,8 @@ it('asks the lead again only every half hour while no machine has room or its ru
       throw new Error('the machine does not answer')
     },
     byItself: async () => true,
+    level: async () => 'normal',
+    leadFits: async () => true,
     room: async () => 9,
     noRoom: async () => undefined,
     started: async () => undefined,
@@ -37,7 +39,7 @@ it('asks the lead again only every half hour while no machine has room or its ru
 
 const deps = (over: Partial<Parameters<typeof createNextSlices>[0]> = {}) => {
   const started: string[] = []
-  return { started, tick: createNextSlices({ items: async () => [item()], start: async (id, slices) => void started.push(`${id}:${slices.join()}`), byItself: async () => true, room: async () => 9, noRoom: async () => undefined, started: async () => undefined, clock: () => 0, ...over }) }
+  return { started, tick: createNextSlices({ items: async () => [item()], start: async (id, slices) => void started.push(`${id}:${slices.join()}`), byItself: async () => true, level: async () => 'normal', leadFits: async () => true, room: async () => 9, noRoom: async () => undefined, started: async () => undefined, clock: () => 0, ...over }) }
 }
 
 it('starts nothing while no machine has room', async () => {
@@ -104,4 +106,31 @@ it('with "as many as fit" starts as many as the machines have room for, and mark
   const none = deps({ items: async () => [fit], room: async () => 0, noRoom: async (id) => void roomless.push(id) })
   await none.tick()
   expect([none.started, roomless]).toEqual([[], ['w-aaaaaaaa']])
+})
+
+it('gives the room to high projects first, then to the one that waited longest', async () => {
+  const build = (id: string, noRoomSince: string) => ({ ...item({ slices: [slice('S1')], sessions: [], launch: { mode: 'herdr', parallel: 'fit', started: [], at: '2026-12-13T10:00:00Z', noRoom: true, noRoomSince } }), id })
+  const builds = [build('w-young', '2026-12-13T12:00:00Z'), build('w-old', '2026-12-13T11:00:00Z'), build('w-high', '2026-12-13T13:00:00Z')]
+  const { started, tick } = deps({ items: async () => builds, level: async ({ id }) => (id === 'w-high' ? 'high' : 'normal'), room: async () => 2 })
+  await tick()
+  expect(started).toEqual(['w-high:S1', 'w-old:S1'])
+})
+
+it('lets the lead of a low project write its sessions while the machines are full: they wait in the line themselves', async () => {
+  const roomless: string[] = []
+  const build = item({ slices: [slice('S1'), slice('S2')], sessions: [], launch: { mode: 'herdr', parallel: 'fit', started: [], at: '' } })
+  const low = { items: async () => [build], level: async () => 'low' as const, room: async () => 0, noRoom: async (id: string) => void roomless.push(id) }
+  const { started, tick } = deps(low)
+  await tick()
+  expect(started).toEqual(['w-aaaaaaaa:S1,S2'])
+  const short = deps({ ...low, leadFits: async () => false })
+  await short.tick()
+  expect([short.started, roomless]).toEqual([[], ['w-aaaaaaaa']])
+})
+
+it('does not ask the lead again for a part whose session waits', async () => {
+  const waiting = [{ request: { machine: 'vm', name: 'work-s1', branch: 'b', base: 'master', prompt: 'x' }, since: '2026-12-13T10:00:00Z', why: null }]
+  const { started, tick } = deps({ items: async () => [item({ waiting, launch: { mode: 'herdr', parallel: 1, started: ['S1'], at: '2026-12-13T10:00:00Z' }, sessions: [full] })], clock: () => Date.parse('2026-12-14T10:00:00Z') })
+  await tick()
+  expect(started).toEqual([])
 })

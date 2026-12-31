@@ -7,6 +7,7 @@ import { loadHub, readProjects, removeProject, restoreProject, shownHub } from '
 import { listMachines, setProjectMachine } from './machines.ts'
 import { shareCpuNow } from './cpuGroups.ts'
 import { readPriorities, savePriority } from './priorities.ts'
+import { trackedTickets } from './autopilot.ts'
 import { priorityOf } from '../src/hub/priority.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
 
@@ -26,6 +27,12 @@ const readArchived = async (): Promise<Archived[]> => {
 }
 
 export const archivedProjects = readArchived
+
+// Tickets of archived projects, unless you track them again.
+export const goneTickets = async (): Promise<Set<string>> => {
+  const [archived, tracked] = await Promise.all([readArchived(), trackedTickets()])
+  return new Set(archived.flatMap((project) => [project.ticket, ...(project.tickets ?? [])]).filter((ticket) => !tracked.has(ticket)))
+}
 
 let writing: Promise<unknown> = Promise.resolve()
 const oneAtATime = <T>(work: () => Promise<T>): Promise<T> => {

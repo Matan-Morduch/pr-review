@@ -4,6 +4,7 @@ import { activeRuns, currentRun } from './claude.ts'
 import { shownHub } from './hub.ts'
 import { allJobs } from './jobs.ts'
 import { allMachines, machineIdOfPr, placements } from './machines.ts'
+import { readPriorities } from './priorities.ts'
 import { DATA_DIR, readJson } from './store.ts'
 import { listWork } from './work.ts'
 import { knownSessions, type SessionSources } from '../src/factory/activity/knownSessions.ts'
@@ -48,7 +49,7 @@ const prTargets = async (): Promise<Target[]> => {
 
 // What the app knows of its own sessions, and which project each piece of it belongs to.
 export const knownNow = async () => {
-  const [found, stored, machines, hub, { items }, jobs, leads] = await Promise.all([
+  const [found, stored, machines, hub, { items }, jobs, leads, priorities] = await Promise.all([
     prTargets(),
     placements(),
     allMachines(),
@@ -56,6 +57,7 @@ export const knownNow = async () => {
     listWork(true),
     allJobs(),
     readJson(path.join(DATA_DIR, 'orchestrators.json')).then((all) => (all ?? {}) as Record<string, { sessionId?: unknown }>),
+    readPriorities(),
   ])
   const prs = new Map(hub.projects.flatMap((project) => project.prs.map((pr) => [`${pr.repo}#${pr.number}`.toLowerCase(), { title: shortPrTitle(pr.title), ticket: project.ticket }] as const)))
   const sources: SessionSources = {
@@ -75,8 +77,7 @@ export const knownNow = async () => {
   return {
     known: knownSessions(sources),
     repos: [...new Set([REPO, ...sources.prs.map((pr) => pr.repo)])],
-    projectOf: projectFinder(places, items),
-    places,
+    projectOf: projectFinder(places, items, priorities),
     tickets: hub.projects.flatMap((project) => project.tickets.map((ticket) => ticket.id)),
   }
 }

@@ -1,6 +1,7 @@
 import { parseJobResult } from '../hub/jobs'
 import type { StepView } from '../hub/agentSteps'
 import type { OpenedSession } from './sessions'
+import type { WaitingSession } from './waiting'
 import { type CommandRun, keptForOwner, parseRunAsYou, type RunAsYou } from './runAsYou'
 
 export interface TaskStep {
@@ -103,9 +104,9 @@ export const taskSteps = (plan: readonly TaskStep[], reached: Record<string, str
   })
 }
 
-type TaskFacts = { task: TaskState | null; sessions?: readonly OpenedSession[] }
+type TaskFacts = { task: TaskState | null; sessions?: readonly OpenedSession[]; waiting?: readonly WaitingSession[] }
 
-const openedAt = (item: TaskFacts): string | null => item.sessions?.find((session) => !session.error)?.at ?? null
+const openedAt = (item: TaskFacts): string | null => item.sessions?.find((session) => !session.error)?.at ?? item.waiting?.[0]?.since ?? null
 
 // The owner can also say "go" in the chat: a task whose Claude opened sessions to build it has started, whatever the button says.
 export const taskStartedAt = (item: TaskFacts): string | null => (item.task ? (item.task.approvedAt ?? openedAt(item)) : null)

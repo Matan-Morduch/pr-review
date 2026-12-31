@@ -1,14 +1,13 @@
-import { allMachines, machineLoads } from './machines.ts'
+import { allMachines, type Machine, machineLoads } from './machines.ts'
 import { githubToken } from './store.ts'
 import { COMMON, runRemoteNode } from './vm.ts'
 import { denyRules, policyIsOn, policyOf } from '../src/lib/runPolicy.ts'
 import type { MachineLoad } from '../src/hub/machinePick.ts'
-import { machinesLine, machinesText, type OpenedSession, openPlaced, type SessionRequest } from '../src/work/sessions.ts'
+import { type LineFacts, machinesLine, machinesText, type OpenedSession, type SessionRequest } from '../src/work/sessions.ts'
 
 const REPO = process.env.PR_REVIEW_DEFAULT_REPO ?? 'anchor-g/mono'
 const LOADS_WAIT_MS = 8_000
 const OPEN_TIMEOUT_MS = 240_000
-const SESSION_MEMORY = 4 * 1024 ** 3
 
 export const OPEN_SCRIPT = String.raw`${COMMON}
 const herdrPath = (() => { try { return execFileSync('bash', ['-lc', 'command -v herdr'], { encoding: 'utf8' }).trim() } catch { return '' } })()
@@ -74,54 +73,31 @@ const currentLoads = (): Promise<MachineLoad[]> =>
     [],
   ).catch(() => [])
 
-export const machinesPrompt = async (opened: readonly OpenedSession[], here: string, full = true): Promise<string> => {
+export const machinesPrompt = async (opened: readonly OpenedSession[], here: string, line: LineFacts, full = true): Promise<string> => {
   const [loads, machines] = await Promise.all([currentLoads(), allMachines()])
-  return full ? machinesText(loads, machines, opened, here) : machinesLine(loads, machines, here)
+  return full ? machinesText(loads, machines, opened, here, line) : machinesLine(loads, machines, here, line)
 }
 
-const opening = new Map<string, string[]>()
+const whenOpened: ((machine: string) => void)[] = []
+export const onSessionOpened = (listener: (machine: string) => void) => void whenOpened.push(listener)
 
-export const openingSessions = (id: string): string[] => opening.get(id) ?? []
+// One at a time on each machine: they share one clone.
+const lines = new Map<string, Promise<unknown>>()
+const inLineOn = <T>(host: string, work: () => Promise<T>): Promise<T> => {
+  const next = (lines.get(host) ?? Promise.resolve()).then(work)
+  lines.set(host, next.catch(() => undefined))
+  return next
+}
 
-const whenOpened: ((machines: string[]) => void)[] = []
-export const onSessionsOpened = (listener: (machines: string[]) => void) => void whenOpened.push(listener)
-
-// `prepare` runs once per machine before its first session opens, for files the session needs there.
-export const openSessions = async (requests: readonly SessionRequest[], id?: string, prepare?: (host: string) => Promise<unknown>): Promise<OpenedSession[]> => {
-  if (requests.length === 0) return []
-  if (id) opening.set(id, requests.map((request) => request.name))
-  try {
-    const opened = await openEach(requests, prepare)
-    whenOpened.forEach((listener) => listener([...new Set(opened.filter((session) => !session.error).map((session) => session.machine))]))
+// `prepare` brings the files the session needs there. `lost`: the machine did not answer, so nobody knows whether it opened.
+export const openOn = (request: SessionRequest, machine: Machine, prepare: () => Promise<unknown>): Promise<{ error?: string; lost?: boolean }> =>
+  inLineOn(machine.host, async () => {
+    await prepare().catch((error: unknown) => console.error(`[pr-review] could not prepare ${machine.name} for ${request.name}`, error))
+    const opened = await runRemoteNode<{ path?: string; error?: string; lost?: boolean }>(OPEN_SCRIPT, { repo: REPO, ...request, deny: policyIsOn(process.env.PR_REVIEW_RUN_POLICY) ? denyRules(policyOf('herdr-session')) : [] }, machine.host, OPEN_TIMEOUT_MS).catch((error: unknown) => ({ error: error instanceof Error ? error.message.split('\n')[0].slice(0, 200) : 'ssh failed', lost: true }))
+    // Also when the answer got lost: it may be there.
+    if (!opened.error || opened.lost) whenOpened.forEach((listener) => listener(machine.id))
     return opened
-  } finally {
-    if (id) opening.delete(id)
-  }
-}
-
-const openEach = async (requests: readonly SessionRequest[], prepare?: (host: string) => Promise<unknown>): Promise<OpenedSession[]> => {
-  const machines = await allMachines()
-  const loads = await machineLoads(REPO, true).then((found) => found.loads)
-  const opened: OpenedSession[] = []
-  const prepared = new Set<string>()
-  for (const request of requests) {
-    const at = new Date().toISOString()
-    const open = async (id: string): Promise<{ error?: string }> => {
-      const machine = machines.find((known) => known.id === id)
-      if (!machine) return { error: `${id} is not one of the machines` }
-      if (prepare && !prepared.has(machine.host)) {
-        prepared.add(machine.host)
-        await prepare(machine.host).catch((error: unknown) => console.error(`[pr-review] could not prepare ${machine.name} for ${request.name}`, error))
-      }
-      return runRemoteNode<{ path?: string; error?: string }>(OPEN_SCRIPT, { repo: REPO, ...request, deny: policyIsOn(process.env.PR_REVIEW_RUN_POLICY) ? denyRules(policyOf('herdr-session')) : [] }, machine.host, OPEN_TIMEOUT_MS).catch((error: unknown) => ({ error: error instanceof Error ? error.message.split('\n')[0].slice(0, 200) : 'ssh failed' }))
-    }
-    const placed = await openPlaced(request, loads, machines, open)
-    opened.push({ name: request.name, branch: request.branch, at, ...placed })
-    const load = loads.find((known) => known.id === placed.machine)
-    if (load && !placed.error) Object.assign(load, { sessions: load.sessions + 1, freeMemBytes: Math.max(0, load.freeMemBytes - SESSION_MEMORY) })
-  }
-  return opened
-}
+  })
 
 export const branchPr = async (branch: string): Promise<number | null> => {
   const [owner] = REPO.split('/')

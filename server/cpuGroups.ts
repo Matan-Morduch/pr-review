@@ -3,11 +3,11 @@ import type { Priorities } from '../src/hub/priority.ts'
 import { type Claims, claimsOf, CPU_WEIGHTS, type MachineShares, needsLook, unevenLevels } from '../src/hub/cpuShare.ts'
 import { onRunStart } from './claude.ts'
 import { CPU_SHARE_SCRIPT } from './cpuGroupsScript.ts'
-import { readProjects } from './hub.ts'
 import { knownNow } from './machineSessions.ts'
 import { allMachines, type Machine } from './machines.ts'
 import { readPriorities } from './priorities.ts'
-import { onSessionsOpened } from './sessions.ts'
+import { goneTickets } from './projectSettings.ts'
+import { onSessionOpened } from './sessions.ts'
 import { DATA_DIR, readJson, writeJson } from './store.ts'
 import { appMode, registerTimer } from './timers.ts'
 import { knownStatus, runRemoteNode } from './vm.ts'
@@ -110,12 +110,12 @@ const share = createCpuShares({
   machines: allMachines,
   // A project you archived counts as normal, so nothing of it stays behind on a machine.
   priorities: async () => {
-    const [priorities, { projects }] = await Promise.all([readPriorities(), readProjects()])
-    return Object.fromEntries(projects.flatMap(({ ticket }) => (priorities[ticket] ? [[ticket, priorities[ticket]]] : [])))
+    const [priorities, gone] = await Promise.all([readPriorities(), goneTickets()])
+    return Object.fromEntries(Object.entries(priorities).filter(([ticket]) => !gone.has(ticket)))
   },
   claims: async (machine) => {
-    const { known, projectOf, places, tickets } = await knownNow()
-    return tickets.length === 0 ? null : claimsOf(known, machine, projectOf, tickets, places)
+    const { known, projectOf, tickets } = await knownNow()
+    return tickets.length === 0 ? null : claimsOf(known, machine, projectOf, tickets)
   },
   answers: (machine) => (knownStatus(machine.host, STATUS_FOR_MS, () => undefined)?.state ?? 'ok') === 'ok',
   ask: (machine, input) => runRemoteNode<Answer>(CPU_SHARE_SCRIPT, input, machine.host, TIMEOUT_MS),
@@ -138,6 +138,6 @@ export const loadPriorities = async () => ({ projects: await readPriorities(), m
 
 const soon = (wanted: (machine: Machine) => boolean) => void setTimeout(() => inBackground(wanted), STARTED_MS).unref()
 onRunStart((host) => soon((machine) => machine.host === host))
-onSessionsOpened((ids) => soon((machine) => ids.includes(machine.id)))
+onSessionOpened((id) => soon((machine) => machine.id === id))
 
 registerTimer({ name: 'cpu-share', label: 'CPU by priority of the projects', everyMs: EVERY_MS, safety: 'outward', run: () => share() })
