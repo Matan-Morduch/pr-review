@@ -1,6 +1,10 @@
 import { useState } from 'react'
 import { type JobView, requestJob, rewriteDevtest } from '../../api'
 import { bugOutcome, bugSubject, isShortFormat, mediaUrl, parseDevtest, ticketRequest } from '../../hub/devtest'
+import type { DevtestQuestionMark } from '../../hub/devtestQuestions'
+import { isSettled } from '../../hub/testSettled'
+import type { PrStateName } from '../outsidePrs'
+import { useResource } from '../shell/api'
 import { tried } from '../activity/parts'
 import { Btn, Sheet } from '../ui/kit'
 import { openRun } from '../activity/openRun'
@@ -9,11 +13,13 @@ import { timeAgo } from '../../lib/time'
 
 export const Report = ({ job, jobs, project, title = 'Test on demo', saved }: { job: JobView; jobs: JobView[]; project: string; title?: string; saved: () => Promise<void> }) => {
   const [creating, setCreating] = useState(false)
+  const stored = useResource<{ marks: DevtestQuestionMark[]; prs: Record<string, PrStateName> }>(`/devtest-questions?ticket=${encodeURIComponent(project)}`)
   const report = parseDevtest(job.result)
   if (!report) return null
   const dismissed = job.dismissed ?? []
   const bugs = report.bugs.map((bug) => ({ bug, outcome: bugOutcome(bug.title, dismissed, jobs) }))
-  const open = bugs.filter(({ outcome }) => outcome.state === 'none' || outcome.state === 'failed')
+  const settled = (title: string) => isSettled(stored.data?.marks.find((mark) => mark.job === job.id && mark.question === title), (pr) => stored.data?.prs[pr] ?? null)
+  const open = bugs.filter(({ bug, outcome }) => (outcome.state === 'none' || outcome.state === 'failed') && !settled(bug.title))
   const create = async () => {
     for (const { bug } of open) await requestJob(project, ticketRequest(bug, undefined, job.id))
     setCreating(false)

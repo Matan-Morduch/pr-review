@@ -2,6 +2,9 @@ import { type KeyboardEvent, useRef, useState } from 'react'
 import type { JobView } from '../../api'
 import { answersToSend, type DevtestQuestionCard, type DevtestQuestionMark, draftsOf, questionCardsOf, type QuestionReply } from '../../hub/devtestQuestions'
 import { parseDevtest } from '../../hub/devtest'
+import { isSettled, settledWords } from '../../hub/testSettled'
+import { isTesting } from '../itemWorld'
+import type { PrStateName } from '../outsidePrs'
 import type { OpenQuestion } from '../../hub/openQuestions'
 import type { ChildItem } from '../itemTypes'
 import { call, useResource } from '../shell/api'
@@ -30,6 +33,8 @@ const sendKeys = (event: KeyboardEvent<HTMLTextAreaElement>) => event.key === 'E
 
 interface QuestionProps {
   card: DevtestQuestionCard
+  // Where its fix is, once Claude on the project named one.
+  fix: string | null
   channel: string | null
   writing: boolean
   draft: string
@@ -41,8 +46,9 @@ interface QuestionProps {
   ask: () => void
 }
 
-const Question = ({ card, channel, writing, draft, write, open, drop, sendAll, mark, ask }: QuestionProps) => {
-  if (card.state === 'answered') return <Row tone="done" title={card.question} detail={`You: ${card.answer ?? ''}`} />
+const Question = ({ card, fix, channel, writing, draft, write, open, drop, sendAll, mark, ask }: QuestionProps) => {
+  if (card.state === 'answered') return <Row tone="done" title={card.question} detail={[`You: ${card.answer ?? ''}`, fix].filter(Boolean).join(' · ')} />
+  if (card.state === 'settled') return <Row tone={card.pr ? 'moving' : 'done'} title={card.question} detail={fix ?? ''} />
   if (card.state === 'asked') return <Row tone="waiting" title={card.question} detail={card.reply ? `${card.reply.who}: ${card.reply.text}` : 'Asked in Slack'} />
   return (
     <Row
@@ -75,7 +81,7 @@ const Question = ({ card, channel, writing, draft, write, open, drop, sendAll, m
             <Btn look="ghost" disabled={!channel} title={channel ? `Posts this one question in ${channel}` : 'No Slack channel is set for this project. Choose one on the project page first.'} onClick={ask}>
               Ask product
             </Btn>
-            <Btn look="ghost" title="Hides it and tells Claude that it needs no answer" busyText="Skipping…" onClick={() => mark({ action: 'skip' })}>
+            <Btn look="ghost" title="Hides it. Claude is not told, and nothing changes." busyText="Saving…" onClick={() => mark({ action: 'skip' })}>
               Skip
             </Btn>
           </div>
@@ -90,9 +96,12 @@ export const WaitingOnYou = ({ items, project, devtest, jobs, channel, replies, 
   const [closedOpen, setClosedOpen] = useState(false)
   const [asking, setAsking] = useState<string[] | null>(null)
   const path = project && devtest ? `/devtest-questions?ticket=${encodeURIComponent(project)}` : null
-  const stored = useResource<{ marks: DevtestQuestionMark[] }>(path)
+  const stored = useResource<{ marks: DevtestQuestionMark[]; prs: Record<string, PrStateName> }>(path)
   const questions = parseDevtest(devtest?.result ?? null)?.questions ?? []
-  const cards = devtest ? questionCardsOf(devtest, questions, stored.data?.marks ?? [], jobs, replies) : []
+  const stateOf = (pr: number) => stored.data?.prs[pr] ?? null
+  const all = devtest ? questionCardsOf(devtest, questions, stored.data?.marks ?? [], jobs, replies) : []
+  const cards = all.map((card) => (card.state === 'settled' && !isSettled(card, stateOf) ? { ...card, state: 'open' as const } : card))
+  const fixOf = (card: DevtestQuestionCard) => (card.pr || card.note ? settledWords(card, stateOf, isTesting(jobs, project ?? '')) : null)
   const list = waitingOn(items, cards, leadQuestions.length)
   const unasked = cards.filter((card) => card.state === 'open').map((card) => card.question)
   const [kept, setKept] = useKept(`devtest-answers:${project ?? ''}`, 'drafts', '')
@@ -129,6 +138,7 @@ export const WaitingOnYou = ({ items, project, devtest, jobs, channel, replies, 
     <Question
       key={card.question}
       card={card}
+      fix={fixOf(card)}
       channel={channel}
       writing={writing.has(card.question) || card.question in drafts}
       draft={drafts[card.question] ?? ''}

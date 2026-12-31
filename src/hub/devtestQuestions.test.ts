@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { answerMessage, answersOf, answersToSend, askSubject, cleanMarks, draftsOf, type DevtestQuestionMark, questionCardsOf, skipMessage, withMark } from './devtestQuestions'
+import { answerMessage, answersOf, answersToSend, askSubject, cleanMarks, draftsOf, type DevtestQuestionMark, questionCardsOf, withMark } from './devtestQuestions'
 
 const mark = (over: Partial<DevtestQuestionMark> = {}): DevtestQuestionMark => ({ project: 'ANCR-1', job: 'j1', question: 'Who gets the email?', state: 'answered', answer: 'The client', at: '2026-12-01T10:00:00.000Z', ...over })
 const devtest = { id: 'j1', createdAt: '2026-12-01T09:00:00.000Z' }
@@ -12,6 +12,14 @@ describe('cleanMarks', () => {
 
   it('keeps an answer only on an answered mark', () => {
     expect(cleanMarks({ marks: [mark({ state: 'skipped', answer: 'x' })] })).toEqual([{ ...mark({ state: 'skipped' }), answer: undefined }])
+  })
+})
+
+describe('a question that Claude on the project settled', () => {
+  it('keeps its note and its pull request, also when you had answered it', () => {
+    const settled = mark({ state: 'settled', answer: undefined, note: 'As designed', pr: 12 })
+    expect(cleanMarks({ marks: [settled] })).toEqual([settled])
+    expect(questionCardsOf(devtest, ['Who gets the email?'], [mark({ pr: 12 })], [], [])[0]).toEqual({ question: 'Who gets the email?', state: 'answered', answer: 'The client', pr: 12 })
   })
 })
 
@@ -62,10 +70,6 @@ describe('messages to the lead', () => {
     expect(text).toContain('1. Question: Who gets the email?\nMy answer: The client')
     expect(text).toContain('2. Question: Is it daily?\nMy answer: Weekly')
     expect(text.match(/feature-notes\.md/g)).toHaveLength(1)
-  })
-
-  it('a skip names the question', () => {
-    expect(skipMessage('ANCR-1', 'Who gets the email?')).toContain('Who gets the email?')
   })
 
   it('one asked question gets its own job subject', () => {

@@ -141,6 +141,10 @@ export const readyWait = (item: WorkFacts, halted: World['halted']): string => {
   return 'ready · starts within 2 min'
 }
 
+// The whole question is on its sheet.
+const MAX_QUESTION = 180
+const short = (text: string) => (text.length > MAX_QUESTION ? `${text.slice(0, MAX_QUESTION).replace(/\s+\S*$/, '')}…` : text)
+
 interface Stopped {
   text: string
   detail: string
@@ -160,7 +164,7 @@ const stoppedIn = (world: World, item: WorkFacts, row: BuildRow, machineOf: (id:
   const ago = (at: string) => lasting(world.now - Date.parse(at))
   const on = machineOf(session.machine)
   const terminal = { name: session.name, machine: on, questions: seen.state === 'asks' ? seen.questions : [] }
-  if (seen.state === 'asks') return { terminal, text: 'Waits for you', tone: 'you', verb: 'answer Claude on', label: 'Answer…', detail: `${seen.questions.map((entry) => entry.question).join(' · ') || 'Claude asks you something in its terminal'} · ${seen.since ? `asked ${ago(seen.since)} ago ` : ''}on ${on}` }
+  if (seen.state === 'asks') return { terminal, text: 'Waits for you', tone: 'you', verb: 'answer Claude on', label: 'Answer…', detail: `${short(seen.questions.map((entry) => entry.question).join(' · ')) || 'Claude asks you something in its terminal'} · ${seen.since ? `asked ${ago(seen.since)} ago ` : ''}on ${on}` }
   const stuck = { terminal, text: 'Stuck', tone: 'stopped' as const, verb: 'look at the stuck', label: 'Look…' }
   if (seen.state === 'stopped') return { ...stuck, detail: `Claude stopped without a PR · quiet for ${ago(seen.since)} on ${on}` }
   if (seen.state === 'closed') return { ...stuck, detail: `its terminal on ${on} is closed and there is no PR · started ${ago(session.at)} ago` }
@@ -252,7 +256,7 @@ const devtestCandidate = (world: World, project: HubProject, rows: readonly Stac
   if (job && !job.seen && job.state === 'failed') return { who: 'you', stage: 'verify', urgency: 1, tone: 'stopped', what: 'look at the test on demo that stopped', at: job.finishedAt, action: { label: 'Run…', do: 'run-menu' } }
   if (job?.state === 'done') {
     const report = parseDevtest(job.result)
-    const open = findingsOf(world, job).filter((finding) => finding.ticket === null && !finding.dismissed).length
+    const open = findingsOf(world, job).filter((finding) => finding.ticket === null && !finding.dismissed && !finding.settled).length
     const asked = world.jobs.some((candidate) => candidate.ticket === project.ticket && candidate.kind === 'ask' && candidate.createdAt > job.createdAt)
     const marks = (world.devtestQuestions ?? []).filter((mark) => mark.project === project.ticket)
     const questions = asked || !report ? 0 : questionCardsOf(job, report.questions, marks, world.jobs, []).filter((card) => card.state === 'open').length
@@ -347,7 +351,9 @@ const sideBySide = (rows: readonly StackRow[]): string[][] => {
   return [...groups.values()].filter((group) => group.length > 1)
 }
 
-const buildNote = (rows: readonly StackRow[]) => {
+const buildNote = (all: readonly StackRow[]) => {
+  // What asks you or is stuck is said by its own next step.
+  const rows = all.filter((row) => row.terminal === undefined)
   const building = rows.filter((row) => row.tone === 'moving').length
   const room = rows.filter((row) => row.detail.endsWith('room on a machine')).length
   const again = rows.filter((row) => row.detail.startsWith('Claude did not start') && row.tone === 'waiting').length

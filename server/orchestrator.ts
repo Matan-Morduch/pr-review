@@ -12,6 +12,8 @@ import { repoRoot, runAsUser } from './vm.ts'
 import { workSession, continueBuild, drainQueue, findLead, findLeads, type Lead, leadIntro, leadWorktree, markLeadStarted, openRequestedSessions, queueMessage, sessionsPromptFor, setLeadSender, stopWork } from './work.ts'
 import type { HubProject } from '../src/hub/hub.ts'
 import { keptForOwner } from '../src/work/runAsYou.ts'
+import { openOfTestText, parseTestSettled } from '../src/hub/testSettled.ts'
+import { openOfLastTest, settleFromChat } from './devtestMarks.ts'
 import { answerText, mergeAsked, type OpenQuestion, openQuestionsOf, openQuestionsText, parseQuestions, questionsInChat, withAnswer, withdrawn } from '../src/hub/openQuestions.ts'
 import {
   fromPrKey,
@@ -132,6 +134,15 @@ const improvementsText = async (ticket: string): Promise<string> => {
   }
 }
 
+const openTestText = async (ticket: string): Promise<string> => {
+  try {
+    return openOfTestText(await openOfLastTest((await listJobs(ticket)).jobs))
+  } catch (error) {
+    console.error(`[pr-review] ${orchestratorKey(ticket)} could not read the last test on demo`, error)
+    return ''
+  }
+}
+
 const send = async (ticket: string, text: string, model: string, retried: boolean, hop = 0, fromApp = false, thenBuild: string | null = null): Promise<void> => {
   const project = (await loadHub(false)).projects.find((candidate) => candidate.ticket === ticket)
   if (!project) throw new HttpError(404, `${ticket} is not one of your projects`)
@@ -148,7 +159,7 @@ const send = async (ticket: string, text: string, model: string, retried: boolea
   const sessionId = !moved && before.sessionId ? before.sessionId : randomUUID()
   const sessions = await sessionsOf(repo, project.prs.map((pr) => pr.number))
   const improvements = await improvementsText(ticket)
-  const prompt = orchestratorPrompt({ first, project, machine: machine.name, sessionOf: (number) => sessions.get(number) ?? null, at: new Date().toISOString(), message: text, improvements, questions: openQuestionsText(questionsOf(ticket, before)) })
+  const prompt = orchestratorPrompt({ first, project, machine: machine.name, sessionOf: (number) => sessions.get(number) ?? null, at: new Date().toISOString(), message: text, improvements, questions: [openQuestionsText(questionsOf(ticket, before)), await openTestText(ticket)].filter(Boolean).join('\n\n') })
   await change(ticket, (stored) => ({
     ...stored,
     cwd,
@@ -169,7 +180,7 @@ const sendToLead = async (ticket: string, project: HubProject, lead: Lead, befor
   const first = before.leadOf !== lead.sessionId
   const intro = await leadIntro(lead, cwd)
   const machines = await sessionsPromptFor(lead.id, lead.machine.name)
-  const prompt = [intro, machines, orchestratorPrompt({ first, lead: true, project, machine: lead.machine.name, sessionOf: (number) => sessions.get(number) ?? null, at: new Date().toISOString(), message: text, improvements, questions: openQuestionsText(questionsOf(ticket, before)) })].filter(Boolean).join('\n\n')
+  const prompt = [intro, machines, orchestratorPrompt({ first, lead: true, project, machine: lead.machine.name, sessionOf: (number) => sessions.get(number) ?? null, at: new Date().toISOString(), message: text, improvements, questions: [openQuestionsText(questionsOf(ticket, before)), await openTestText(ticket)].filter(Boolean).join('\n\n') })].filter(Boolean).join('\n\n')
   await change(ticket, (stored) => ({
     ...stored,
     messages: retried ? stored.messages : [...stored.messages, { role: 'me', text, at: new Date().toISOString(), fromApp: fromApp || undefined }],
@@ -210,7 +221,8 @@ export const afterOrchestrator =
     const at = new Date().toISOString()
     const handed = status === 'done' ? parseHandoffs(result) : { text: result, handoffs: [] }
     const acted = status === 'done' ? parseActions(handed.text) : { text: handed.text, actions: [] }
-    const asked = status === 'done' ? parseQuestions(acted.text) : { text: acted.text, asks: [], settled: [] }
+    const tested = status === 'done' ? parseTestSettled(acted.text) : { text: acted.text, settled: [] }
+    const asked = status === 'done' ? parseQuestions(tested.text) : { text: tested.text, asks: [], settled: [] }
     const parsed = { text: asked.text, handoffs: handed.handoffs, actions: acted.actions }
     void change(ticket, (stored) => ({
       ...stored,
@@ -223,6 +235,7 @@ export const afterOrchestrator =
       ],
     }))
       .then(async () => {
+        if (tested.settled.length > 0) await settleFromChat(ticket, (await listJobs(ticket)).jobs, tested.settled).catch((error: unknown) => console.error(`[pr-review] ${ticket} what is settled could not be saved`, error))
         if (lead && status === 'done') await markLeadStarted(lead)
         if (lead && status === 'done') await openRequestedSessions(lead, [result]).catch((error: unknown) => console.error(`[pr-review] ${ticket} sessions could not be opened`, error))
         if (thenBuild) await continueBuild(thenBuild).catch((error: unknown) => console.error(`[pr-review] ${ticket} the build could not go on`, error))
