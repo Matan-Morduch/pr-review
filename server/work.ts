@@ -320,6 +320,47 @@ const designFiles = async (id: string) => {
   return Promise.all(names.map(async (name) => ({ name, data: (await readFile(path.join(designDir(id), name))).toString('base64') })))
 }
 
+const DESIGN_POLL_MS = 2000
+const DESIGN_WAIT_MS = 10 * 60_000
+
+// Reads a design nobody has read yet and waits for it. It waits for a running step first, and gives up after a read that brought nothing.
+const withDesignRead = async (item: WorkItem, stopped: () => Promise<boolean>): Promise<WorkItem> => {
+  if (!(await teamName())) return item
+  let asked = false
+  let quiet = 0
+  for (const until = Date.now() + DESIGN_WAIT_MS; Date.now() < until; ) {
+    const now = await requireItem(item.id)
+    if (unreadDesign(now).length === 0 || (await stopped())) return now
+    const busy = [false, true].some((team) => currentRun(runKey(item.id, team))?.status === 'running') || (asked && now.step?.name === 'design' && now.step.status === 'running')
+    quiet = busy ? 0 : quiet + 1
+    if (!busy && !asked) {
+      asked = true
+      await runStep(item.id, { step: 'design' })
+    } else if (quiet > 1) return now
+    await new Promise((resolve) => setTimeout(resolve, DESIGN_POLL_MS))
+  }
+  return requireItem(item.id)
+}
+
+export interface SavedDesign {
+  dir: string
+  files: string[]
+  readAt: string | null
+}
+
+// The saved boards of a ticket's design, put on the machine where a job needs them. Only the machine with the right Claude account can open the link.
+export const designOnMachine = async (ticket: string, machine: Machine, { read, stopped }: { read: boolean; stopped: () => Promise<boolean> }): Promise<SavedDesign | null> => {
+  const [found] = (await readItems()).filter((item) => item.ticket === ticket && !item.archived && canvasLinks(item).length > 0).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+  if (!found) return null
+  const item = read ? await withDesignRead(found, stopped).catch((error: unknown) => (console.error(`[pr-review] ${found.id}: the design could not be read before the tests`, error), found)) : found
+  const boards = new Set((item.design ?? []).map((board) => safeFileName(board.file ?? '')))
+  const saved = await designFiles(item.id)
+  const files = saved.some((file) => boards.has(file.name)) ? saved.filter((file) => boards.has(file.name)) : saved
+  if (files.length === 0) return null
+  const { dir } = await runRemoteNode<{ dir: string }>(PUT_FILES_SCRIPT, { id: item.id, folder: 'design', files }, machine.host)
+  return { dir, files: files.map((file) => file.name), readAt: item.designReadAt }
+}
+
 // The conversation and what was not pushed stayed on the old machine, so Claude reads the item again and redoes what is missing.
 export const moveWork = async (id: string, to: Machine, worktree: string | null, from: string): Promise<void> => {
   const item = await change(id, (current) => ({
