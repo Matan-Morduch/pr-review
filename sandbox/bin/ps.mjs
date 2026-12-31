@@ -16,7 +16,7 @@ const fromFiles = (existsSync(folder) ? readdirSync(folder) : [])
   .filter((name) => /^\d+\.json$/.test(name))
   .flatMap((name) => {
     const file = read(path.join(folder, name))
-    return file ? [{ pid: Number(name.slice(0, -5)), args: 'claude --permission-mode auto', minutes: typeof file.startedAt === 'number' ? (Date.now() - file.startedAt) / 60_000 : 1, cpu: 0.4 }] : []
+    return file ? [{ pid: Number(name.slice(0, -5)), args: 'claude --permission-mode auto', minutes: typeof file.startedAt === 'number' ? (Date.now() - file.startedAt) / 60_000 : 1, cpu: file.cpu ?? 0.4 }] : []
   })
 const listed = read(path.join(home, '.claude', 'fake-ps.json')) ?? []
 const two = (value) => String(Math.floor(value)).padStart(2, '0')
@@ -28,5 +28,10 @@ const etime = (minutes) => {
 }
 const asked = process.argv.slice(2)
 const columns = (asked[asked.findIndex((word) => /^-\w*o$/.test(word)) + 1] ?? 'pid,args').split(',').map((column) => column.replace(/=$/, ''))
-const cell = { pid: (row) => String(row.pid).padStart(7), etime: (row) => etime(row.minutes ?? 1).padStart(11), etimes: (row) => String(Math.round((row.minutes ?? 1) * 60)), pcpu: (row) => (row.cpu ?? 0).toFixed(1).padStart(5), args: (row) => row.args }
+// Grows as fast as a process that uses `cpu` percent of one processor.
+const cpuTime = (cpu) => {
+  const seconds = ((Date.now() - 1_700_000_000_000) / 1000) * (cpu / 100)
+  return `${Math.floor(seconds / 60)}:${(seconds % 60).toFixed(2).padStart(5, '0')}`
+}
+const cell = { ppid: (row) => String(row.ppid ?? 1), time: (row) => cpuTime(row.cpu ?? 0), pid: (row) => String(row.pid).padStart(7), etime: (row) => etime(row.minutes ?? 1).padStart(11), etimes: (row) => String(Math.round((row.minutes ?? 1) * 60)), pcpu: (row) => (row.cpu ?? 0).toFixed(1).padStart(5), args: (row) => row.args }
 for (const row of [{ pid: 1, args: '/sbin/init', minutes: 6000 }, ...fromFiles, ...listed]) console.log(columns.map((column) => (cell[column] ?? (() => '-'))(row)).join(' '))

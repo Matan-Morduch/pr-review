@@ -1,12 +1,14 @@
 import { spawn } from 'node:child_process'
 import { spawnSsh } from './sshGate.ts'
 import { runsHere } from './localRun.ts'
+import { CPU_USE_PART } from './cpuUseScript.ts'
 import { sshFailureState } from '../src/lib/machineHealth.ts'
 import { LOCAL_HOST } from '../src/lib/sshCommand.ts'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { ClaudeProcess } from '../src/factory/activity/machineSessions.ts'
 import { BUG_SKILLS } from '../src/hub/bugSkills.ts'
+import type { CpuUse } from '../src/hub/cpuShare.ts'
 import type { UncommittedFile } from '../src/review/ownChanges.ts'
 
 export const SSH_HOST = process.env.PR_REVIEW_SSH_HOST ?? 'dev-vm'
@@ -630,6 +632,7 @@ const sh = (command, timeout = 20000) => {
   catch { return null }
 }
 ${SESSIONS_PART}
+${CPU_USE_PART}
 const problems = []
 if (os.platform() !== 'linux' && os.platform() !== 'darwin') problems.push('It runs ' + os.platform() + '. Following a Claude run needs Linux or macOS.')
 const repoRoot = roots.find(matchesRepo) || null
@@ -652,9 +655,9 @@ if (os.platform() === 'darwin') {
   if (reclaimable > freeMem) freeMem = reclaimable
 }
 const cpuTimes = () => os.cpus().reduce((sum, cpu) => { const t = cpu.times; return { busy: sum.busy + t.user + t.nice + t.sys + t.irq, all: sum.all + t.user + t.nice + t.sys + t.irq + t.idle } }, { busy: 0, all: 0 })
-const before = cpuTimes()
+const before = cpuTimes(), useBefore = cpuMoment()
 execFileSync('sleep', ['1'])
-const after = cpuTimes()
+const after = cpuTimes(), useAfter = cpuMoment()
 const cpuUsed = after.all > before.all ? Math.min(1, Math.max(0, (after.busy - before.busy) / (after.all - before.all))) : undefined
 const herdr = /status: running/.test(sh('herdr status server 2>/dev/null') || '')
 let freeDisk = null
@@ -666,7 +669,7 @@ const claudes = (sh('ps -ww -eo pid=,etime=,pcpu=,args=') || '').split('\n').fla
   return path.basename(words[0]) === 'claude' ? [{ pid: Number(found[1]), etime: found[2], cpu: Number(found[3].replace(',', '.')), words }] : []
 })
 const sessions = claudes.length
-finish({ problems, repoRoot, cpus: os.cpus().length, load1: os.loadavg()[0], freeMemBytes: freeMem, totalMemBytes: os.totalmem(), freeDiskBytes: freeDisk, sessions, cpuUsed, herdr, claude: claudeSessions(claudes), missingSkills: ${MISSING_SKILLS} })
+finish({ problems, repoRoot, cpus: os.cpus().length, load1: os.loadavg()[0], freeMemBytes: freeMem, totalMemBytes: os.totalmem(), freeDiskBytes: freeDisk, sessions, cpuUsed, herdr, claude: claudeSessions(claudes), cpuUse: cpuUseBetween(useBefore, useAfter, claudes.map((proc) => proc.pid)), missingSkills: ${MISSING_SKILLS} })
 `
 
 export interface RemoteLoad {
@@ -681,6 +684,7 @@ export interface RemoteLoad {
   cpuUsed?: number
   herdr: boolean
   claude?: ClaudeProcess[]
+  cpuUse?: CpuUse
   missingSkills?: string[]
 }
 

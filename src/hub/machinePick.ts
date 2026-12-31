@@ -1,4 +1,5 @@
 import type { ClaudeProcess } from '../factory/activity/machineSessions'
+import type { CpuUse } from './cpuShare'
 
 export interface MachineLoad {
   id: string
@@ -16,6 +17,8 @@ export interface MachineLoad {
   herdr?: boolean
   // Each Claude process there; older answers and a machine that does not answer have none.
   claude?: ClaudeProcess[]
+  // What the Claude sessions there use of the CPU, measured in the same look.
+  cpuUse?: CpuUse
   // Spec Kit's bug skills that are not there. Work runs without them too, so they are no problem of the machine.
   missingSkills?: string[]
   checkedAt: string
