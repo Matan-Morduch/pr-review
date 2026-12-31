@@ -16,7 +16,7 @@ export const addedPartId = (name: string, ticket: string | null): string | null 
 }
 
 // The parts Claude started after the plan was split: the plan does not list them, but the feature is not done without them.
-export const addedParts = (planned: readonly Slice[], sessions: readonly OpenedSession[], ticket: string | null, dropped: readonly string[] = []): Slice[] => {
+export const addedParts = (planned: readonly Slice[], sessions: readonly Pick<OpenedSession, 'name' | 'branch'>[], ticket: string | null, dropped: readonly string[] = []): Slice[] => {
   const known = new Set([...planned.map((slice) => slice.id.toUpperCase()), ...dropped])
   const found = new Map<string, Slice>()
   for (const session of sessions) {

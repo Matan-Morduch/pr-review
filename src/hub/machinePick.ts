@@ -35,16 +35,16 @@ export const cpuBusy = (load: MachineLoad) => load.cpuUsed ?? (load.cpus > 0 ? M
 
 // A machine near 100% is no place for new work, even without a limit of its own.
 export const DEFAULT_CEILING = 0.9
-const SESSION_MEM = 4 * GB
+export const SESSION_MEM = 4 * GB
 const SESSION_CORES = 2
 
-const hasRoom = (load: MachineLoad) => load.freeMemBytes >= MIN_FREE_MEM && (load.freeDiskBytes === null || load.freeDiskBytes >= MIN_FREE_DISK)
+export const shortOf = (load: MachineLoad): 'memory' | 'disk' | null => (load.freeMemBytes < MIN_FREE_MEM ? 'memory' : load.freeDiskBytes !== null && load.freeDiskBytes < MIN_FREE_DISK ? 'disk' : null)
 
 export const ceilingOf = (load: Pick<MachineLoad, 'ceiling'>) => load.ceiling ?? DEFAULT_CEILING
 
 export const overCeiling = (load: MachineLoad) => cpuBusy(load) >= ceilingOf(load)
 
-export const fits = (load: MachineLoad) => isReady(load) && hasRoom(load) && !overCeiling(load)
+export const fits = (load: MachineLoad) => isReady(load) && shortOf(load) === null && !overCeiling(load)
 
 // The fuller of processor and memory, 0 to 1: what the machine bars show.
 export const busyShare = (load: MachineLoad) => Math.max(cpuBusy(load), load.totalMemBytes > 0 ? 1 - load.freeMemBytes / load.totalMemBytes : 0)

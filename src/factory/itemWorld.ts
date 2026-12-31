@@ -8,6 +8,7 @@ import type { Job } from '../hub/jobs'
 import type { OpenQuestion } from '../hub/openQuestions'
 import type { DevtestQuestionMark } from '../hub/devtestQuestions'
 import { isSettled, settledWords } from '../hub/testSettled'
+import type { MachineLoad } from '../hub/machinePick'
 import type { TerminalReading } from '../hub/terminals'
 import type { Wait } from '../hub/waits'
 import type { AlertEntry, WorkItem } from '../work/work'
@@ -89,6 +90,8 @@ export interface World {
   previewTests?: Readonly<Record<string, PreviewFact>>
   // Claude in the terminals of the machines; missing while nobody looked lately.
   terminals?: TerminalReading
+  // What the machines said last, while a session waits for room.
+  loads?: readonly MachineLoad[]
 }
 
 export const EMPTY_WORLD: World = { now: 0, viewer: '', projects: [], work: [], jobs: [], queue: [], rollouts: [], automation: {}, waits: [], improvements: {}, alerts: [], machines: {}, marks: NO_MARKS, halted: null }

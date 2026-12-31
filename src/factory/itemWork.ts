@@ -3,6 +3,7 @@ import { openAudits } from '../work/buildGate'
 import { planBlock, planReview, REVIEW_PARTS, reviewLine } from '../work/planReview'
 import { commandRunOf } from '../work/runAsYou'
 import { builtInSessions, taskStartedAt, waitingStep } from '../work/task'
+import { isOpening, waitsUnder, waitText } from '../work/waiting'
 import { type AtOnce, STEP_LABEL, staleAfterDesign, unreadDesign, type WorkItem } from '../work/work'
 import type { WorkFacts } from './itemWorld'
 import type { Candidate, ChildStage, ItemAction } from './itemTypes'
@@ -143,7 +144,7 @@ const ideaWork = (item: WorkFacts): Candidate => {
 
 const firstSentence = (text: string): string => text.trim().split('\n')[0].match(/^.+?[.!?](?=\s|$)/)?.[0] ?? text.trim().split('\n')[0]
 
-const taskWork = (item: WorkFacts, hasPrs: boolean): Candidate | null => {
+const taskWork = (item: WorkFacts, hasPrs: boolean, machines: Readonly<Record<string, string>>, now: number): Candidate | null => {
   const task = item.task
   const base = { at: item.step?.finishedAt ?? item.updatedAt }
   if (!task) return { ...base, who: 'you', stage: 'understand', urgency: 1, what: 'ask for a plan', action: act('Plan it', 'continue', { step: 'task-plan' }) }
@@ -160,6 +161,9 @@ const taskWork = (item: WorkFacts, hasPrs: boolean): Candidate | null => {
   }
   if (report?.status === 'blocked') return { ...base, who: 'you', stage: 'build', urgency: 0, tone: 'stopped', what: 'it is stuck', sub: report.summary.split('\n')[0], action: act('Tell Claude how', 'reply') }
   if (report?.status === 'done') return null
+  const waiting = item.waiting ?? []
+  const why = waiting.find((session) => !isOpening(session))?.why
+  if (waiting.length > 0 && !report && !hasPrs) return { ...base, who: 'app', stage: 'build', urgency: 1, what: 'build it', sub: why ? waitText(why, (id) => machines[id] ?? id, now) : 'Claude is starting', action: act('Watch', 'watch') }
   const sessions = builtInSessions(item)
   // Its sessions build it: once it has pull requests, those say what comes next.
   if (sessions > 0 && !report) return hasPrs ? null : { ...base, who: 'app', stage: 'build', urgency: 1, what: 'build it', sub: `${plural(sessions, 'Claude session')} started from the chat`, action: act('Watch', 'watch') }
@@ -169,12 +173,12 @@ const taskWork = (item: WorkFacts, hasPrs: boolean): Candidate | null => {
 // Approved, and the app prepares the machine for the run that builds.
 const startingOf = (item: WorkFacts): Candidate | null => (item.buildStarting ? { who: 'app', stage: 'build', urgency: 0, what: 'build', sub: `on ${item.machineName}`, at: item.updatedAt, action: act('Watch', 'watch') } : null)
 
-export const workCandidate = (item: WorkFacts, waitingReviews = 0, hasPrs = false): Candidate | null => {
+export const workCandidate = (item: WorkFacts, waitingReviews = 0, hasPrs = false, machines: Readonly<Record<string, string>> = {}, now: number = Date.now()): Candidate | null => {
   const active = runningOf(item) ?? startingOf(item) ?? failedOf(item)
   if (active) return active
   if (item.kind === 'ticket') return featureWork(item, waitingReviews)
   if (item.kind === 'idea') return ideaWork(item)
-  if (item.kind === 'task') return taskWork(item, hasPrs)
+  if (item.kind === 'task') return taskWork(item, hasPrs, machines, now)
   return null
 }
 
@@ -199,17 +203,18 @@ export const neverOpened = (item: Live, id: string, now: number = Date.now()): b
   item.launch.started.includes(id) &&
   !hasPr(item, id) &&
   lastSessionOf(item, id) === undefined &&
+  !waitsUnder(item.waiting, id) &&
   !item.running &&
   !(item.sessionsOpening ?? []).includes(sessionName(item, id)) &&
   now - Date.parse(item.launch.at) > OPEN_GRACE_MS
 
 export const reopens = (item: Live, id: string, now: number = Date.now()): boolean => item.guided === true && canTry(item, id) && neverOpened(item, id, now)
 
-// Slices without a pull request whose session is open or opening: they hold a slot.
+// Slices without a pull request whose session is open, opening or waiting for room: they hold a slot.
 export const buildingSlices = (item: Live): string[] =>
   (item.launch?.started ?? []).filter((id) => {
     if (hasPr(item, id) || item.buildMarks?.[id]?.state === 'blocked') return false
-    if ((item.sessionsOpening ?? []).includes(sessionName(item, id))) return true
+    if ((item.sessionsOpening ?? []).includes(sessionName(item, id)) || waitsUnder(item.waiting, id)) return true
     const session = lastSessionOf(item, id)
     return session !== undefined && !session.error
   })
@@ -221,6 +226,6 @@ export const startableSlices = (item: Live, now: number = Date.now()): string[] 
   if (!item.guided || item.archived || item.launch?.mode !== 'herdr' || planBlock(item) !== null) return []
   const started = item.launch.started
   return item.slices
-    .filter((slice) => !hasPr(item, slice.id) && canTry(item, slice.id) && (started.includes(slice.id) ? waitsForRoom(item, slice.id) || neverOpened(item, slice.id, now) : slice.dependsOn.every((id) => hasPr(item, id))))
+    .filter((slice) => !hasPr(item, slice.id) && !waitsUnder(item.waiting, slice.id) && canTry(item, slice.id) && (started.includes(slice.id) ? waitsForRoom(item, slice.id) || neverOpened(item, slice.id, now) : slice.dependsOn.every((id) => hasPr(item, id))))
     .map((slice) => slice.id)
 }

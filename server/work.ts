@@ -18,10 +18,11 @@ import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
 import { bump } from './topics.ts'
 import { workTopic } from '../src/lib/topics.ts'
 import { COMMON, runRemoteNode } from './vm.ts'
-import { branchPr, machinesPrompt, openingSessions, openSessions } from './sessions.ts'
+import { branchPr, machinesPrompt } from './sessions.ts'
+import { isOpening, movedWaiting, waitsUnder } from '../src/work/waiting.ts'
 import { nextReaders, readerFirst, shouldReadElsewhere, triedReaders } from '../src/work/designReaders.ts'
 import { designAsked, designRule, leadDesignRead } from '../src/work/leadDesign.ts'
-import { sessionRequests, sessionsNotice, sliceSessions } from '../src/work/sessions.ts'
+import { type SessionRequest, sessionRequests, sliceSessions } from '../src/work/sessions.ts'
 import { ACCESS_SCRIPT } from './accessScript.ts'
 import { placeDatabaseWork, withVpnReason } from './vpn.ts'
 import { needsDatabase } from '../src/hub/vpn.ts'
@@ -219,7 +220,7 @@ const viewOf = async (item: WorkItem, known?: Machine[], channels?: StoredAlertC
     teamRunning: currentRun(runKey(item.id, true))?.status === 'running',
     machineName: main?.name ?? item.machine,
     teamMachineName: (team && readerFirst(item, machines)?.name) ?? team?.name ?? null,
-    sessionsOpening: openingSessions(item.id),
+    sessionsOpening: (item.waiting ?? []).filter(isOpening).map((session) => session.request.name),
     ...(buildsStarting.has(item.id) ? { buildStarting: true } : {}),
     ...(item.kind === 'alert' ? { alertFrom: alertFrom(item.links, channels ?? (await alertChannels())) } : {}),
     warning: !main
@@ -385,6 +386,7 @@ export const designOnMachine = async (ticket: string, machine: Machine, { read, 
 
 // The conversation and what was not pushed stayed on the old machine, so Claude reads the item again and redoes what is missing.
 export const moveWork = async (id: string, to: Machine, worktree: string | null, from: string): Promise<void> => {
+  const fromName = (await machineById(from))?.name ?? from
   const item = await change(id, (current) => ({
     ...current,
     machine: to.id,
@@ -392,6 +394,7 @@ export const moveWork = async (id: string, to: Machine, worktree: string | null,
     ...(current.worktree ? { redo: true } : {}),
     files: current.files.map((file) => ({ ...file, sentAt: null })),
     sessions: (current.sessions ?? []).map((session) => (session.machine === from && !session.error ? { ...session, machine: to.id, moved: 'its machine did not answer' } : session)),
+    ...(current.waiting ? { waiting: movedWaiting(current.waiting, from, fromName, to.id) } : {}),
     ...(current.started && current.sessionId ? { previousSessions: [...(current.previousSessions ?? []), current.sessionId], sessionId: randomUUID(), started: false, ...(current.slices.length > 0 ? { freshLead: true } : {}) } : {}),
   }))
   const files = await designFiles(id)
@@ -831,7 +834,7 @@ const keepBuilding = async (item: WorkItem, result: string, progressed: boolean)
   const order = buildOrder(item)
   const done = order.filter((id) => marks[id]?.state === 'done')
   const blocked = blockedIn(result) || order.map((id) => (marks[id]?.state === 'blocked' ? `${id}: ${marks[id].note || 'blocked'}` : '')).find(Boolean) || ''
-  const inSessions = item.launch.spread ? Object.keys(sliceSessions(order, item.sessions ?? [], item.ticket)) : []
+  const inSessions = item.launch.spread ? [...Object.keys(sliceSessions(order, item.sessions ?? [], item.ticket)), ...order.filter((id) => waitsUnder(item.waiting, id))] : []
   const next = nextGoal(goal, { order, done, blocked, progressed, inSessions })
   const finished = !next.continueWith && !next.goal.stopped && !next.goal.waiting
   await change(item.id, (current) => (current.launch ? { ...current, stage: finished && current.stage === 'build' ? 'review' : current.stage, launch: { ...current.launch, goal: next.goal } } : current))
@@ -879,18 +882,38 @@ const wakeEach = async (): Promise<void> => {
   }
 }
 
-export const sessionsPromptFor = async (id: string, here: string, full: boolean): Promise<string> => machinesPrompt((await readItem(id))?.sessions ?? [], here, full)
+// The line for a place reads the projects, whose files read this one: it comes in from `waitingSessions.ts`.
+interface SessionLine {
+  request: (id: string, requests: readonly SessionRequest[]) => Promise<number>
+  isLow: (item: WorkItem) => Promise<boolean>
+}
+let sessionLine: SessionLine | null = null
+export const setSessionLine = (line: SessionLine) => {
+  sessionLine = line
+}
 
+const lineFactsOf = async (item: WorkItem) => ({ waiting: item.waiting ?? [], low: (await sessionLine?.isLow(item)) ?? false, now: Date.now() })
+
+export const sessionsPromptFor = async (id: string, here: string, full: boolean): Promise<string> => {
+  const item = await requireItem(id)
+  return machinesPrompt(item.sessions ?? [], here, await lineFactsOf(item), full)
+}
+
+export const copyBoards = async (id: string, host: string): Promise<void> => {
+  const files = await designFiles(id)
+  if (files.length > 0) await runRemoteNode(PUT_FILES_SCRIPT, { id, folder: 'design', files }, host)
+}
+
+// How many of them opened or wait for a place.
 export const openRequestedSessions = async (id: string, texts: readonly string[]): Promise<number> => {
-  const requests = sessionRequests(texts)
-  if (requests.length === 0) return 0
-  const boards = await designFiles(id)
-  const copyBoards = boards.length > 0 ? (host: string) => runRemoteNode(PUT_FILES_SCRIPT, { id, folder: 'design', files: boards }, host) : undefined
-  const opened = await openSessions(requests, id, copyBoards).catch((error: unknown) => requests.map((request) => ({ name: request.name, machine: request.machine, branch: request.branch, at: new Date().toISOString(), error: error instanceof Error ? error.message.slice(0, 200) : 'could not open' })))
-  const notice = sessionsNotice(opened, await allMachines())
-  console.log(`[pr-review] sessions for ${id}: ${notice.replace(/\n/g, ' | ')}`)
-  await change(id, (item) => ({ ...item, sessions: [...(item.sessions ?? []), ...opened].slice(-40), messages: [...item.messages, { role: 'claude', text: `The app: ${notice}`, at: new Date().toISOString() }] }))
-  return opened.filter((session) => !session.error).length
+  if (!sessionLine) throw new Error('nothing opens sessions yet')
+  return sessionLine.request(id, sessionRequests(texts))
+}
+
+// A session that waited did not open: a build that only waited for its sessions looks again at what is left.
+export const goOnWithout = async (id: string): Promise<void> => {
+  const item = await requireItem(id)
+  if ((item.launch?.goal?.waiting ?? []).length > 0 && currentRun(runKey(id, false))?.status !== 'running') await keepBuilding(item, '', false)
 }
 
 // An item started on the new page goes from reading to its slices by itself, and stops wherever it needs an answer.
@@ -936,7 +959,7 @@ export const afterWork =
       if (!work.team && work.payload?.afterDesign !== true && status === 'done' && designAsked([...(run?.events ?? []).filter((event) => event.t === 'text').map((event) => event.text), result])) await readDesignForLead(work.id)
       const latest = (await readItem(work.id)) ?? saved
       if (work.step === 'launch' && !(saved.launch?.goal?.active && (await drainQueue(work.id, true)))) await keepBuilding(latest, result, progressed)
-      if (work.step === 'ask' && work.payload?.thenBuild === true) await keepBuilding(saved, result, true)
+      if (work.step === 'ask' && work.payload?.thenBuild === true) await keepBuilding(latest, result, true)
       if (status === 'done' && (work.step === 'idea-decide' || (work.step === 'ask' && saved.kind === 'idea'))) {
         const doc = await pullIdeaDoc(work.id).catch((error: unknown) => (console.error('[pr-review] the idea document could not be read', error), null))
         if (doc) await change(work.id, (item) => ({ ...item, ideaDoc: doc, stage: item.stage === 'explore' ? 'decide' : item.stage }))
@@ -1076,7 +1099,7 @@ finish({ root: roots.find(matchesRepo) || null })`, { repo: REPO }, machine.host
       shown = step === 'launch' && body.auto === true ? `Claude stopped before every part was built. Go on: ${((payload.slices as string[] | undefined) ?? []).join(' → ')}` : stepped.shown
       prompt = [intro, fresh.kind === 'ticket' ? withFeatureNotes(step, stepped.prompt) : stepped.prompt].filter(Boolean).join('\n\n')
     }
-    if (fresh.kind === 'ticket' || fresh.kind === 'task') prompt = [prompt, await machinesPrompt(fresh.sessions ?? [], machine.name)].join('\n\n')
+    if (fresh.kind === 'ticket' || fresh.kind === 'task') prompt = [prompt, await machinesPrompt(fresh.sessions ?? [], machine.name, await lineFactsOf(fresh))].join('\n\n')
     if (fresh.kind !== 'alert') prompt = [prompt, designRule(fresh, await teamName(), remoteDir(id, 'design'))].filter(Boolean).join('\n\n')
   }
   await change(id, (current) => {
