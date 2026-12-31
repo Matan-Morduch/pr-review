@@ -46,6 +46,14 @@ export const herdrAgents = async (): Promise<Row[]> => {
   return known?.rows ?? []
 }
 
+// Until the next reading a terminal that just got its answer counts as working.
+export const markAnswered = (machine: string, name: string): void => {
+  if (!known) return
+  const terminals = known.reading.terminals.map((terminal) => (terminal.machine === machine && terminal.name === name ? { ...terminal, state: 'working' as const, questions: [], askedAt: null, askId: null } : terminal))
+  known = { ...known, reading: { ...known.reading, terminals } }
+  bump('herdr')
+}
+
 // For a page and for Autopilot: the last reading at once, and none when it is too old to say anything about now.
 export const terminalsNow = (): TerminalReading | undefined => {
   askedAt = Date.now()

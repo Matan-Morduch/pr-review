@@ -245,6 +245,8 @@ export interface WorkItem {
   sessions?: OpenedSession[]
   // Parts added in the chat that you said the feature does not need.
   droppedParts?: string[]
+  // What the owner answered on the page to a Claude that waited in a terminal.
+  partAnswers?: { at: string; part: string; question: string; answer: string }[]
   idea: IdeaDoc | null
   ideaDoc: string | null
   planDecisions: DecisionSet

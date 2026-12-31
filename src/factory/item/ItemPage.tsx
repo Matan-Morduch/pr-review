@@ -596,6 +596,12 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
         <PartSheet
           row={partRow}
           goOn={chat?.via === 'lead' ? goOnWith(partRow) : null}
+          answer={(ask, answers) =>
+            must(() => call(`/work/answer-part?id=${encodeURIComponent(item.workId ?? '')}`, { part, ask, answers })).then(() => {
+              setOpen(null)
+              showToast(`Claude on ${partRow.label} got your answer`)
+            })
+          }
           drop={() =>
             dropPart(false).then(() => {
               setOpen(null)

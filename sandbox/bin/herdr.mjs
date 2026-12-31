@@ -27,5 +27,10 @@ else {
     agents.push({ name, agent: 'claude', agent_status: 'working', pane_id: option('--pane'), workspace_label: label, started_at: new Date().toISOString() })
     save()
     answer({ agent: { name } })
+  } else if (area === 'agent' && (action === 'send-keys' || action === 'prompt')) {
+    const agent = agents.find((entry) => entry.name === name)
+    if (agent) agent.agent_status = action === 'prompt' ? 'working' : 'idle'
+    save()
+    answer({})
   } else answer({})
 }

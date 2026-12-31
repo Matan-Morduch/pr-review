@@ -185,7 +185,7 @@ const stoppedIn = (world: World, item: WorkFacts, row: BuildRow, machineOf: (id:
   const seen = terminalNow(world.terminals, session, world.now)
   const ago = (at: string) => lasting(world.now - Date.parse(at))
   const on = machineOf(session.machine)
-  const terminal = { name: session.name, machine: on, questions: seen.state === 'asks' ? seen.questions : [] }
+  const terminal = { name: session.name, machine: on, questions: seen.state === 'asks' ? seen.questions : [], askId: seen.state === 'asks' ? seen.askId : null }
   if (seen.state === 'asks') return { terminal, text: 'Waits for you', tone: 'you', verb: 'answer Claude on', label: 'Answer…', detail: `${short(seen.questions.map((entry) => entry.question).join(' · ')) || 'Claude asks you something in its terminal'} · ${seen.since ? `asked ${ago(seen.since)} ago ` : ''}on ${on}` }
   const stuck = { terminal, text: 'Stuck', tone: 'stopped' as const, verb: 'look at the stuck', label: 'Look…' }
   if (seen.state === 'stopped') return { ...stuck, detail: `Claude stopped without a PR · quiet for ${ago(seen.since)} on ${on}` }
