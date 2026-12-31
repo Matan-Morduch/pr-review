@@ -3,6 +3,7 @@ import type { SliceMark } from './buildProgress'
 import type { DecisionSet } from './decisions'
 import type { TaskState } from './task'
 import type { OpenedSession } from './sessions'
+import type { WaitingSession } from './waiting'
 import type { FilePrints, PlanReviewState } from './planReview'
 import type { PlanThread } from './planThreads'
 import { parseJobResult } from '../hub/jobs'
@@ -148,6 +149,8 @@ export interface LaunchState {
   autoStarts?: Record<string, number>
   // No machine had room the last time a ready slice was looked at.
   noRoom?: boolean
+  // Since when: the oldest wait goes first.
+  noRoomSince?: string
 }
 
 export interface IdeaDoc {
@@ -243,6 +246,8 @@ export interface WorkItem {
   planPrints?: FilePrints | null
   planThreads?: PlanThread[] | null
   sessions?: OpenedSession[]
+  // Asked for and not started yet: they wait for room on a machine, or open right now.
+  waiting?: WaitingSession[]
   // Parts added in the chat that you said the feature does not need.
   droppedParts?: string[]
   // What the owner answered on the page to a Claude that waited in a terminal.

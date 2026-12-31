@@ -81,6 +81,7 @@ A project is the parent ticket; a sub-ticket never looks like a project. A ticke
    - the answers to How much may Claude do by itself? in a create sheet, per kind, until the item is made (`pr-review.setup-answers`); your usual answers and the table (server, `data/autopilot.json`)
    - Open in production: the choice, picked flags, channel, changed text and pictures, per feature (`pr-review.item-view` through `useKept`); what was opened and sent (server, `data/item-releases.json`); the draft and its pictures (server, `data/jobs.json`, `data/media/`)
    - work items: the ask bar draft per item (`pr-review.work-drafts`), half-written own answers per question (`pr-review.work-answers`); notes, links, files, answers the conversation and the machine that could read the design (`designOn`) and the parts added in the chat that are not needed (`droppedParts`) and what you answered on the page to a part that waited (`partAnswers`) (server, `data/work/`)
+   - sessions that were asked for and wait for room on a machine, or open right now: the whole request, since when, why, and the machine that was asked last (`waiting` of the work item; `noRoom` and `noRoomSince` of its `launch` for a part whose session is not written yet) (server, `data/work/`)
    - bugs and questions of the test on demo: what you answered, skipped or asked, and what Claude on the project settled in the chat, with its pull request (server, `data/devtest-questions.json`)
    - New: what you wrote until you start (`pr-review.new-sheet`), and whether Options is open (`pr-review.new-options`)
    - a half-edited table of Autopilot, per project (`pr-review.autopilot-drafts`); what you pinned (server, with a copy in `pr-review.favorites`)
@@ -197,6 +198,16 @@ Every shortcut must be changeable in Settings. See "Keyboard shortcuts" in `READ
 ## Merge queue
 
 `server/mergeQueue.ts` merges real PRs and marks drafts ready by itself. Outside the sandbox never queue, cancel or trigger a merge to test it (`POST` / `DELETE /api/merge-queue`), never call `POST /api/merge-queue/commit-past-hook` (it pushes a merge commit made without the repository's hooks to a real branch), and never call `POST /api/pr/close` (it closes a real PR); test the rules in `src/hub/mergeDecision.test.ts`, `src/hub/mergeDecisions.test.ts` and `src/hub/mergeHookScript.test.ts` with made-up facts and throwaway repositories. Committing past a hook is only ever the app's act on the user's click: never let a Claude run skip a hook.
+
+## Sessions that wait for room
+
+Every Claude session of a build goes through one line, `server/waitingSessions.ts`: it is saved with its work item before any machine is asked, and `decideWaiting` in `src/work/waiting.ts` says who starts now and who waits for what. Never open a session past it, and never in a second place.
+
+- **The order:** High projects get the next free place first, then Normal, then Low (`readPriorities`); within a level the oldest wait. A running session is never stopped to make room.
+- **High and Normal** move to the freest machine that has room. **Low** waits on its own machine and never moves by itself; after 2 hours (`MAX_LOW_WAIT_MS`) it starts there whatever the processor says. Too little memory or disk and a machine that does not answer hold every session, and the page says that this is why.
+- **Never twice:** the claim (`opening`) is saved before the machine is asked. One that a restart cut off is looked for after 5 minutes on that same machine only; one whose machine stopped answering (`unsure`) waits for that machine, and only your click starts it elsewhere.
+- **The timer** is `next-slices`: first who waits, then the next parts. It starts nothing while Autopilot is paused. A waiting session is the end of a start you or the table already allowed, so it has no row of its own there. **Start here now** and **Start on …** (`POST /api/item/start-session`) are your clicks and work while it is paused. Work that is closed, or whose project is archived, keeps its waiting sessions but starts none.
+- `POST /api/item/start-session` opens a real session: outside the sandbox never call it to test. The sandbox flow is `node e2e/factory/run.mjs --kept waits-for-room`.
 
 ## Timers
 

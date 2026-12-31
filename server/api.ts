@@ -25,6 +25,7 @@ import { movesRoute, readyToResume } from './moves.ts'
 import { afterUpdate, isUpdateFollowUp, readPrWith, updateFollowUp, updatesRoute } from './updates.ts'
 import { serialized } from './serialized.ts'
 import { buildSlices } from './nextSlices.ts'
+import { startWaitingNow } from './waitingSessions.ts'
 import { changePlanReview } from './planReview.ts'
 import { inboxRoute, loadOpenPrs } from './inbox.ts'
 import { actingAs } from './actor.ts'
@@ -764,6 +765,7 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   if (url.pathname === '/production-key' && req.method === 'PUT') return saveProductionKey(await requireJson(req))
   if (url.pathname === '/item/to-idea' && req.method === 'POST') return remote(turnIntoIdea(await requireJson(req)))
   if (url.pathname === '/item/build' && req.method === 'POST') return remote(buildSlices(await requireJson(req)))
+  if (url.pathname === '/item/start-session' && req.method === 'POST') return remote(startWaitingNow(await requireJson(req)))
   if (url.pathname === '/item/plan-review' && req.method === 'POST') return remote(changePlanReview(await requireJson(req)))
   if (url.pathname === '/reopened/answer' && req.method === 'POST') return remote(answerReopen(await requireJson(req)))
   if (url.pathname === '/item/mark' && req.method === 'POST') return markItem(await requireJson(req))

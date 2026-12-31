@@ -20,7 +20,7 @@ import { terminalsNow } from './herdrAgents.ts'
 import { loadHub, shownHub } from './hub.ts'
 import { allImprovements } from './improvements.ts'
 import { allJobs, jobLaneSession } from './jobs.ts'
-import { allMachines, DEFAULT_MACHINE, knownDown, machineIn, machineOfProject, placements } from './machines.ts'
+import { allMachines, DEFAULT_MACHINE, knownDown, machineIn, machineOfProject, placements, shownLoads } from './machines.ts'
 import { prStates } from './prStates.ts'
 import { outsidePrs } from '../src/factory/outsidePrs.ts'
 import { listMergeQueue } from './mergeQueue.ts'
@@ -33,6 +33,7 @@ import { previewFacts } from './autoPreview.ts'
 import { activeWaits } from './waits.ts'
 import { knownAlerts, listWork } from './work.ts'
 
+const REPO = process.env.PR_REVIEW_DEFAULT_REPO ?? 'anchor-g/mono'
 const MARKS_FILE = path.join(DATA_DIR, 'items.json')
 
 export const readMarks = async (): Promise<ItemMarks> => ({ ...NO_MARKS, ...((await readJson(MARKS_FILE)) as Partial<ItemMarks> | null) })
@@ -103,6 +104,7 @@ export const loadWorld = async (readHub: () => Promise<Hub> = () => loadHub(fals
     questions,
     devtestQuestions,
     terminals: terminalsNow(),
+    loads: work.items.some((item) => !item.archived && (item.waiting ?? []).length > 0) ? await settled('the load of the machines', shownLoads(REPO), []) : [],
     checkDemo: pilot ? Object.fromEntries(Object.keys(automation.projects).map((ticket) => [ticket, policyOfProject(pilot, ticket).levels['check-demo']])) : {},
     restack: pilot ? Object.fromEntries(Object.keys(automation.projects).map((ticket) => [ticket, policyOfProject(pilot, ticket).levels.restack])) : {},
   }

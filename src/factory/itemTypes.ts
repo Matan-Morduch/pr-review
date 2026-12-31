@@ -56,6 +56,7 @@ export type ActionName =
   | 'e2e-start'
   | 'release'
   | 'terminal'
+  | 'start-session'
 
 export interface ItemAction {
   label: string
@@ -134,6 +135,8 @@ export interface StackRow {
   blocks: number
   tickets: string[]
   action: ItemAction | null
+  // Beside the action: the other way to do it.
+  more?: ItemAction[]
   href: string | null
   machine?: string
   // Added in the chat after the plan was split.

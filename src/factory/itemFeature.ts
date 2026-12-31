@@ -5,7 +5,9 @@ import { isFinished, projectWait } from '../hub/hubFold'
 import { type Wait, waitNote } from '../hub/waits'
 import { type BuildRow, buildRows, mergeMarks, startedMarks } from '../work/buildProgress'
 import { addedParts } from '../work/addedParts'
-import { sessionPrefix, sliceSessionStates } from '../work/sessions'
+import { canHostSessions, sessionPrefix, sliceSessionStates } from '../work/sessions'
+import { isOpening, type WaitingSession, waitsUnder, waitText } from '../work/waiting'
+import { fits, recommendMachine } from '../hub/machinePick'
 import { terminalNow } from '../hub/terminals'
 import { planBlock } from '../work/planReview'
 import { fixTicketOf } from '../work/work'
@@ -30,15 +32,17 @@ export const stackPrs = (project: HubProject | null): HubPr[] => {
 const slicesOf = (item: WorkFacts | null, project: HubProject | null): BuildRow[] => {
   if (!item || item.slices.length === 0) return []
   const prs = (project?.prs ?? []).map((pr) => ({ number: pr.number, title: pr.title, url: pr.url, headRef: pr.headRef, draft: pr.draft, state: pr.state, status: pr.status }))
-  const added = item.launch ? addedParts(item.slices, item.sessions ?? [], item.ticket, item.droppedParts) : []
+  const added = item.launch ? addedParts(item.slices, [...(item.sessions ?? []), ...(item.waiting ?? []).map((session) => session.request)], item.ticket, item.droppedParts) : []
   const slices = [...item.slices, ...added]
   const marks = mergeMarks(startedMarks([...(item.launch?.started ?? []), ...added.map((slice) => slice.id)]), item.buildMarks ?? {})
   const order = slices.map((slice) => slice.id)
-  const rows = buildRows(slices, marks, prs, item.running && item.step?.name === 'launch', sliceSessionStates(order, item.sessions ?? [], item.sessionsOpening, item.ticket, []))
+  const rows = buildRows(slices, marks, prs, item.running && item.step?.name === 'launch', sliceSessionStates(order, item.sessions ?? [], item.sessionsOpening, item.ticket, [], item.waiting))
   // The pull request of an added part may belong to a bug, which has its own place.
   const inStack = new Set(stackPrs(project).map((pr) => pr.number))
   return rows.filter((row) => row.pr === null || inStack.has(row.pr.number) || !added.includes(row.slice))
 }
+
+const looseWaiting = (item: WorkFacts | null, slices: readonly BuildRow[]): WaitingSession[] => (item?.waiting ?? []).filter((session) => !slices.some((row) => session === waitsUnder(item?.waiting, row.slice.id)))
 
 const unbuilt = (slices: readonly BuildRow[], prs: readonly HubPr[]): BuildRow[] => slices.filter((row) => row.pr === null || !prs.some((pr) => pr.number === row.pr?.number))
 
@@ -84,7 +88,7 @@ export const wholeFeatureDone = (project: HubProject, work: readonly WorkFacts[]
   const chosen = workOfTicket(work.map((entry) => ({ id: entry.id, ticket: entry.ticket, fixTicket: entry.kind === 'alert' ? fixTicketOf(entry) : null, archived: entry.archived, createdAt: entry.createdAt })), project.ticket)
   const item = work.find((entry) => entry.id === chosen?.id) ?? null
   const prs = stackPrs(project)
-  return doneOf([...prs.map((pr) => pr.status), ...unbuilt(slicesOf(item, project), prs).map(() => 'slice')], project)
+  return doneOf([...prs.map((pr) => pr.status), ...unbuilt(slicesOf(item, project), prs).map(() => 'slice'), ...looseWaiting(item, slicesOf(item, project)).map(() => 'slice')], project)
 }
 
 // The page shows such a feature as Closed, On hold or Waiting, not as a check to run.
@@ -133,6 +137,8 @@ const prRow = (world: World, project: HubProject, pr: HubPr, slice: string | nul
 
 type FullRow = StackRow & { who: Candidate['who']; urgency: Candidate['urgency']; verb: string }
 
+export const WAITS = 'Waits for room'
+
 const SLICE_VIEW: Record<BuildRow['state'], { tone: ItemTone; text: string; who: Candidate['who'] }> = {
   waiting: { tone: 'waiting', text: 'Waiting', who: 'app' },
   building: { tone: 'moving', text: 'Building', who: 'app' },
@@ -144,6 +150,7 @@ const SLICE_VIEW: Record<BuildRow['state'], { tone: ItemTone; text: string; who:
   merged: { tone: 'done', text: 'Merged', who: 'nobody' },
   stopped: { tone: 'stopped', text: 'Stopped', who: 'you' },
   failed: { tone: 'stopped', text: 'Did not start', who: 'you' },
+  room: { tone: 'waiting', text: WAITS, who: 'app' },
   blocked: { tone: 'stopped', text: 'Blocked', who: 'you' },
 }
 
@@ -152,6 +159,8 @@ const lasting = (ms: number) => (ms < HOUR_MS ? `${Math.max(1, Math.round(ms / 6
 
 const needsText = (needs: readonly string[]) => `waits for ${needs.map(sliceWord).join(' and ')} to open ${needs.length === 1 ? 'its PR' : 'their PRs'}`
 
+const NO_MACHINE = 'waiting for room on a machine'
+
 // Why a slice that could start has not: the first reason that holds.
 export const readyWait = (item: WorkFacts, halted: World['halted']): string => {
   const atOnce = item.launch?.parallel ?? 'fit'
@@ -159,7 +168,7 @@ export const readyWait = (item: WorkFacts, halted: World['halted']): string => {
   if (halted) return 'ready · waits because Autopilot is paused'
   if (planBlock(item) !== null) return 'ready · waits until you approve the plan'
   if (atOnce !== 'fit' && building.length >= atOnce) return `ready · waits: ${building.length} of ${atOnce} at once are building (${building.map(sliceWord).join(', ')})`
-  if (item.launch?.noRoom) return 'ready · waiting for room on a machine'
+  if (item.launch?.noRoom) return `ready · ${NO_MACHINE}`
   return 'ready · starts within 2 min'
 }
 
@@ -193,7 +202,21 @@ const stoppedIn = (world: World, item: WorkFacts, row: BuildRow, machineOf: (id:
   return null
 }
 
-const sliceRow = (row: BuildRow, all: readonly BuildRow[], item: WorkFacts, machineOf: (id: string) => string, now: number, halted: World['halted'], stopped: Stopped | null): FullRow => {
+type RoomRow = Pick<StackRow, 'detail' | 'action' | 'more'>
+
+// What a waiting session says, and the ways to start it now: on the freest other machine that has room, or where it waits.
+const roomRow = (world: World, item: WorkFacts, { request, why }: WaitingSession, machineOf: (id: string) => string): RoomRow => {
+  if (!why) return { detail: 'Claude is starting', action: null }
+  const loads = world.loads ?? []
+  const start = (label: string, machine: string) => ({ label, do: 'start-session' as const, data: { work: item.id, name: request.name, machine } })
+  const other = recommendMachine(loads.filter((load) => load.id !== why.machine && canHostSessions(load) && fits(load)))
+  // Memory, disk and a machine that does not answer hold a click too, so no button promises it.
+  const here = ['memory', 'disk', 'down', 'cannot'].includes(why.kind) ? [] : [start('Start here now', why.machine)]
+  const [action = null, ...more] = [...(other ? [start(`Start on ${machineOf(other)}`, other)] : []), ...here]
+  return { detail: waitText(world.halted ? { ...why, kind: 'paused' } : why, machineOf, world.now), action, ...(more.length > 0 ? { more } : {}) }
+}
+
+const sliceRow = (row: BuildRow, all: readonly BuildRow[], item: WorkFacts, machineOf: (id: string) => string, now: number, halted: World['halted'], stopped: Stopped | null, room: RoomRow | null): FullRow => {
   const launched = item.launch !== null
   const noRoom = row.state === 'failed' && waitsForRoom(item, row.slice.id)
   const again = row.state === 'stopped' && reopens(item, row.slice.id, now)
@@ -204,6 +227,7 @@ const sliceRow = (row: BuildRow, all: readonly BuildRow[], item: WorkFacts, mach
   const session = item.sessions?.findLast((candidate) => !candidate.error && candidate.name.endsWith(`-${row.slice.id.toLowerCase()}`))
   const machine = session ? machineOf(session.machine) : null
   const waits = launched ? (needs.length > 0 ? needsText(needs) : isYours ? 'ready · the next ones start by themselves after it' : readyWait(item, halted)) : row.slice.dependsOn.length > 0 ? `after ${row.slice.dependsOn.map(sliceWord).join(', ')}` : 'waits for no other part'
+  const saysRoom = noRoom || (row.state === 'waiting' && waits.endsWith(NO_MACHINE))
   const isAdded = !item.slices.some((slice) => slice.id === row.slice.id)
   const shown: FullRow = {
     ...(isAdded ? { added: true } : {}),
@@ -217,10 +241,10 @@ const sliceRow = (row: BuildRow, all: readonly BuildRow[], item: WorkFacts, mach
     depth: 0,
     stage: launched ? 'build' : 'plan',
     status: 'slice',
-    statusText: view.text,
+    statusText: saysRoom ? WAITS : view.text,
     tone: view.tone,
     filter: view.who === 'you' ? 'you' : view.tone === 'moving' ? 'claude' : 'waiting',
-    detail: noRoom ? 'ready · waiting for room on a machine' : again ? 'Claude did not start on it · the app tries again when there is room' : row.state === 'waiting' ? waits : (session && machine && row.state === 'session' ? `${machine} · building ${lasting(now - Date.parse(session.at))}` : [machine, row.note].filter(Boolean).join(' · ')) || (row.state === 'stopped' ? 'Claude did not start on it' : 'building'),
+    detail: noRoom ? `ready · ${NO_MACHINE}` : again ? 'Claude did not start on it · the app tries again when there is room' : row.state === 'waiting' ? waits : (session && machine && row.state === 'session' ? `${machine} · building ${lasting(now - Date.parse(session.at))}` : [machine, row.note].filter(Boolean).join(' · ')) || (row.state === 'stopped' ? 'Claude did not start on it' : 'building'),
     behind: false,
     draft: false,
     additions: 0,
@@ -234,11 +258,40 @@ const sliceRow = (row: BuildRow, all: readonly BuildRow[], item: WorkFacts, mach
     urgency: isYours ? 1 : 0,
     verb: row.state === 'blocked' ? 'answer Claude on' : isYours ? 'build' : 'restart',
   }
+  if (row.state === 'room' && room) return { ...shown, ...room }
   // A part of the plan is started again by the app; one from the chat only the project's own Claude knows.
   const look = { label: 'Look…', do: 'terminal' as const, data: { part: row.slice.id } }
   if (stopped) return { ...shown, statusText: stopped.text, tone: stopped.tone, filter: 'you', detail: stopped.detail, action: { ...look, label: stopped.label }, who: 'you', urgency: 0, verb: stopped.verb, terminal: stopped.terminal }
   return isAdded && shown.who === 'you' && row.state !== 'blocked' ? { ...shown, action: look } : shown
 }
+
+// A session that is no part of the plan has a line only while it waits.
+const waitingRow = (world: World, item: WorkFacts, session: WaitingSession, machineOf: (id: string) => string): FullRow => ({
+  id: `waiting:${item.id}:${session.request.name}`,
+  kind: 'slice',
+  label: '',
+  title: session.request.name,
+  repo: null,
+  number: null,
+  parent: null,
+  depth: 0,
+  stage: 'build',
+  status: 'slice',
+  statusText: isOpening(session) ? 'Starting' : WAITS,
+  tone: isOpening(session) ? 'moving' : 'waiting',
+  filter: isOpening(session) ? 'claude' : 'waiting',
+  behind: false,
+  draft: false,
+  additions: 0,
+  deletions: 0,
+  blocks: 0,
+  tickets: [],
+  href: null,
+  who: 'app',
+  urgency: 0,
+  verb: 'build',
+  ...(isOpening(session) ? { detail: 'Claude is starting', action: null } : roomRow(world, item, session, machineOf)),
+})
 
 const nameOf = (row: Pick<StackRow, 'label' | 'number' | 'title'>) => [row.label, row.number === null ? '' : `#${row.number}`].filter(Boolean).join(' ') || row.title
 
@@ -321,7 +374,11 @@ export const featureParts = (world: World, project: HubProject | null, item: Wor
     return pr ? [prRow(world, project, pr, sliceOf.get(pr.number) ?? null, { depth: graph.nodes.get(id)?.depth ?? 0, blocks: graph.blocks(id) })] : []
   }) : []
   const machineOf = (id: string) => world.machines[id] ?? id
-  const pending = item ? unbuilt(slices, prs).map((row) => sliceRow(row, slices, item, machineOf, world.now, world.halted, stoppedIn(world, item, row, machineOf))) : []
+  const roomOf = (item: WorkFacts, id: string) => {
+    const session = waitsUnder(item.waiting, id)
+    return session ? roomRow(world, item, session, machineOf) : null
+  }
+  const pending = item ? [...unbuilt(slices, prs).map((row) => sliceRow(row, slices, item, machineOf, world.now, world.halted, stoppedIn(world, item, row, machineOf), roomOf(item, row.slice.id))), ...looseWaiting(item, slices).map((session) => waitingRow(world, item, session, machineOf))] : []
   const labelOf = (pr: { number: number }) => nameOf([...prRows, ...pending].find((row) => row.number === pr.number) ?? { label: '', number: pr.number, title: '' })
   // A draft on an open parent is built; what it waits for is the parent's review.
   const full = [...prRows.map((row) => (row.statusText === 'Waiting' && row.parent !== null && row.tone === 'waiting' ? { ...row, detail: `its review waits for ${labelOf({ number: row.parent })}` } : row)), ...pending]
@@ -337,8 +394,8 @@ export const featureParts = (world: World, project: HubProject | null, item: Wor
   // Slices that only wait are one line for the build, not one each.
   const build = candidates.filter((candidate) => candidate.who === 'app' && candidate.stage === 'build')
   const halted = world.halted !== null && !item?.running && pending.some((row) => row.detail.startsWith('ready'))
-  const buildLine: Candidate[] = launched && build.length > 0 && pending.length > 0 ? halted ? [{ who: 'you', stage: 'build', urgency: 1, what: 'let the build go on', sub: `Autopilot is paused, so no new part starts`, action: { label: 'Open Activity', do: 'open', href: '?at=activity' } }] : [{ who: 'app', stage: 'build', urgency: 0, what: `build ${pending.length === 1 ? pending[0].label : `${pending.length} parts`}`, sub: buildNote(pending), action: { label: 'Watch', do: 'watch' } }] : []
-  const own = item ? workCandidate(item, waitingReviewsOf(world), prs.length > 0) : null
+  const buildLine: Candidate[] = (launched || (item?.waiting ?? []).length > 0) && build.length > 0 && pending.length > 0 ? halted ? [{ who: 'you', stage: 'build', urgency: 1, what: 'let the build go on', sub: `Autopilot is paused, so no new part starts`, action: { label: 'Open Activity', do: 'open', href: '?at=activity' } }] : [{ who: 'app', stage: 'build', urgency: 0, what: `build ${pending.length === 1 ? pending[0].label : `${pending.length} parts`}`, sub: buildNote(pending), action: { label: 'Watch', do: 'watch' } }] : []
+  const own = item ? workCandidate(item, waitingReviewsOf(world), prs.length > 0, world.machines, world.now) : null
   const move = project ? behindCandidate(world, project, plan, full) : null
   const allMerged = project ? doneOf(full.map((row) => row.status), project) : null
   const verifySkipped = project && allMerged ? verifySkipOf(world.marks, project.ticket, allMerged.at) : null
@@ -378,9 +435,9 @@ const buildNote = (all: readonly StackRow[]) => {
   // What asks you or is stuck is said by its own next step.
   const rows = all.filter((row) => row.terminal === undefined)
   const building = rows.filter((row) => row.tone === 'moving').length
-  const room = rows.filter((row) => row.detail.endsWith('room on a machine')).length
+  const room = rows.filter((row) => row.statusText === WAITS).length
   const again = rows.filter((row) => row.detail.startsWith('Claude did not start') && row.tone === 'waiting').length
-  const ready = rows.filter((row) => row.detail.startsWith('ready')).length - room
+  const ready = rows.filter((row) => row.detail.startsWith('ready') && row.statusText !== WAITS).length
   const waiting = rows.length - building - room - ready - again
   const slots = rows.find((row) => row.detail.startsWith('ready · waits: ') && row.detail.includes('at once are building'))?.detail.replace('ready · waits: ', '')
   return [building > 0 ? `${building} building` : '', ready > 0 ? `${ready} ready to start${slots ? `, ${slots}` : ''}` : '', again > 0 ? `${again} to start again` : '', room > 0 ? `${room} waiting for room on a machine` : '', waiting > 0 ? `${waiting} waiting for the part before them` : ''].filter(Boolean).join(' · ')

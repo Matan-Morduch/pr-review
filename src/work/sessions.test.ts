@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { MachineLoad } from '../hub/machinePick'
-import { machinesLine, machinesText, MAX_SESSIONS_PER_RUN, openPlaced, placeSession, sessionRequests, sessionsNotice, sliceSessionStates, sliceSessions } from './sessions'
+import { machinesLine, machinesText, MAX_SESSIONS_PER_RUN, openPlaced, placeSession, sessionRequests, sessionsNotice, sliceSessionStates, sliceSessions, waitingNotice } from './sessions'
 
 const GB = 1024 ** 3
 const load = (id: string, over: Partial<MachineLoad> = {}): MachineLoad => ({ id, reachable: true, problems: [], cpus: 8, load1: 1, freeMemBytes: 30 * GB, totalMemBytes: 64 * GB, freeDiskBytes: 200 * GB, sessions: 1, herdr: true, checkedAt: '2026-12-13T00:00:00Z', ...over })
@@ -92,6 +92,26 @@ describe('machinesLine', () => {
   })
 })
 
+describe('what a lead is told about the line', () => {
+  const now = Date.parse('2026-12-31T12:00:00Z')
+  const waiting = [{ request: { ...request, name: 'ancr-1-s2' }, since: '', why: { kind: 'full' as const, machine: 'homebox', first: 'CRM team members', until: '2026-12-31T13:40:00Z' } }]
+  it.each([
+    ['in full', machinesText([load('homebox')], names, [], 'homebox', { waiting, low: true, now })],
+    ['in short', machinesLine([load('homebox')], names, 'homebox', { waiting, low: true, now })],
+  ])('%s: the rule for a low project, and what waits already', (_form, text) => {
+    expect(text).toContain('This project has low priority: its session waits')
+    expect(text).toContain('ancr-1-s2 (homebox is full, and CRM team members goes first. Starts by itself when there is room, in 1 h 40 min at the latest)')
+    expect(text).toContain('do not write their [session] lines again')
+    expect(text).toContain('do not call them failed')
+  })
+  it('a low project does not hear that its sessions move', () => {
+    expect(machinesText([load('homebox')], names, [], 'homebox', { waiting: [], low: true, now })).not.toContain('it picks the freest one')
+  })
+  it('the notice says why it waits', () => {
+    expect(waitingNotice(waiting, names, now)).toBe('ancr-1-s2 waits for room: homebox is full, and CRM team members goes first. Starts by itself when there is room, in 1 h 40 min at the latest.')
+  })
+})
+
 describe('sessionsNotice', () => {
   it('says where each session opened, why it moved, and what failed', () => {
     expect(sessionsNotice([{ name: 'a', machine: 'homebox', branch: 'b', at: 'x', moved: 'dev-vm cannot run a build' }, { name: 'c', machine: 'dev-vm', branch: 'd', at: 'x', error: 'no room' }], names)).toBe(
@@ -138,33 +158,34 @@ describe('openPlaced', () => {
 
   it('opens on the placed machine when that works', async () => {
     const tried: string[] = []
-    expect(await openPlaced(request, loads(), names, async (machine) => (tried.push(machine), {}))).toEqual({ machine: 'homebox' })
+    expect(await openPlaced({ machine: 'homebox' }, true, loads(), names, async (machine) => (tried.push(machine), {}))).toEqual({ machine: 'homebox' })
     expect(tried).toEqual(['homebox'])
   })
 
   it('tries once more on the next freest machine when the session did not open', async () => {
     const tried: string[] = []
-    const result = await openPlaced(request, loads(), names, async (machine) => (tried.push(machine), machine === 'homebox' ? { error: 'Claude did not finish starting within 60 s' } : {}))
+    const result = await openPlaced({ machine: 'homebox' }, true, loads(), names, async (machine) => (tried.push(machine), machine === 'homebox' ? { error: 'Claude did not finish starting within 60 s' } : {}))
     expect(tried).toEqual(['homebox', 'dev-vm'])
     expect(result).toEqual({ machine: 'dev-vm', moved: 'the first try on homebox failed: Claude did not finish starting within 60 s' })
   })
 
   it('says both reasons when the second machine fails too, and tries no third', async () => {
     const tried: string[] = []
-    const result = await openPlaced(request, loads(), names, async (machine) => (tried.push(machine), { error: `boom on ${machine}` }))
+    const result = await openPlaced({ machine: 'homebox' }, true, loads(), names, async (machine) => (tried.push(machine), { error: `boom on ${machine}` }))
     expect(tried).toEqual(['homebox', 'dev-vm'])
     expect(result).toEqual({ machine: 'dev-vm', error: 'boom on dev-vm (the first try on homebox failed too: boom on homebox)' })
   })
 
   it('does not try another machine for a problem that is the same everywhere', async () => {
     const tried: string[] = []
-    const result = await openPlaced(request, loads(), names, async (machine) => (tried.push(machine), { error: 'the branch matan/ancr-1 is not on GitHub; push it first' }))
+    const result = await openPlaced({ machine: 'homebox' }, true, loads(), names, async (machine) => (tried.push(machine), { error: 'the branch matan/ancr-1 is not on GitHub; push it first' }))
     expect(tried).toEqual(['homebox'])
     expect(result.error).toContain('not on GitHub')
   })
 
-  it('opens nothing when no machine has room', async () => {
-    const result = await openPlaced(request, [load('homebox', { cpuUsed: 1 })], names, async () => ({}))
-    expect(result).toEqual({ machine: 'homebox', error: 'no machine has room for another Claude right now' })
+  it('a session that may not move stays with its one try', async () => {
+    const tried: string[] = []
+    expect(await openPlaced({ machine: 'homebox' }, false, loads(), names, async (machine) => (tried.push(machine), { error: 'boom' }))).toEqual({ machine: 'homebox', error: 'boom' })
+    expect(tried).toEqual(['homebox'])
   })
 })

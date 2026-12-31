@@ -1,4 +1,5 @@
 import type { DeskArea } from '../../hub/desk'
+import type { Priority } from '../../hub/priority'
 
 export interface ProjectRow {
   ticket: string
@@ -9,6 +10,7 @@ export interface ProjectRow {
   readChannels: string[]
   fullstack: string | null
   area: DeskArea | null
+  priority: Priority
 }
 
 export interface ArchivedProject {
