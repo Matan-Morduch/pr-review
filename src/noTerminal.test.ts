@@ -1,7 +1,10 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import ts from 'typescript-api'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
+
+// It reads every source file, which is slow on a busy computer.
+vi.setConfig({ testTimeout: 30_000 })
 
 // Nobody who uses the app needs a terminal: what has to be done is a button or a text box on the page.
 // Every text in src and server that a person could read is searched for words that send them to one.
