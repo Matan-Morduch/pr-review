@@ -12,7 +12,7 @@ import { call } from '../shell/api'
 import type { ItemAction, ItemDetail, RowFilter, StackRow, TicketRow } from '../itemTypes'
 import { ROW_FILTERS, STAGE_LABEL, STAGES } from '../itemTypes'
 import { Btn, Chips, Label, LinkBtn, Mark, Pill, Problem, Segmented, Sheet, showToast, Strip, Switch } from '../ui/kit'
-import { stackPrs, updatePlan } from '../itemFeature'
+import { stackPrs, updatePlan, WAITS } from '../itemFeature'
 import { FoldRow } from '../ui/FoldRow'
 import { NamedTicket } from '../ui/ProjectPath'
 import { useKept } from './store'
@@ -21,7 +21,7 @@ import { foldStack, isStackOpen, keptStackOpen } from './stackFold'
 const nameOf = (row: StackRow) => [row.label, row.number === null ? '' : `#${row.number}`].filter(Boolean).join(' ')
 
 const Row = ({ row, depth, act, ticket }: { row: StackRow; depth: number; ticket?: TicketRow; act: (action: ItemAction) => unknown }) => (
-  <li className="sf-row sf-stack-row" style={{ '--depth': depth } as React.CSSProperties} data-row={row.id}>
+  <li className={`sf-row sf-stack-row${row.statusText === WAITS ? ' sf-open' : ''}`} style={{ '--depth': depth } as React.CSSProperties} data-row={row.id}>
     <Mark tone={row.tone} />
     <div>
       <div className="sf-row-head">
@@ -39,7 +39,8 @@ const Row = ({ row, depth, act, ticket }: { row: StackRow; depth: number; ticket
     </div>
     <div className="sf-row-actions">
       <Pill tone={row.behind ? 'stopped' : row.tone === 'waiting' ? undefined : row.tone}>{row.behind ? 'Needs an update' : row.statusText}</Pill>
-      {row.action && (row.action.do === 'open' && row.action.href ? <LinkBtn href={row.action.href}>{row.action.label}</LinkBtn> : <Btn onClick={() => act(row.action as ItemAction)}>{row.action.label}</Btn>)}
+      {row.action && (row.action.do === 'open' && row.action.href ? <LinkBtn href={row.action.href}>{row.action.label}</LinkBtn> : <Btn look={row.more ? 'primary' : undefined} onClick={() => act(row.action as ItemAction)}>{row.action.label}</Btn>)}
+      {row.more?.map((action) => <Btn key={action.label} onClick={() => act(action)}>{action.label}</Btn>)}
     </div>
   </li>
 )

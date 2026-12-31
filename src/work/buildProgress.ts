@@ -19,7 +19,7 @@ export interface BuildPr {
   status: string
 }
 
-export type RowState = 'waiting' | 'building' | 'stopped' | 'opening' | 'session' | 'failed' | 'pr' | 'review' | 'done' | 'merged' | 'blocked'
+export type RowState = 'waiting' | 'building' | 'stopped' | 'opening' | 'session' | 'failed' | 'room' | 'pr' | 'review' | 'done' | 'merged' | 'blocked'
 
 export interface BuildRow {
   slice: Slice
@@ -52,7 +52,7 @@ const namesSlice = (text: string, id: string) => new RegExp(`(^|[^a-z0-9])${id.t
 const prOf = (slice: Slice, mark: SliceMark | undefined, prs: readonly BuildPr[]): BuildPr | null =>
   (mark?.pr != null ? prs.find((pr) => pr.number === mark.pr) : undefined) ?? prs.find((pr) => namesSlice(pr.title, slice.id) || namesSlice(pr.headRef, slice.id)) ?? null
 
-const SESSION_ROW = { opening: 'opening', open: 'session', failed: 'failed' } as const
+const SESSION_ROW = { opening: 'opening', open: 'session', failed: 'failed', room: 'room' } as const
 
 export const buildRows = (slices: readonly Slice[], marks: Record<string, SliceMark>, prs: readonly BuildPr[], running: boolean, sessions: Record<string, SliceSession> = {}): BuildRow[] => {
   const anyStarted = Object.values(marks).some((mark) => mark.state === 'started')
@@ -66,7 +66,7 @@ export const buildRows = (slices: readonly Slice[], marks: Record<string, SliceM
     if (mark?.state === 'done') return { slice, state: pr ? 'review' : 'done', pr, note }
     if (pr) return { slice, state: 'pr', pr, note }
     const session = sessions[slice.id]
-    if (mark?.state === 'started' && !running && session) return { slice, state: SESSION_ROW[session.state], pr, note: session.note }
+    if (mark?.state === 'started' && (!running || session?.state === 'room') && session) return { slice, state: SESSION_ROW[session.state], pr, note: session.note }
     if (mark?.state === 'started') return { slice, state: running ? 'building' : 'stopped', pr, note }
     if (running && !guessed) {
       guessed = true
