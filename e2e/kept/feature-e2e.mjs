@@ -154,7 +154,7 @@ await scene('The results: CI link, counts, the plan and the questions, with no s
   if (!ran?.e2eDir?.endsWith(`/pr-review-work/e2e/${PROJECT}`)) throw new Error(`ANCHOR_E2E_DIR was ${ran?.e2eDir}`)
   if (!/gh pr diff/.test(ran.prompt) || /made-up-password/.test(ran.prompt)) throw new Error('the prompt does not pass the PRs, or shows the password')
   if (!/Skip the live explore pass \(Phase 5\.5\)/.test(ran.prompt) || /xvfb/.test(ran.prompt) || !ran.prompt.includes('tests/lib/selectors/')) throw new Error('the prompt still explores live')
-  if (!/Design handoff: the app passes none/.test(ran.prompt)) throw new Error('the prompt passes a design')
+  if (!/Design handoff: the app has no saved copy of one/.test(ran.prompt)) throw new Error('the prompt passes a design')
   for (const part of ['git push -u origin qa/ancr-5737-', 'gh workflow run', 'gh run download', '[step:ci] run N of 3', 'DEVTEST_VENDOR_EMAIL']) if (!ran.prompt.includes(part)) throw new Error(`the run prompt lacks ${part}`)
   if (!ran.args.some((arg) => arg === 'Bash(npx playwright *)')) throw new Error('the run may run Playwright on the machine')
   is(jobs().find((job) => job.kind === 'e2e-run').reached?.ci, 'run 2 of 3: passed', 'the CI step the run reached')

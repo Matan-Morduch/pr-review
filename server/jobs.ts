@@ -27,6 +27,7 @@ import { keptJobs } from '../src/hub/keptJobs.ts'
 import { reachedFromResult, reachedSteps, stepsView } from '../src/hub/agentSteps.ts'
 import { E2E_REPO, type E2eKind, e2eInputProblem, e2ePrOf, e2eSlug, e2eSubject, filedBugsOf, isE2eKind, mayStartE2e, parseE2eRun, parseE2eShip, prNumberOf, shipComment, shipRequest } from '../src/hub/featureE2e.ts'
 import { attachPr } from './attachedPrs.ts'
+import { designOnMachine } from './work.ts'
 import { e2eReadiness, machineForE2e, prepareE2e } from './featureE2e.ts'
 import { askSteps, DAILY, dueAtHours, followUps, type Job, JOB_TITLE, type JobKind, jobPrompt, type JobRequest, jobSummary, laterSteps, keepsSession, laneOf, monitorDue, nextToStart, usesDemo, needsYou, parseJobResult, postedQuestions, failureLine, retryPrompt, rewritePrompt, keepStateOf, moveTargetOf } from '../src/hub/jobs.ts'
 import { ownerName } from '../src/lib/owner.ts'
@@ -226,10 +227,14 @@ export const afterJob =
     void work.finally(() => finishing.delete(work))
   }
 
+// Being prepared: a design that is read first can take minutes, and such a job is not lost.
+const preparing = new Set<string>()
+
 const start = async (job: Job): Promise<void> => {
   const followUp: JobFollowUp = { type: 'job', id: job.id }
   const marked = await takeJob(job.id, (before) => before.state === 'queued', (before) => ({ ...before, state: 'running', startedAt: new Date().toISOString() }))
   if (!marked) return
+  preparing.add(job.id)
   try {
     const e2e = isE2eKind(job.kind)
     const [project, { settings }] = await Promise.all([e2e ? machineForE2e(job.input.machine, job.ticket) : machineOfProject(job.ticket), automationState(job.ticket)])
@@ -256,6 +261,8 @@ const start = async (job: Job): Promise<void> => {
     startRun(jobKey(job.id), { kind: `job:${job.kind}`, prompt, path: cwd, ...session, host: machine.host, ...(suite ? { e2eDir: suite.input.dir } : {}), ...(job.kind === 'preview-fix' ? { pushBranch: job.input.branch } : {}) }, afterJob(followUp), followUp)
   } catch (failure) {
     afterJob(followUp)('error', failure instanceof Error ? failure.message : String(failure), { id: '', kind: '', status: 'error', startedAt: '', finishedAt: null, sessionId: '', result: null, events: [] })
+  } finally {
+    preparing.delete(job.id)
   }
 }
 
@@ -264,13 +271,15 @@ const e2eSetup = async (job: Job, machine: Machine, title: string) => {
   const readiness = await e2eReadiness(machine.id, true)
   if (!readiness.ready) throw new Error(`${machine.name} is not ready for end-to-end tests: ${readiness.problems.join('; ')}`)
   const made = await prepareE2e(machine.host, job.ticket, job.input.branch || `qa/${e2eSlug(job.ticket, title)}`)
-  return { input: { dir: made.dir, branch: made.branch, skill: readiness.command ?? '' }, kept: { dir: made.dir, branch: made.branch, machine: machine.id } }
+  const stopped = async () => (await findJob(job.id)).stopped === true
+  const design = await designOnMachine(job.ticket, machine, { read: job.kind === 'e2e-run', stopped }).catch((error: unknown) => (console.error(`[pr-review] the design of ${job.ticket} could not be put on ${machine.name}`, error), null))
+  return { input: { dir: made.dir, branch: made.branch, skill: readiness.command ?? '', ...(design ? { designDir: design.dir, designFiles: design.files.join(', '), designReadAt: design.readAt ?? '' } : {}) }, kept: { dir: made.dir, branch: made.branch, machine: machine.id } }
 }
 
 export const pump = async (ticket: string): Promise<void> => {
   const { jobs } = await read()
   const mine = jobs.filter((job) => job.ticket === ticket)
-  const lost = mine.filter((job) => job.state === 'running' && currentRun(jobKey(job.id))?.status !== 'running' && Date.now() - Date.parse(job.startedAt ?? job.createdAt) > 2 * TICK_MS)
+  const lost = mine.filter((job) => job.state === 'running' && !preparing.has(job.id) && currentRun(jobKey(job.id))?.status !== 'running' && Date.now() - Date.parse(job.startedAt ?? job.createdAt) > 2 * TICK_MS)
   for (const job of lost) await changeJob(job.id, (before) => (before.state === 'running' ? { ...before, state: 'failed', finishedAt: new Date().toISOString(), answer: before.answer ?? 'The answer of Claude was lost (the app restarted before it started, or the answer never arrived). Try again.' } : before))
   const skipped = new Set(lost.map((job) => job.id))
   // Read again before each one: preparing a run takes seconds, and meanwhile you can pause, or another caller can start the next.

@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -28,6 +28,7 @@ const started = (id: string) =>
     .filter(Boolean)
     .map((line) => JSON.parse(line) as AppEvent)
     .filter((event) => event.type === 'run.started' && event.data?.key === `job:${id}`).length
+const outward = () => readFileSync(path.join(root, 'outward.jsonl'), 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line) as Record<string, unknown>)
 const ended = (...ids: string[]) => vi.waitFor(() => expect(jobs().filter((one) => ids.includes(one.id) && one.finishedAt !== null)).toHaveLength(ids.length), { timeout: 15_000, interval: 50 })
 
 let server: typeof import('../../server/jobs.ts')
@@ -158,7 +159,6 @@ describe('a feature E2E job on a made-up machine', { timeout: 60_000 }, () => {
   beforeAll(async () => {
     e2e = await import('../../server/featureE2e.ts')
   })
-  const outward = () => readFileSync(path.join(root, 'outward.jsonl'), 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line) as Record<string, unknown>)
 
   it('finds dev-vm ready without xvfb or a browser, and says what another machine lacks', async () => {
     expect(await e2e.e2eReadiness('dev-vm', true)).toEqual({ ready: true, problems: [], command: '/feature-e2e:feature-e2e', machine: 'dev-vm' })
@@ -209,6 +209,59 @@ describe('a feature E2E job on a made-up machine', { timeout: 60_000 }, () => {
     expect(String(ran?.prompt)).toMatch(/skip the live explore pass/i)
     expect(String(ran?.args)).toContain('npx playwright')
     expect(jobs().filter((one) => one.kind.startsWith('e2e')).map((one) => `${one.kind} ${one.by} ${one.state}`)).toEqual(['e2e-run you done'])
+  })
+})
+
+describe('the design of a feature E2E job', { timeout: 60_000 }, () => {
+  const ID = 'w-aaaa00005737'
+  const itemFile = () => file(`work/${ID}.json`)
+  const seedItem = (designReadAt: string | null, design: unknown) => {
+    const like = data<Record<string, unknown>>('work/w-aaaa00009301.json')
+    writeFileSync(itemFile(), JSON.stringify({ ...like, id: ID, ticket: PROJECT, archived: false, step: null, messages: [], designReadAt, design, updatedAt: new Date().toISOString(), links: [{ url: 'https://claude.ai/artifact/MadeUpPage1', kind: 'canvas', addedAt: '2026-12-01T00:00:00Z', sentAt: null }] }))
+  }
+  const answer = (entry: Record<string, unknown>) => {
+    const answers = path.join(root, 'answers.json')
+    writeFileSync(answers, JSON.stringify([entry, ...JSON.parse(readFileSync(answers, 'utf8'))]))
+  }
+  const runOne = async () => {
+    await setJobs([])
+    await server.requestJob(PROJECT, { kind: 'e2e-run', input: { target: 'https://demo.anchor-hq.io', why: 'all PRs reached demo', prs: 'anchor-g/mono#14737' } }, true)
+    await vi.waitFor(() => expect(jobs()[0]?.state).toBe('done'), { timeout: 40_000, interval: 100 })
+    await server.jobsAtRest()
+    return String(outward().filter((entry) => entry.to === 'claude' && String(entry.prompt).includes('Gate A is waived')).at(-1)?.prompt)
+  }
+  const onDevVm = path.join(root, 'home', 'dev-vm', '.pr-review', 'work', ID, 'design')
+
+  it('puts the saved boards on the machine of the run and names them, without a new read', async () => {
+    seedItem('2026-12-16T15:15:51Z', [{ name: 'Menu', title: 'Menu', summary: '', file: 'Menu.html' }])
+    mkdirSync(file(`work/${ID}/design`), { recursive: true })
+    writeFileSync(file(`work/${ID}/design/Menu.html`), '<h1>Menu</h1>')
+    writeFileSync(file(`work/${ID}/design/Gone.html`), '<h1>An older board</h1>')
+    const prompt = await runOne()
+    expect(readFileSync(path.join(onDevVm, 'Menu.html'), 'utf8')).toBe('<h1>Menu</h1>')
+    expect(prompt).toContain(`${onDevVm}: Menu.html.`)
+    expect(outward().filter((entry) => String(entry.prompt).includes('MadeUpPage1'))).toEqual([])
+  })
+
+  it('reads a design nobody read yet before the tests start', async () => {
+    const machines = data<{ machines: { id: string; account?: string }[] }>('machines.json')
+    writeFileSync(file('machines.json'), JSON.stringify({ ...machines, machines: machines.machines.map((machine) => (machine.id === 'anchor-mac' ? { ...machine, account: 'team' } : machine)) }))
+    rmSync(file(`work/${ID}/design`), { recursive: true, force: true })
+    seedItem(null, null)
+    const read = path.join(root, 'home', 'anchor-mac', '.pr-review', 'work', ID, 'design')
+    mkdirSync(read, { recursive: true })
+    writeFileSync(path.join(read, 'Fresh.html'), '<h1>Fresh</h1>')
+    answer({ match: 'Read these claude.ai links', text: 'I read it.\n{"boards": [{"name": "Fresh", "title": "Fresh", "summary": "", "file": "Fresh.html"}]}' })
+    const prompt = await runOne()
+    expect(prompt).toContain(`${onDevVm}: Fresh.html.`)
+    expect(readFileSync(path.join(onDevVm, 'Fresh.html'), 'utf8')).toBe('<h1>Fresh</h1>')
+  })
+
+  it('still runs, and says there is no saved copy, when the design cannot be read', async () => {
+    rmSync(file(`work/${ID}/design`), { recursive: true, force: true })
+    seedItem(null, null)
+    answer({ match: 'Read these claude.ai links', text: 'I could not read it.' })
+    expect(await runOne()).toMatch(/the app has no saved copy/i)
   })
 })
 

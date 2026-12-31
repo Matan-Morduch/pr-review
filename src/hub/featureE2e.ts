@@ -76,6 +76,12 @@ const targetRule = (input: Record<string, string>): string => {
 const NO_BROWSER =
   'No browser on this machine: the suite runs only in CI (GitHub Actions in anchor-g/playwright-e2e) on demo. Never run Playwright here (no npx playwright test, no npm test, no headed or explore pass, no codegen, no show-trace), and never open a browser or a browser tool. To check what you wrote, type-check it with cd "<E2E>" && npx tsc --noEmit. This also answers the skill\'s credentials question: no .env is needed here, and you never print, echo, copy or commit any credential.'
 
+// The claude.ai link of a design opens only on a machine signed in to the account that may see it, so the app's saved copy goes along.
+const designHandoff = (input: Record<string, string>): string =>
+  input.designDir
+    ? `Design handoff: the app read it for you${input.designReadAt ? ` on ${input.designReadAt.slice(0, 10)}` : ''}. Its boards are saved as files on this machine in ${input.designDir}: ${input.designFiles}. Read them there and take the expected texts and states from them. Do not open the claude.ai link: this machine may be signed in to another Claude account, where it answers "not found". Never ask for another link. Where the ticket and a board differ, the ticket wins; put all such differences into one entry of "questions".`
+    : 'Design handoff: the app has no saved copy of one. Find it on the ticket and its parent as the skill says and read it with your claude.ai artifact tools; when there is none, or it cannot be read, put that into "questions" and go on from the ticket.'
+
 const preamble = (ticket: string, input: Record<string, string>, args: string): string =>
   lines(
     `Run the feature-e2e skill for project ${ticket}: ${input.skill || E2E_COMMAND} ${ticket}${args}${input.target && !isDemo(input.target) ? ` --base-url=${input.target}` : ''}`,
@@ -85,7 +91,7 @@ const preamble = (ticket: string, input: Record<string, string>, args: string): 
     NO_BROWSER,
     targetRule(input),
     `Code to read: the project's pull requests ${prsOf(input.prs).join(', ')}. Read each with gh pr view <number> -R <owner/repo> and gh pr diff <number> -R <owner/repo>. Not origin/main..HEAD or any diff of this checkout: it is not the feature branch, and mono's default branch is master.`,
-    'Design handoff: the app passes none. Find it on the ticket and its parent as the skill says and read it with your claude.ai artifact tools; when there is none, or it cannot be read, put that into "questions" and go on from the ticket.',
+    designHandoff(input),
     'Linear and Slack: read only. Never create or change a ticket, comment, attachment or message, and never run gh secret.',
   )
 

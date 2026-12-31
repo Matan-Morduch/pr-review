@@ -140,10 +140,18 @@ describe('the prompts', () => {
     expect(prompt).toContain('"plan": "dev-test-plans/')
     expect(prompt).toContain(LIMITS)
   })
-  it('passes no design: the skill finds it on the ticket or its parent, and a missing one becomes a question', () => {
+  it('hands over the saved boards of the design, and keeps Claude off the link this machine may not open', () => {
+    const prompt = e2ePrompt('e2e-run', T, { ...input, designDir: '/home/m/.pr-review/work/w-1/design', designFiles: 'Change-Role.html, Menu.html', designReadAt: '2026-12-16T15:15:51.327Z' }, LIMITS)
+    expect(prompt).toContain('/home/m/.pr-review/work/w-1/design: Change-Role.html, Menu.html')
+    expect(prompt).toContain('on 2026-12-16')
+    expect(prompt).toMatch(/do not open the claude\.ai link/i)
+    expect(prompt).toMatch(/the ticket wins/i)
+    expect(prompt).not.toMatch(/no saved copy/i)
+  })
+  it('without a saved design: the skill finds it on the ticket or its parent, and a missing one becomes a question', () => {
     const prompt = e2ePrompt('e2e-run', T, { ...input, design: 'https://claude.ai/artifact/abc' }, LIMITS)
     expect(prompt).not.toContain('https://claude.ai/artifact/abc')
-    expect(prompt).toMatch(/design handoff: the app passes none\. Find it on the ticket and its parent/i)
+    expect(prompt).toMatch(/design handoff: the app has no saved copy of one\. Find it on the ticket and its parent/i)
     expect(prompt).toMatch(/when there is none, or it cannot be read, put that into "questions"/i)
   })
   it('opens no browser: no explore pass, selectors from the code and the registry, verified on the first CI run', () => {
