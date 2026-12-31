@@ -1060,3 +1060,18 @@ describe('parts that were added in the chat', () => {
     expect(added(found)).toMatchObject({ title: 'Second', statusText: 'Waits for you', detail: 'Claude asks you something in its terminal · asked 8 days ago on vm' })
   })
 })
+
+describe('what waits on you, in one order', () => {
+  test('the first line is the Next card, and what the app does is not in it', () => {
+    const found = item({ projects: [project(seven)] })
+    expect(found.todo[0]).toMatchObject({ title: 'Answer Claude on Part 3 #3', action: found.next.action })
+    expect(found.todo.some((row) => 'title' in row && row.title.includes('#2'))).toBe(false)
+  })
+
+  test('a pull request that is still open while its bug is closed is there to merge or close', () => {
+    const loose = pr(9, { bug: true, tickets: ['AB-9'] })
+    const over = (stateType: string) => item({ projects: [project([merged(1, 5), loose], [ticket('AB-9', { bug: true, stateType })])] }).todo
+    expect(over('completed')).toContainEqual(expect.objectContaining({ title: 'Merge or close #9', detail: 'AB-9 is closed already, and this pull request is still open' }))
+    expect(over('started').some((row) => 'title' in row && row.title.startsWith('Merge or close'))).toBe(false)
+  })
+})

@@ -507,6 +507,7 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
       <SinceLine item={item.id} rows={timeline} />
       <Trouble error={failure} />
       <Trouble error={item.error} />
+      <WaitingOnYou key={owner ?? item.id} items={item.children} todo={item.todo} act={perform} project={owner} devtest={report ?? (tested?.state === 'done' ? tested : undefined)} jobs={allJobs} channel={channel} replies={wait?.questions ?? []} leadQuestions={item.kind === 'feature' ? item.questions : []} opened={answering} saved={refresh} />
       {item.kind === 'feature' && isProject && owner && <FeatureE2e project={owner} jobs={allJobs} merged={item.rows.flatMap((row) => (row.kind === 'pr' && row.status === 'merged' && row.number !== null ? [row.number] : []))} rollouts={automation.data?.rollouts ?? []} tracked={automation.data?.bugs ?? []} act={must} saved={refresh} />}
       {item.kind !== 'feature' && <OpenQuestions questions={questionCards(item.questions, { list: false, asks: askedByNext(next, item.questions) !== null, open: answering > 0 })} list={false} saved={refresh} opened={answering} />}
       {item.place && view && <PlaceCard work={item} place={item.place} done={refresh} />}
@@ -578,7 +579,6 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
           <Machines />
         </>
       )}
-      <WaitingOnYou key={owner ?? item.id} items={item.children} project={owner} devtest={report ?? (tested?.state === 'done' ? tested : undefined)} jobs={allJobs} channel={channel} replies={wait?.questions ?? []} leadQuestions={item.kind === 'feature' ? item.questions : []} opened={answering} saved={refresh} />
       <BugPrs prs={item.prs} ticket={item.ticket} />
       <Stack item={item} act={perform} updating={updating} setUpdating={setUpdating} />
       {report && owner && <Report job={report} jobs={allJobs} project={owner} saved={refresh} />}
