@@ -10,7 +10,7 @@ import { findingOfAlert, findingOfJob } from './itemBug'
 import { readItems } from './items'
 import { askedByNext, questionCards } from './item/openQuestion'
 import { nextStepOf, startableSlices } from './itemWork'
-import { featureLeftAlone, wholeFeatureDone } from './itemFeature'
+import { featureLeftAlone, openFixes, wholeFeatureDone } from './itemFeature'
 
 const NOW = Date.parse('2026-12-13T12:00:00.000Z')
 const HOUR = 60 * 60 * 1000
@@ -229,6 +229,15 @@ describe('verify and close', () => {
     const settled = item({ ...over, devtestQuestions: [mark('Who?', 'answered'), mark('When?', 'skipped'), mark('Where?', 'asked')] }).next.text
     expect(settled).not.toContain('question')
     expect(settled).not.toContain('ask product')
+  })
+
+  test('a feature with an open fix says that one test after it is enough, and Autopilot waits for it', () => {
+    const open = project([merged(1, 5), pr(2, { bug: true })])
+    expect(openFixes(open, [])).toEqual(['#2'])
+    const fixing = [{ ...job({ kind: 'fix', state: 'running', subject: 'AB-9' }) }, { ...job({ id: 'j2', kind: 'fix', state: 'done', subject: 'AB-8' }) }, { ...job({ id: 'j3', kind: 'investigate', state: 'running' }) }]
+    expect(openFixes(project([merged(1, 5), pr(3, { repo: 'acme/playwright-e2e' })]), fixing)).toEqual(['the fix of AB-9'])
+    const found = item({ projects: [project([merged(1, 5)])], jobs: [job({ kind: 'fix', state: 'running', subject: 'AB-9', startedAt: ago(1), finishedAt: null })] })
+    expect(found.next.sub).toContain('better after the fix of AB-9, so one test covers every fix')
   })
 
   describe('a bug that Claude on the project settled in the chat', () => {

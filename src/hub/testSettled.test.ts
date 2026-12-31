@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isSettled, openOfTestText, parseTestSettled, settledWords, settleMark } from './testSettled'
+import { fixedText, isSettled, openOfTestText, parseTestSettled, settledWords, settleMark } from './testSettled'
 
 const states: Record<number, 'open' | 'merged' | 'closed'> = { 1: 'open', 2: 'merged', 3: 'closed' }
 const stateOf = (pr: number) => states[pr] ?? null
@@ -23,6 +23,12 @@ describe('what Claude on the project says is settled', () => {
     expect(openOfTestText({ job: 'j-1', bugs: [], questions: [] })).toBe('')
     expect(openOfTestText(null)).toBe('')
   })
+})
+
+it('the next test hears what was fixed and merged since', () => {
+  const mark = (question: string, pr: number, at: string) => ({ project: 'A', job: 'j', question, state: 'settled' as const, pr, at })
+  expect(fixedText([mark('Old', 2, '2026-01-01'), mark('Blank page', 2, '2026-01-03'), mark('Open one', 1, '2026-01-03')], stateOf, '2026-01-02')).toBe('- Blank page (#2)')
+  expect(fixedText([], stateOf, null)).toBe('')
 })
 
 describe('the mark', () => {

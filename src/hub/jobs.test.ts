@@ -161,6 +161,11 @@ describe('the demo account script', () => {
 
   it('is offered to the jobs that work on demo, before the closing instruction', () => {
     const prompt = jobPrompt({ ticket: 'SHOP-1', kind: 'devtest', input: {} }, settings, '/home/me/.pr-review/anchor-demo.mjs')
+    expect(prompt).not.toContain('Fixed since the last test')
+    const told = jobPrompt({ ticket: 'SHOP-1', kind: 'devtest', input: { decided: 'DECIDED LIST', fixed: '- Blank page (#2)' } }, settings, '/home/me/.pr-review/anchor-demo.mjs')
+    expect(told).toContain('DECIDED LIST')
+    expect(told).toContain('check each of these again first')
+    expect(told).toContain('- Blank page (#2)')
     expect(prompt).toContain('node /home/me/.pr-review/anchor-demo.mjs')
     expect(prompt.indexOf('anchor-demo.mjs')).toBeLessThan(prompt.indexOf('Finish with one line of JSON'))
   })

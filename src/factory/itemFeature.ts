@@ -9,6 +9,7 @@ import { sessionPrefix, sliceSessionStates } from '../work/sessions'
 import { terminalNow } from '../hub/terminals'
 import { planBlock } from '../work/planReview'
 import { fixTicketOf } from '../work/work'
+import type { Job } from '../hub/jobs'
 import type { BarSegment, Candidate, ChildStage, ItemTone, StackRow } from './itemTypes'
 import { findingsOf, isFeatureDevtest, type ItemMarks, lastDevtest, prFactsOf, type WorkFacts, type World } from './itemWorld'
 import { buildingSlices, reopens, waitsForRoom, workCandidate } from './itemWork'
@@ -52,6 +53,16 @@ const doneOf = (statuses: readonly string[], project: HubProject): FeatureDone |
   if (statuses.length === 0 || statuses.some((status) => status !== 'merged')) return null
   return { at, prs: statuses.length }
 }
+
+// What still changes the feature after its last PR merged. The test on demo waits for it, so one test covers a whole round of fixes.
+export const openFixes = (project: HubProject, jobs: readonly Pick<Job, 'ticket' | 'kind' | 'state' | 'subject'>[]): string[] => {
+  const inStack = new Set(stackPrs(project).map((pr) => pr.number))
+  const prs = project.prs.filter((pr) => pr.state === 'open' && !isTestRepo(pr.repo) && !inStack.has(pr.number))
+  const fixing = jobs.filter((job) => job.ticket === project.ticket && FIXING.has(job.kind) && (job.state === 'queued' || job.state === 'running'))
+  return [...prs.map((pr) => `#${pr.number}`), ...new Set(fixing.map((job) => `the fix of ${job.subject}`))]
+}
+
+const FIXING = new Set<Job['kind']>(['fix', 'revert', 'implement', 'build'])
 
 // The page asks you only for a fresh feature; Autopilot checks a done feature however long it waited in line.
 const ASK_WITHIN_MS = 7 * CHECK_WITHIN_MS
@@ -267,7 +278,8 @@ const devtestCandidate = (world: World, project: HubProject, rows: readonly Stac
   }
   const tested = done !== null && job !== null && job.state === 'done' && (job.startedAt ?? job.createdAt) > done.at
   if (!done || tested) return null
-  return { who: 'you', stage: 'verify', urgency: 2, what: 'test the whole feature on demo', sub: `All ${done.prs} PRs merged`, at: done.at, action: { label: 'Run…', do: 'run-menu' }, more: [{ label: 'Skip the test on demo', do: 'skip-check' }] }
+  const fixes = openFixes(project, world.jobs)
+  return { who: 'you', stage: 'verify', urgency: 2, what: 'test the whole feature on demo', sub: [`All ${done.prs} PRs merged`, fixes.length > 0 ? `better after ${fixes.slice(0, 3).join(', ')}${fixes.length > 3 ? ` and ${fixes.length - 3} more` : ''}, so one test covers every fix` : ''].filter(Boolean).join(' · '), at: done.at, action: { label: 'Run…', do: 'run-menu' }, more: [{ label: 'Skip the test on demo', do: 'skip-check' }] }
 }
 
 export const restackWords = (pr: string, parent: string) => `${pr} still shows the changes of ${parent}. Update it to see only its own`

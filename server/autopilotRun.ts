@@ -23,7 +23,7 @@ import { alertToReuse } from '../src/work/work.ts'
 import { type ActionId, ACTIONS, cleanLevels, isAction, type Levels, type Policy, rowOf } from '../src/factory/autopilot.ts'
 import { AUTOPILOT_BAD, AUTOPILOT_RUN, type BadNews, PROPOSAL_ACCEPTED, PROPOSAL_DISMISSED, recordOf } from '../src/factory/autopilotRecord.ts'
 import { ALL, type Candidate, candidatesOf, checkComment, featureCheckBusy, type Plan, planOf, previewText, STANDALONE } from '../src/factory/autopilotWork.ts'
-import { featureLeftAlone, wholeFeatureDone } from '../src/factory/itemFeature.ts'
+import { featureLeftAlone, openFixes, wholeFeatureDone } from '../src/factory/itemFeature.ts'
 import { featureDoneUnlessSkipped } from '../src/factory/featureCheck.ts'
 import { readMarks } from './items.ts'
 import { activeWaits } from './waits.ts'
@@ -76,8 +76,10 @@ const policyFor = async (project: string, store: AutopilotStore): Promise<{ poli
 
 // Unread pull requests or plan mean "not done": the check of the whole feature waits for the next pass.
 const featureDoneOf = async (project: string) => {
-  const [hub, { items }, marks, waits] = await Promise.all([loadHub(false), listWork(true), readMarks(), activeWaits()])
+  const [hub, { items }, marks, waits, jobs] = await Promise.all([loadHub(false), listWork(true), readMarks(), activeWaits(), allJobs()])
   const found = hub.projects.find((candidate) => candidate.ticket === project)
+  // One test for a round of fixes: it waits while a fix is open or being made. Run… on the page starts it at any time.
+  if (found && openFixes(found, jobs).length > 0) return null
   // A check you skipped, or turned Off for this feature, is not started.
   return found && !featureLeftAlone(project, marks, waits) ? featureDoneUnlessSkipped(wholeFeatureDone(found, items), marks, project) : null
 }

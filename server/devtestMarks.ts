@@ -2,7 +2,7 @@ import path from 'node:path'
 import { cleanMarks, type DevtestQuestionMark, questionCardsOf, withMark } from '../src/hub/devtestQuestions.ts'
 import { bugOutcome, parseDevtest } from '../src/hub/devtest.ts'
 import type { Job } from '../src/hub/jobs.ts'
-import { type OpenOfTest, settleMark, type TestSettled } from '../src/hub/testSettled.ts'
+import { fixedText, type OpenOfTest, settleMark, type TestSettled } from '../src/hub/testSettled.ts'
 import { serialized } from './serialized.ts'
 import { DATA_DIR, readJson, writeJson } from './store.ts'
 
@@ -29,6 +29,10 @@ export const openOfLastTest = async (jobs: readonly Job[]): Promise<OpenOfTest |
     questions: cards.flatMap((card, index) => (card.state === 'open' || card.state === 'asked' || (card.state === 'answered' && !card.pr && !card.note) ? [{ index, text: card.answer ? `${card.question} (answered: ${card.answer})` : card.question }] : [])),
   }
 }
+
+// For the next test of the whole feature: what was fixed since the last one.
+export const fixedSinceLastTest = async (project: string, jobs: readonly Job[], prs: readonly { number: number; state: 'open' | 'closed' | 'merged' }[]): Promise<string> =>
+  fixedText((await allDevtestQuestionMarks()).filter((mark) => mark.project === project), (number) => prs.find((pr) => pr.number === number)?.state ?? null, lastTest(jobs.filter((job) => job.ticket === project))?.finishedAt ?? null)
 
 export const settleFromChat = async (project: string, jobs: readonly Job[], settled: readonly TestSettled[]): Promise<void> => {
   if (settled.length === 0) return
