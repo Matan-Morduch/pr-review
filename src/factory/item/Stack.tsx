@@ -12,7 +12,7 @@ import { call } from '../shell/api'
 import type { ItemAction, ItemDetail, RowFilter, StackRow, TicketRow } from '../itemTypes'
 import { ROW_FILTERS, STAGE_LABEL, STAGES } from '../itemTypes'
 import { Btn, Chips, Label, LinkBtn, Mark, Pill, Problem, Segmented, Sheet, showToast, Strip, Switch } from '../ui/kit'
-import { stackPrs, updatePlan } from '../itemFeature'
+import { stackPrs, updatePlan, WAITS } from '../itemFeature'
 import { FoldRow } from '../ui/FoldRow'
 import { NamedTicket } from '../ui/ProjectPath'
 import { useKept } from './store'
@@ -21,7 +21,7 @@ import { foldStack, isStackOpen, keptStackOpen } from './stackFold'
 const nameOf = (row: StackRow) => [row.label, row.number === null ? '' : `#${row.number}`].filter(Boolean).join(' ')
 
 const Row = ({ row, depth, act, ticket }: { row: StackRow; depth: number; ticket?: TicketRow; act: (action: ItemAction) => unknown }) => (
-  <li className="sf-row sf-stack-row" style={{ '--depth': depth } as React.CSSProperties} data-row={row.id}>
+  <li className={`sf-row sf-stack-row${row.statusText === WAITS ? ' sf-open' : ''}`} style={{ '--depth': depth } as React.CSSProperties} data-row={row.id}>
     <Mark tone={row.tone} />
     <div>
       <div className="sf-row-head">

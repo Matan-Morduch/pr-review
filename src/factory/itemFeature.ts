@@ -137,7 +137,7 @@ const prRow = (world: World, project: HubProject, pr: HubPr, slice: string | nul
 
 type FullRow = StackRow & { who: Candidate['who']; urgency: Candidate['urgency']; verb: string }
 
-const WAITS = 'Waits for room'
+export const WAITS = 'Waits for room'
 
 const SLICE_VIEW: Record<BuildRow['state'], { tone: ItemTone; text: string; who: Candidate['who'] }> = {
   waiting: { tone: 'waiting', text: 'Waiting', who: 'app' },

@@ -199,7 +199,7 @@ export const createWaiting = (deps: WaitingDeps) => {
     await deps.change(id, (item) => {
       const waiting = (item.waiting ?? []).filter((session) => names.includes(session.request.name))
       waits = waiting.length
-      return say(item, [sessionsNotice(opened, machines), waitingNotice(waiting, machines, deps.clock())].filter(Boolean).join('\n'), iso())
+      return say(item, [sessionsNotice(opened, machines), waitingNotice(waiting, machines, deps.clock())].filter(Boolean).join('\n\n'), iso())
     })
     return waits + opened.filter((session) => !session.error).length
   }
@@ -236,7 +236,8 @@ export const inLineFacts = async (): Promise<(item: WorkItem) => InLineFacts> =>
   const places = placesOf(hub.projects)
   const gone = new Set(archived.flatMap((project) => [project.ticket, ...(project.tickets ?? [])]).filter((ticket) => !tracked.has(ticket)))
   return (item) => {
-    const project = item.ticket ? places.of(item.ticket, item.project ?? null).project : null
+    const own = item.ticket ?? item.project
+    const project = own ? places.of(own, item.project ?? null).project : null
     // A sub-ticket you gave a priority of its own keeps it.
     const level = priorityOf(priorities, item.ticket && priorities[item.ticket] ? item.ticket : project?.id)
     return { level, project: project?.name || titleOf(item), closed: item.archived || [item.ticket, project?.id].some((ticket) => ticket != null && gone.has(ticket)) }

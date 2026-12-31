@@ -175,7 +175,7 @@ export const sessionsNotice = (opened: readonly OpenedSession[], names: readonly
 
 export const waitingNotice = (waiting: readonly WaitingSession[], names: readonly NamedMachine[], now: number): string => {
   const nameOf = (id: string) => names.find((machine) => machine.id === id)?.name ?? id
-  return waiting.flatMap((session) => (session.why ? [`${session.request.name} waits for room: ${waitText(session.why, nameOf, now)}`] : [])).join('\n')
+  return waiting.flatMap((session) => (session.why ? [`${session.request.name} waits for room: ${waitText(session.why, nameOf, now)}`] : [])).join('\n\n')
 }
 
 export const sessionPrefix = (ticket: string | null) => `${(ticket ?? 'work').toLowerCase()}-`
