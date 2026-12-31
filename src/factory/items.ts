@@ -125,7 +125,7 @@ export const readItems = (world: World): Items => {
   }
 
   const childOf = (known: KnownItem, parts: BugParts | null, title: string, isNew: boolean): ChildItem => {
-    const next = withQuestion(known.id, parts?.candidate ? nextOf([parts.candidate]) : CLOSED)
+    const next = withQuestion(known.id, parts?.candidate ? nextOf([parts.candidate]) : parts?.settled ? { ...CLOSED, tone: parts.stage === 'done' ? 'done' : 'moving', text: parts.settled } : CLOSED)
     return { id: known.id, kind: known.kind === 'task' ? 'task' : 'bug', title, ticket: known.ticket, stage: parts?.stage ?? 'understand', tone: next.tone, next: next.text, isNew }
   }
 

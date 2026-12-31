@@ -96,6 +96,8 @@ export interface BugParts {
   prs: number[]
   finished: boolean
   answering?: boolean
+  // How it was settled, in place of a next step.
+  settled?: string
 }
 
 // Somebody opened the pull request by hand, or merged one after the run: that is the next thing to look at, not the run.
@@ -249,10 +251,18 @@ export const alertParts = (world: World, item: WorkFacts, ticket: { state: strin
   return out({ who: 'you', urgency: 0, at: finding.at, ...alertChoices(finding, item.alert?.next ?? '', item.ticket !== null) })
 }
 
+const settledParts = (settled: NonNullable<DevtestFinding['settled']>): Pick<BugParts, 'stage' | 'candidate' | 'settled' | 'finished'> => ({
+  stage: settled.pr === null ? 'done' : settled.merged ? 'verify' : 'review',
+  candidate: null,
+  settled: settled.words,
+  finished: true,
+})
+
 export const findingParts = (found: DevtestFinding): BugParts => ({
   stage: 'decide',
   candidate: { who: 'you', stage: 'decide', urgency: 1, what: 'make a ticket for it', sub: `found by the test on demo · ${found.bug.area}${found.bug.sure ? ' · sure' : ' · not sure'}`, at: found.job.finishedAt, action: act('Create ticket', 'ticket'), more: [act('Not a bug', 'not-a-bug')] },
   finding: { area: found.bug.area, sure: found.bug.sure, summary: found.bug.why || found.bug.summary, example: '', at: found.job.finishedAt },
-  prs: [],
+  prs: found.settled?.pr ? [found.settled.pr] : [],
   finished: false,
+  ...(found.settled ? settledParts(found.settled) : {}),
 })

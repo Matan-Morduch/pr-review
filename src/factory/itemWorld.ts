@@ -7,12 +7,13 @@ import type { Improvement } from '../hub/improvements'
 import type { Job } from '../hub/jobs'
 import type { OpenQuestion } from '../hub/openQuestions'
 import type { DevtestQuestionMark } from '../hub/devtestQuestions'
+import { isSettled, settledWords } from '../hub/testSettled'
 import type { TerminalReading } from '../hub/terminals'
 import type { Wait } from '../hub/waits'
 import type { AlertEntry, WorkItem } from '../work/work'
 import { fixTicketOf } from '../work/work'
 import { type IdSources, type ItemIds, itemIds, prId } from './ids'
-import type { PrStateName } from './outsidePrs'
+import { type PrStateName, stateOfPr } from './outsidePrs'
 import type { PrFacts, QueueFact } from './stage'
 
 export type WorkFacts = WorkItem & { running: boolean; teamRunning: boolean; machineName: string; sessionsOpening: string[]; buildStarting?: boolean; alertFrom?: { escalation: boolean } }
@@ -98,17 +99,24 @@ export interface DevtestFinding {
   bug: DevtestBug
   ticket: string | null
   dismissed: boolean
+  // Claude on the project said it is settled: in which words, and by which pull request.
+  settled: { words: string; pr: number | null; merged: boolean } | null
 }
 
 export const isFeatureDevtest = (job: Job) => job.kind === 'devtest' && !job.input.scope
 
 export const lastDevtest = (world: World, project: string): Job | null => world.jobs.findLast((job) => job.ticket === project && isFeatureDevtest(job) && !job.stopped) ?? null
 
+// A test of the whole feature that started later is the one that checks the fixes.
+export const isTesting = (jobs: readonly Job[], project: string): boolean => jobs.some((job) => job.ticket === project && isFeatureDevtest(job) && (job.state === 'queued' || job.state === 'running'))
+
 export const findingsOf = (world: World, job: Job): DevtestFinding[] => {
   const jobs = world.jobs.filter((candidate) => candidate.ticket === job.ticket)
+  const stateOf = (pr: number) => stateOfPr(world, pr)
   return (parseDevtest(job.result)?.bugs ?? []).map((bug, index) => {
+    const mark = world.devtestQuestions?.find((known) => known.job === job.id && known.question === bug.title)
     const outcome = bugOutcome(bug.title, job.dismissed ?? [], jobs)
-    return { job, index, bug, ticket: outcome.state === 'created' ? outcome.id : null, dismissed: outcome.state === 'dismissed' }
+    return { job, index, bug, ticket: outcome.state === 'created' ? outcome.id : null, dismissed: outcome.state === 'dismissed', settled: mark && isSettled(mark, stateOf) ? { words: settledWords(mark, stateOf, isTesting(world.jobs, job.ticket)), pr: mark.pr ?? null, merged: mark.pr !== undefined && stateOf(mark.pr) === 'merged' } : null }
   })
 }
 

@@ -81,6 +81,7 @@ A project is the parent ticket; a sub-ticket never looks like a project. A ticke
    - the answers to How much may Claude do by itself? in a create sheet, per kind, until the item is made (`pr-review.setup-answers`); your usual answers and the table (server, `data/autopilot.json`)
    - Open in production: the choice, picked flags, channel, changed text and pictures, per feature (`pr-review.item-view` through `useKept`); what was opened and sent (server, `data/item-releases.json`); the draft and its pictures (server, `data/jobs.json`, `data/media/`)
    - work items: the ask bar draft per item (`pr-review.work-drafts`), half-written own answers per question (`pr-review.work-answers`); notes, links, files, answers the conversation and the machine that could read the design (`designOn`) and the parts added in the chat that are not needed (`droppedParts`) (server, `data/work/`)
+   - bugs and questions of the test on demo: what you answered, skipped or asked, and what Claude on the project settled in the chat, with its pull request (server, `data/devtest-questions.json`)
    - New: what you wrote until you start (`pr-review.new-sheet`), and whether Options is open (`pr-review.new-options`)
    - a half-edited table of Autopilot, per project (`pr-review.autopilot-drafts`); what you pinned (server, with a copy in `pr-review.favorites`)
    - a half-edited Linear ticket draft per work item (`pr-review.ticket-edits`), dropped when Claude drafts again

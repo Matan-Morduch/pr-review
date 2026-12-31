@@ -1,4 +1,4 @@
-export type DevtestQuestionState = 'answered' | 'skipped' | 'asked'
+export type DevtestQuestionState = 'answered' | 'skipped' | 'asked' | 'settled'
 
 export interface DevtestQuestionMark {
   project: string
@@ -6,6 +6,9 @@ export interface DevtestQuestionMark {
   question: string
   state: DevtestQuestionState
   answer?: string
+  // What Claude on the project said about it, and the pull request that settles it.
+  note?: string
+  pr?: number
   at: string
 }
 
@@ -18,10 +21,12 @@ export interface DevtestQuestionCard {
   question: string
   state: 'open' | DevtestQuestionState
   answer?: string
+  note?: string
+  pr?: number
   reply?: QuestionReply
 }
 
-const STATES = new Set<string>(['answered', 'skipped', 'asked'])
+const STATES = new Set<string>(['answered', 'skipped', 'asked', 'settled'])
 const MAX_MARKS = 2000
 export const MAX_ANSWER = 2000
 const BULK_SUBJECT = /^\d+ questions?$/
@@ -34,7 +39,7 @@ export const cleanMarks = (value: unknown): DevtestQuestionMark[] =>
       const mark = entry as Partial<Record<keyof DevtestQuestionMark, unknown>> | null
       if (!mark || !isText(mark.project) || !isText(mark.job) || !isText(mark.question) || !isText(mark.at) || typeof mark.state !== 'string' || !STATES.has(mark.state)) return []
       const state = mark.state as DevtestQuestionState
-      return [{ project: mark.project, job: mark.job, question: mark.question, state, answer: state === 'answered' && isText(mark.answer) ? mark.answer : undefined, at: mark.at }]
+      return [{ project: mark.project, job: mark.job, question: mark.question, state, answer: state === 'answered' && isText(mark.answer) ? mark.answer : undefined, ...(isText(mark.note) ? { note: mark.note } : {}), ...(typeof mark.pr === 'number' ? { pr: mark.pr } : {}), at: mark.at }]
     })
     .slice(-MAX_MARKS)
 
@@ -57,7 +62,7 @@ export const questionCardsOf = (
     const mark = marks.find((known) => known.job === devtest.id && known.question === question)
     const state = mark?.state ?? (postedTogether ? 'asked' : 'open')
     const reply = state === 'asked' ? replies.find((entry) => entry.reply && plain(entry.question) === plain(question))?.reply : undefined
-    return { question, state, ...(mark?.answer ? { answer: mark.answer } : {}), ...(reply ? { reply } : {}) }
+    return { question, state, ...(mark?.answer ? { answer: mark.answer } : {}), ...(mark?.note ? { note: mark.note } : {}), ...(mark?.pr ? { pr: mark.pr } : {}), ...(reply ? { reply } : {}) }
   })
 }
 
@@ -106,5 +111,3 @@ export const answersOf = (body: Record<string, unknown>): AnswerPair[] => {
   }
   return [...byQuestion].map(([question, answer]) => ({ question, answer }))
 }
-
-export const skipMessage = (ticket: string, question: string) => `I skipped this question from the dev test of ${ticket}; it needs no answer and no change: "${question}". Note in feature-notes.md that it was skipped.`

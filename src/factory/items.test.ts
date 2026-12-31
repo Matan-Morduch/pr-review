@@ -5,7 +5,7 @@ import type { HubPr, HubProject, HubTicket } from '../hub/hub'
 import type { Job } from '../hub/jobs'
 import { emptyWork, type Slice } from '../work/work'
 import { approvePlan, markPart, REVIEW_PARTS } from '../work/planReview'
-import { EMPTY_WORLD, type WorkFacts, type World } from './itemWorld'
+import { EMPTY_WORLD, findingsOf, type WorkFacts, type World } from './itemWorld'
 import { findingOfAlert, findingOfJob } from './itemBug'
 import { readItems } from './items'
 import { askedByNext, questionCards } from './item/openQuestion'
@@ -229,6 +229,34 @@ describe('verify and close', () => {
     const settled = item({ ...over, devtestQuestions: [mark('Who?', 'answered'), mark('When?', 'skipped'), mark('Where?', 'asked')] }).next.text
     expect(settled).not.toContain('question')
     expect(settled).not.toContain('ask product')
+  })
+
+  describe('a bug that Claude on the project settled in the chat', () => {
+    const report = { passed: 1, failed: 1, cases: [], bugs: [{ title: 'Blank page', summary: 'A blank page', area: 'frontend', sure: true, steps: [] }], questions: [] }
+    const over = (settled: object, extra: Partial<Job>[] = [], fix: Partial<HubPr> = { state: 'merged', status: 'merged', mergedAt: ago(1) }): Partial<World> => ({
+      projects: [project([merged(1, 5), pr(2, { bug: true, ...fix })])],
+      jobs: [job({ kind: 'devtest', subject: 'AB-1', startedAt: ago(2), result: report }), ...extra.map((entry) => job(entry))],
+      devtestQuestions: [{ project: 'AB-1', job: 'j1', question: 'Blank page', state: 'settled', at: ago(1), ...settled }],
+    })
+    const running: Partial<Job> = { id: 'j2', kind: 'devtest', subject: 'AB-1', state: 'running', action: 'feature-check', createdAt: ago(0.5), startedAt: ago(0.5), finishedAt: null }
+
+    test('says where its fix is, and asks for no ticket', () => {
+      const found = item(over({ pr: 2 }))
+      expect(found.children).toMatchObject([{ id: 'bug:dt:j1:0', stage: 'verify', tone: 'moving', next: 'Fixed in #2 · the next test on demo checks it' }])
+      expect(found.next.text).not.toContain('go through')
+      expect(readItems(world(over({ pr: 2 }))).list().find((entry) => entry.id === 'bug:dt:j1:0')?.group).toBe('finished')
+    })
+
+    test('a fix that is not merged says so, and one closed without merging opens the bug again', () => {
+      expect(item(over({ pr: 2 }, [], {})).children[0]).toMatchObject({ stage: 'review', next: 'Fix in #2, not merged yet' })
+      expect(item(over({ pr: 2 }, [], { state: 'closed', status: 'closed' as HubPr['status'] })).children[0]).toMatchObject({ stage: 'decide', next: 'Next: you, make a ticket for it' })
+    })
+
+    test('while the next test runs it is being checked, and settled without a pull request it is closed', () => {
+      const checking = world(over({ pr: 2 }, [running]))
+      expect(findingsOf(checking, checking.jobs[0])[0].settled?.words).toBe('Fixed in #2 · checking on demo')
+      expect(item(over({ note: 'As designed' })).children[0]).toMatchObject({ stage: 'done', tone: 'done', next: 'Settled: As designed' })
+    })
   })
 
   test('its new ticket has a page before Linear is read again', () => {
@@ -996,6 +1024,9 @@ describe('parts that were added in the chat', () => {
     const found = seen({ terminals: terminal('asks', { questions: [{ question: 'Delete the old field?', options: ['Delete it', 'Keep it'] }], askedAt: ago(18) }) })
     expect(added(found)).toMatchObject({ statusText: 'Waits for you', tone: 'you', filter: 'you', detail: 'Delete the old field? · asked 18 h ago on vm', action: { label: 'Answer…', do: 'terminal', data: { part: 'S2' } } })
     expect(found.next).toMatchObject({ who: 'you', text: 'Next: you, answer Claude on Part 2' })
+    expect(found.next.sub).not.toContain('waiting for the part before')
+    const long = seen({ terminals: terminal('asks', { questions: [{ question: 'Long words '.repeat(60), options: [] }] }) })
+    expect(added(long)?.detail.length).toBeLessThan(220)
   })
 
   test('one that went quiet or whose terminal is closed is stuck, and says since when', () => {
