@@ -83,12 +83,17 @@ const opening = new Map<string, string[]>()
 
 export const openingSessions = (id: string): string[] => opening.get(id) ?? []
 
+const whenOpened: ((machines: string[]) => void)[] = []
+export const onSessionsOpened = (listener: (machines: string[]) => void) => void whenOpened.push(listener)
+
 // `prepare` runs once per machine before its first session opens, for files the session needs there.
 export const openSessions = async (requests: readonly SessionRequest[], id?: string, prepare?: (host: string) => Promise<unknown>): Promise<OpenedSession[]> => {
   if (requests.length === 0) return []
   if (id) opening.set(id, requests.map((request) => request.name))
   try {
-    return await openEach(requests, prepare)
+    const opened = await openEach(requests, prepare)
+    whenOpened.forEach((listener) => listener([...new Set(opened.filter((session) => !session.error).map((session) => session.machine))]))
+    return opened
   } finally {
     if (id) opening.delete(id)
   }

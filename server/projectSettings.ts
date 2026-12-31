@@ -5,6 +5,7 @@ import { automationState, saveAutomationSettings } from './automation.ts'
 import { projectAreas, tagProjectArea } from './desk.ts'
 import { loadHub, readProjects, removeProject, restoreProject, shownHub } from './hub.ts'
 import { listMachines, setProjectMachine } from './machines.ts'
+import { shareCpuNow } from './cpuGroups.ts'
 import { readPriorities, savePriority } from './priorities.ts'
 import { priorityOf } from '../src/hub/priority.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
@@ -66,7 +67,10 @@ export const saveProjectSettings = async (value: unknown, body: Record<string, u
     const { settings } = await automationState(ticket)
     await saveAutomationSettings(ticket, { ...settings, ...(body.slackChannel !== undefined ? { slackChannel: body.slackChannel } : {}), ...(body.readChannels !== undefined ? { readChannels: body.readChannels } : {}), ...(body.fullstack !== undefined ? { fullstack: body.fullstack } : {}) })
   }
-  if (body.priority !== undefined) await savePriority(ticket, body.priority)
+  if (body.priority !== undefined) {
+    await savePriority(ticket, body.priority)
+    shareCpuNow()
+  }
   if (body.area !== undefined) await tagProjectArea({ project: ticket, area: body.area })
   return projectSettings()
 }

@@ -78,6 +78,7 @@ describe('the services', () => {
     expect(unit).toContain('Environment="PR_REVIEW_MACHINE_NAME=dev-vm"')
     expect(unit).toContain('ExecStart="/opt/homebrew/bin/node" "/Users/dana/.software-factory/current/node_modules/vite/bin/vite.js" "preview"')
     expect(unit).toContain('KillMode=process')
+    expect(unit).toContain('CPUWeight=10000')
   })
 
   it('writes signs that systemd reads in its own way twice', () => {
