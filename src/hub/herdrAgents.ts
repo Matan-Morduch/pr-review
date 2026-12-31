@@ -1,3 +1,5 @@
+import { terminalsOf } from './terminals.ts'
+
 export interface HerdrMachine {
   id: string
   name: string
@@ -30,7 +32,7 @@ export const herdrAgentRows = (machine: HerdrMachine, agents: readonly Record<st
         ticket,
         kind: 'herdr',
         title: `Claude in the terminal ${name}`,
-        subject: text(agent.terminal_title_stripped) || latest?.owner.title || name,
+        subject: (blocked && terminalsOf(machine.id, [agent])[0]?.questions[0]?.question) || text(agent.terminal_title_stripped) || latest?.owner.title || name,
         state: 'running' as const,
         createdAt: latest?.at ?? '',
         startedAt: latest?.at ?? null,

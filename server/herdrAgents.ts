@@ -3,6 +3,7 @@ import { runRemoteNode } from './vm.ts'
 import { listWork, REMOTE_SCRIPTS } from './work.ts'
 import { bump } from './topics.ts'
 import { herdrAgentRows } from '../src/hub/herdrAgents.ts'
+import { type TerminalReading, terminalsOf } from '../src/hub/terminals.ts'
 
 const FRESH_MS = 20_000
 const FIRST_WAIT_MS = 8_000
@@ -10,7 +11,7 @@ const LIST_TIMEOUT_MS = 30_000
 
 type Row = ReturnType<typeof herdrAgentRows>[number]
 
-let known: { at: number; rows: Row[] } | null = null
+let known: { at: number; rows: Row[]; reading: TerminalReading } | null = null
 let reading: Promise<void> | null = null
 
 const readAll = async () => {
@@ -19,13 +20,15 @@ const readAll = async () => {
   const lists = await Promise.all(
     machines.map((machine) =>
       runRemoteNode<{ agents: Record<string, unknown>[] }>(REMOTE_SCRIPTS.herdr(), {}, machine.host, LIST_TIMEOUT_MS)
-        .then(({ agents }) => herdrAgentRows(machine, agents, owners))
-        .catch(() => known?.rows.filter((row) => row.id.startsWith(`herdr:${machine.id}:`)) ?? []),
+        .then(({ agents }) => ({ rows: herdrAgentRows(machine, agents, owners), machine: [machine.id], terminals: terminalsOf(machine.id, agents) }))
+        .catch(() => ({ rows: known?.rows.filter((row) => row.id.startsWith(`herdr:${machine.id}:`)) ?? [], machine: [], terminals: [] })),
     ),
   )
-  const rows = lists.flat()
-  if (JSON.stringify(rows) !== JSON.stringify(known?.rows)) bump('herdr')
-  known = { at: Date.now(), rows }
+  const rows = lists.flatMap((list) => list.rows)
+  const terminals: TerminalReading = { machines: lists.flatMap((list) => list.machine), terminals: lists.flatMap((list) => list.terminals) }
+  const states = (seen: TerminalReading | undefined) => JSON.stringify(seen && [seen.machines, seen.terminals.map(({ lastAt: _lastAt, ...rest }) => rest)])
+  if (JSON.stringify(rows) !== JSON.stringify(known?.rows) || states(terminals) !== states(known?.reading)) bump('herdr')
+  known = { at: Date.now(), rows, reading: terminals }
 }
 
 const WANTED_MS = 6 * 60_000
@@ -41,4 +44,10 @@ export const herdrAgents = async (): Promise<Row[]> => {
   if (!reading && (!known || Date.now() - known.at > FRESH_MS)) reading = readAll().finally(() => (reading = null))
   if (!known && reading) await Promise.race([reading, new Promise((resolve) => setTimeout(resolve, FIRST_WAIT_MS))])
   return known?.rows ?? []
+}
+
+// For a page and for Autopilot: the last reading at once, and none when it is too old to say anything about now.
+export const terminalsNow = (): TerminalReading | undefined => {
+  askedAt = Date.now()
+  return known && Date.now() - known.at < WANTED_MS ? known.reading : undefined
 }

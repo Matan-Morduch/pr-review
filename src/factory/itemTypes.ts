@@ -54,6 +54,7 @@ export type ActionName =
   | 'question'
   | 'e2e-start'
   | 'release'
+  | 'terminal'
 
 export interface ItemAction {
   label: string
@@ -129,6 +130,10 @@ export interface StackRow {
   action: ItemAction | null
   href: string | null
   machine?: string
+  // Added in the chat after the plan was split.
+  added?: boolean
+  // The terminal in which Claude stopped or asks.
+  terminal?: { name: string; machine: string; questions: { question: string; options: string[] }[] }
 }
 
 export interface ChildItem {

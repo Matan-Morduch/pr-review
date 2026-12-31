@@ -243,6 +243,8 @@ export interface WorkItem {
   planPrints?: FilePrints | null
   planThreads?: PlanThread[] | null
   sessions?: OpenedSession[]
+  // Parts added in the chat that you said the feature does not need.
+  droppedParts?: string[]
   idea: IdeaDoc | null
   ideaDoc: string | null
   planDecisions: DecisionSet

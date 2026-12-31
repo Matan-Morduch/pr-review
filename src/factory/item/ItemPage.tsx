@@ -17,7 +17,7 @@ import type { Finding } from '../itemBug'
 import { findingsOf } from '../itemWorld'
 import { EMPTY_WORLD } from '../itemWorld'
 import type { TimelineRow } from '../itemTimeline'
-import type { ItemAction, ItemDetail, NextMove, TrackStep } from '../itemTypes'
+import type { ItemAction, ItemDetail, NextMove, StackRow, TrackStep } from '../itemTypes'
 import { call, useResource } from '../shell/api'
 import { openNew } from '../new/openNew'
 import { historyLink, itemLink } from '../shell/routes'
@@ -55,6 +55,7 @@ import { clearNote, Note, noteOf, takesNote, withNote } from './Note'
 import { OpenQuestions } from './OpenQuestions'
 import { MoveSheet, PlaceCard } from './PlaceAsk'
 import { askedByNext, questionCards } from './openQuestion'
+import { PartSheet, partName } from './PartSheet'
 import { Request } from './Request'
 import { Sessions } from './Sessions'
 import { Stack } from './Stack'
@@ -114,7 +115,7 @@ const Track = ({ steps }: { steps: TrackStep[] }) => (
   </ol>
 )
 
-type Open = 'release' | 'close' | 'skip-check' | 'demo-check' | 'run' | 'wait' | 'hold' | 'ticket' | 'rename' | 'rename-ticket' | 'hand-over' | 'not-a-bug' | 'draft' | 'revert' | 'sessions' | 'move' | 'docs' | 'docs-link' | null
+type Open = 'part' | 'release' | 'close' | 'skip-check' | 'demo-check' | 'run' | 'wait' | 'hold' | 'ticket' | 'rename' | 'rename-ticket' | 'hand-over' | 'not-a-bug' | 'draft' | 'revert' | 'sessions' | 'move' | 'docs' | 'docs-link' | null
 
 const Ask = ({ item, title, note, label, placeholder, initial = '', go, onClose, optional = false }: { item: string; title: string; note: ReactNode; label?: string; placeholder?: string; initial?: string; go: { label: string; run: (text: string) => Promise<unknown> }; onClose: () => void; optional?: boolean }) => {
   const [text, setText] = useState(() => readKept(item, `ask:${title}`) || initial)
@@ -200,6 +201,7 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
   const [focus, setFocus] = useState(0)
   const [answering, setAnswering] = useState(show === 'question' ? 1 : 0)
   const [revertPr, setRevertPr] = useState('')
+  const [part, setPart] = useState('')
   const [failure, setFailure] = useState<string | null>(null)
   const refresh = async () => void (await Promise.all([reload(), work.reload(), jobs.reload(), automation.reload(), waits.reload()]))
   // For a sheet: it rejects, so the sheet stays open with what you wrote.
@@ -330,6 +332,9 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
         return showChoices()
       case 'question':
         return setAnswering((times) => times + 1)
+      case 'terminal':
+        setPart(info.part ?? '')
+        return setOpen('part')
       case 'release':
         return setOpen('release')
       case 'e2e-start':
@@ -438,6 +443,14 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
     const last = lastRun(allJobs, kind, item.ticket ?? '')
     return <Row title={title} detail={detail} why={last.text} tone={last.running ? 'moving' : undefined} actions={<Btn disabled={last.running} onClick={runNow({ kind, subject: item.ticket ?? '', input: {} })}>Run</Btn>} />
   }
+  const partRow = item.rows.find((row) => row.kind === 'slice' && row.id === `slice:${item.workId}:${part}`)
+  const dropPart = (needed: boolean) => must(() => updateWork(item.workId ?? '', { dropPart: part, needed }))
+  const goOnWith = (row: StackRow) => async () => {
+    const text = `${partName(row)} is stuck: ${row.detail}. Its session is ${row.terminal?.name ?? `the one named after ${part}`}. Look at what it left on its branch and go on with it until its pull request is open. If the feature does not need it any more, tell me why.`
+    await must(() => call(`/orchestrator/run?ticket=${encodeURIComponent(owner ?? '')}`, { text, queue: true }))
+    setOpen(null)
+    showToast('Claude on the project got your message')
+  }
   const main = (
     <div className="sf-item-main">
       <header className="sf-item-head">
@@ -542,7 +555,7 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
       )}
       {view && scope && <Cards work={view} scope={scope} send={next.action?.do === 'send-answers' ? { label: next.action.label, run: () => next.action && perform(next.action) } : null} saved={refresh} />}
       {view && item.kind === 'feature' && !view.launch && <Audits work={view} saved={refresh} />}
-      {view && item.kind === 'feature' && <PlanReview work={view} unbuilt={item.rows.some((row) => row.kind === 'slice')} saved={refresh} />}
+      {view && item.kind === 'feature' && <PlanReview work={view} unbuilt={item.rows.some((row) => row.kind === 'slice' && !row.added)} saved={refresh} />}
       {growth && makeProject && (growth.tickets > 0 || growth.prs > 0) && (
         <section className="sf-card sf-grown" aria-label="This task grew into a project">
           <div>
@@ -557,7 +570,7 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
       {view?.kind === 'task' && <TaskPlan work={view} note={item.id} saved={refresh} act={run} closed={isItemDone(item)} rows={item.rows} />}
       {request && improvement && <Request request={request} project={improvement.project} jobs={allJobs} ask={job} act={run} />}
       {story && <BugStory bug={story.bug} job={story.job} />}
-      {view?.launch && item.rows.some((row) => row.kind === 'slice') && (
+      {view?.launch && item.rows.some((row) => row.kind === 'slice' && !row.added) && (
         <>
           <AtOnce work={view} saved={refresh} />
           <Machines />
@@ -577,6 +590,19 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
       {main}
       {chat && <Chat key={`${chat.via}:${chat.work}:${chat.bug}:${chat.project}`} chat={chat} ticket={item.ticket} work={view} jobs={allJobs} wide={wide} setWide={setWide} reload={refresh} focus={focus} rows={item.rows} context={found ? bugContext(found.bug, found.job.id) : undefined} />}
       {open === 'close' && <CloseSheet item={item} onClose={() => setOpen(null)} onDone={refresh} openReport={isProject && item.kind === 'feature' ? runNow({ kind: 'done-report', subject: item.ticket ?? '', input: {} }) : null} />}
+      {open === 'part' && partRow && (
+        <PartSheet
+          row={partRow}
+          goOn={chat?.via === 'lead' ? goOnWith(partRow) : null}
+          drop={() =>
+            dropPart(false).then(() => {
+              setOpen(null)
+              showToast(`${partRow.label} left the list`, { label: 'Undo', run: () => dropPart(true) })
+            })
+          }
+          onClose={() => setOpen(null)}
+        />
+      )}
       {open === 'release' && owner && <ReleaseSheet item={item} project={owner} jobs={allJobs} onClose={() => setOpen(null)} onDone={refresh} />}
       {open === 'move' && <MoveSheet work={item} done={refresh} onClose={() => setOpen(null)} />}
       {(open === 'docs' || open === 'docs-link') && <DocsSheet ticket={item.ticket} work={view ?? null} act={run} focusLink={open === 'docs-link'} onClose={() => setOpen(null)} />}

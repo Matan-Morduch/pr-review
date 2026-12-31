@@ -7,6 +7,7 @@ import type { Improvement } from '../hub/improvements'
 import type { Job } from '../hub/jobs'
 import type { OpenQuestion } from '../hub/openQuestions'
 import type { DevtestQuestionMark } from '../hub/devtestQuestions'
+import type { TerminalReading } from '../hub/terminals'
 import type { Wait } from '../hub/waits'
 import type { AlertEntry, WorkItem } from '../work/work'
 import { fixTicketOf } from '../work/work'
@@ -85,6 +86,8 @@ export interface World {
   restack?: Readonly<Record<string, 'self' | 'ask' | 'never'>>
   // The test on its preview, of PRs you have not started to review, by pr:owner/repo#n.
   previewTests?: Readonly<Record<string, PreviewFact>>
+  // Claude in the terminals of the machines; missing while nobody looked lately.
+  terminals?: TerminalReading
 }
 
 export const EMPTY_WORLD: World = { now: 0, viewer: '', projects: [], work: [], jobs: [], queue: [], rollouts: [], automation: {}, waits: [], improvements: {}, alerts: [], machines: {}, marks: NO_MARKS, halted: null }

@@ -16,6 +16,7 @@ import { automationFacts } from './automation.ts'
 import { allDevtestQuestionMarks } from './devtestQuestions.ts'
 import { activeRuns } from './claude.ts'
 import { events } from './events.ts'
+import { terminalsNow } from './herdrAgents.ts'
 import { loadHub, shownHub } from './hub.ts'
 import { allImprovements } from './improvements.ts'
 import { allJobs, jobLaneSession } from './jobs.ts'
@@ -101,6 +102,7 @@ export const loadWorld = async (readHub: () => Promise<Hub> = () => loadHub(fals
     places: { features: stored.projects, usual: DEFAULT_MACHINE },
     questions,
     devtestQuestions,
+    terminals: terminalsNow(),
     checkDemo: pilot ? Object.fromEntries(Object.keys(automation.projects).map((ticket) => [ticket, policyOfProject(pilot, ticket).levels['check-demo']])) : {},
     restack: pilot ? Object.fromEntries(Object.keys(automation.projects).map((ticket) => [ticket, policyOfProject(pilot, ticket).levels.restack])) : {},
   }
