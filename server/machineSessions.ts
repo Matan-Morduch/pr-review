@@ -1,13 +1,14 @@
 import { readdir, readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { activeRuns, currentRun } from './claude.ts'
+import { terminalsNow } from './herdrAgents.ts'
 import { shownHub } from './hub.ts'
 import { allJobs } from './jobs.ts'
 import { allMachines, machineIdOfPr, placements } from './machines.ts'
 import { DATA_DIR, readJson } from './store.ts'
 import { listWork } from './work.ts'
 import { knownSessions, type SessionSources } from '../src/factory/activity/knownSessions.ts'
-import { type ClaudeProcess, matchSessions, type SessionRow } from '../src/factory/activity/machineSessions.ts'
+import { type ClaudeProcess, matchSessions, type SessionRow, withSheets } from '../src/factory/activity/machineSessions.ts'
 import { shortPrTitle } from '../src/lib/prTitle.ts'
 
 const REPO = process.env.PR_REVIEW_DEFAULT_REPO ?? 'anchor-g/mono'
@@ -75,5 +76,6 @@ export const sessionsByMachine = async (loads: readonly { id: string; claude?: C
   const found = await sources()
   const known = knownSessions(found)
   const repos = [...new Set([REPO, ...found.prs.map((pr) => pr.repo)])]
-  return new Map(loads.map((load) => [load.id, matchSessions(load.claude ?? [], known, load.id, repos)]))
+  const terminals = terminalsNow()?.terminals ?? []
+  return new Map(loads.map((load) => [load.id, withSheets(matchSessions(load.claude ?? [], known, load.id, repos), load.id, terminals)]))
 }

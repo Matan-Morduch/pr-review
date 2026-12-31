@@ -95,7 +95,7 @@ describe('machinesLine', () => {
 describe('sessionsNotice', () => {
   it('says where each session opened, why it moved, and what failed', () => {
     expect(sessionsNotice([{ name: 'a', machine: 'homebox', branch: 'b', at: 'x', moved: 'dev-vm cannot run a build' }, { name: 'c', machine: 'dev-vm', branch: 'd', at: 'x', error: 'no room' }], names)).toBe(
-      'Claude started a in a terminal on homebox, on branch b. Moved there because dev-vm cannot run a build.\nClaude could not start c: no room',
+      'Claude started a on homebox, on branch b. Moved there because dev-vm cannot run a build.\nClaude could not start c: no room',
     )
   })
 })

@@ -1,4 +1,5 @@
-import { answerPart } from './partAnswers.ts'
+import { terminalRoute } from './terminals.ts'
+import { continueHere } from './continueHere.ts'
 import { registerTimer, timerStates } from './timers.ts'
 import { attachPr } from './attachedPrs.ts'
 import { costsRoute } from './costs.ts'
@@ -775,6 +776,8 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   if (url.pathname === '/deploy' || url.pathname.startsWith('/deploy/')) return deployRoute(req.method ?? 'GET', url, () => requireJson(req))
   if (/^\/(autopilot|proposals|send-queue)\b/.test(url.pathname)) return autopilotRoute(req.method ?? 'GET', url, () => requireJson(req))
   if (url.pathname.startsWith('/activity')) return activityRoute(req.method ?? 'GET', url, () => requireJson(req))
+  if (url.pathname === '/session/continue' && req.method === 'POST') return remote(continueHere(await requireJson(req)))
+  if (url.pathname === '/terminal' || url.pathname.startsWith('/terminal/')) return remote(terminalRoute(req.method ?? 'GET', url, () => requireJson(req)))
   if (url.pathname.startsWith('/sandbox')) return sandboxRoute(req.method ?? 'GET', url)
   if (url.pathname === '/fold-audit') return foldAuditRoute(req.method ?? 'GET', url, () => requireJson(req))
   if (url.pathname === '/rule-proposals') return ruleProposalsRoute(req.method ?? 'GET', url, () => requireJson(req))
@@ -919,7 +922,6 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   if (url.pathname === '/work' && req.method === 'POST') return remote(createWork(await requireJson(req)))
   if (url.pathname === '/work/item' && req.method === 'GET') return loadWork(url.searchParams.get('id') ?? '')
   if (url.pathname === '/work/item' && req.method === 'PUT') return updateWork(url.searchParams.get('id') ?? '', await requireJson(req))
-  if (url.pathname === '/work/answer-part' && req.method === 'POST') return remote(answerPart(url.searchParams.get('id') ?? '', await requireJson(req)))
   if (url.pathname === '/work/place' && req.method === 'POST') return remote(placeWork(url.searchParams.get('id') ?? '', await requireJson(req)))
   if (url.pathname === '/track-pr' && req.method === 'GET') return remote(trackView(requireRef(url), (await prGithub.pr(keyOfPr(requireRef(url)), true)).value.pr, url.searchParams.get('ticket'), url.searchParams.get('full') === '1'))
   if (url.pathname === '/track-pr' && req.method === 'POST') return trackPr(requireRef(url), (await prGithub.pr(keyOfPr(requireRef(url)), false)).value.pr, await requireJson(req))
@@ -1208,7 +1210,7 @@ export const apiMiddleware = (req: IncomingMessage, res: ServerResponse) => {
     .catch((error: unknown) => {
       if (error instanceof HttpError) return { status: error.status, payload: { error: error.message } }
       console.error('[pr-review]', error)
-      return { status: 500, payload: { error: 'Unexpected server error, see the terminal.' } }
+      return { status: 500, payload: { error: `The app made a mistake, so this did not work. Try again. It said: ${(error instanceof Error ? error.message : String(error)).split('\n')[0].slice(0, 200)}` } }
     })
     .then(({ status, payload }) => {
       res.statusCode = status

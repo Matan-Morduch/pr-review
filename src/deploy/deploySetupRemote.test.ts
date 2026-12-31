@@ -36,6 +36,7 @@ fi
 exit 0
 `
 const FAKE_YARN = `#!/bin/bash
+if [ "$1" = "install" ]; then mkdir node_modules; exit $?; fi
 [ "$1" = "--version" ] && echo 1.22.22
 `
 
@@ -132,6 +133,22 @@ describe('the setup script on the deploy machine', { timeout: 30_000 }, () => {
     })
     expect(git(dir, 'rev-parse', '--abbrev-ref', 'HEAD')).toBe('other')
     expect(git(dir, 'status', '--porcelain')).toBe('M package.json')
+  })
+
+  it('repairs with fixed commands only, and never leaves a branch with changes', () => {
+    const dir = path.join(home(), 'Projects', 'anchor-deployment')
+    run({ mode: 'clone', dir })
+    git(dir, 'checkout', '-q', '-b', 'other')
+    expect(run({ mode: 'repair', dir, repair: 'branch' })).toEqual({ repaired: true })
+    expect(git(dir, 'rev-parse', '--abbrev-ref', 'HEAD')).toBe('production')
+    expect(run({ mode: 'repair', dir, repair: 'install' })).toEqual({ repaired: true })
+    expect(factsFrom(run({ mode: 'check', dir })).installed).toBe(true)
+    git(dir, 'checkout', '-q', 'other')
+    writeFileSync(path.join(dir, 'package.json'), '{}')
+    expect(run({ mode: 'repair', dir, repair: 'branch' })).toHaveProperty('error')
+    expect(git(dir, 'rev-parse', '--abbrev-ref', 'HEAD')).toBe('other')
+    expect(run({ mode: 'repair', dir, repair: 'mono' })).toHaveProperty('error')
+    expect(run({ mode: 'repair', dir, repair: 'rm -rf x' as never })).toEqual({ error: 'The app does not know this repair.' })
   })
 
   it('says when there is no checkout', () => {

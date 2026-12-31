@@ -43,7 +43,7 @@ const answerWith = (status: string, log: object[], over: { ask?: string; promptF
   writeFileSync(path.join(folder, 'one.jsonl'), log.map((entry) => JSON.stringify(entry)).join('\n'))
   const herdr = path.join(home, 'herdr')
   const list = JSON.stringify({ result: { agents: [{ name: 'ab-1-s12', agent_status: status, cwd: '/work/ab-1-s12' }] } })
-  writeFileSync(herdr, `#!/bin/sh\nif [ "$2" = list ]; then echo '${list}'; exit 0; fi\nprintf '%s|' "$@" >> ${home}/told; echo >> ${home}/told\n${over.promptFails ? 'if [ "$2" = prompt ]; then echo agent_blocked >&2; exit 1; fi\n' : ''}echo '{"result":{}}'\n`)
+  writeFileSync(herdr, `#!/bin/sh\nif [ "$2" = list ]; then echo '${list}'; exit 0; fi\nif [ "$2" = process-info ]; then echo '{"result":{"process_info":{}}}'; exit 0; fi\nprintf '%s|' "$@" >> ${home}/told; echo >> ${home}/told\n${over.promptFails ? 'if [ "$2" = prompt ]; then echo agent_blocked >&2; exit 1; fi\n' : ''}echo '{"result":{}}'\n`)
   chmodSync(herdr, 0o755)
   const input = `const INPUT = ${JSON.stringify({ name: 'ab-1-s12', ask: over.ask ?? 't1', text: 'My answer: "keep" $HOME; rm x' })}\n${ANSWER_SCRIPT}`
   const out = execFileSync(process.execPath, ['-'], { input, encoding: 'utf8', env: { HOME: home, PATH: `${home}:/bin:/usr/bin` } })
@@ -71,6 +71,6 @@ it('nothing is pressed when Claude works, was answered, or asks something else b
 
 it('an answer that does not arrive says so', () => {
   const { result, told } = answerWith('blocked', [ask('t1', 'Delete it?')], { promptFails: true })
-  expect(result.error).toContain('did not arrive: agent_blocked')
+  expect(result.error).toContain('did not arrive. Look again and write it as a message. The reason: agent_blocked')
   expect(told.filter((line) => line.startsWith('agent|prompt'))).toHaveLength(3)
 })

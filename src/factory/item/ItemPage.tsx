@@ -596,12 +596,7 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
         <PartSheet
           row={partRow}
           goOn={chat?.via === 'lead' ? goOnWith(partRow) : null}
-          answer={(ask, answers) =>
-            must(() => call(`/work/answer-part?id=${encodeURIComponent(item.workId ?? '')}`, { part, ask, answers })).then(() => {
-              setOpen(null)
-              showToast(`Claude on ${partRow.label} got your answer`)
-            })
-          }
+          onChange={refresh}
           drop={() =>
             dropPart(false).then(() => {
               setOpen(null)
@@ -615,7 +610,7 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
       {open === 'move' && <MoveSheet work={item} done={refresh} onClose={() => setOpen(null)} />}
       {(open === 'docs' || open === 'docs-link') && <DocsSheet ticket={item.ticket} work={view ?? null} act={run} focusLink={open === 'docs-link'} onClose={() => setOpen(null)} />}
       {open === 'decisions' && <DecisionsSheet ticket={item.ticket} work={item.workId} onClose={() => setOpen(null)} />}
-      {open === 'sessions' && <Sessions item={item} work={view} jobs={allJobs} onClose={() => setOpen(null)} />}
+      {open === 'sessions' && <Sessions item={item} work={view} jobs={allJobs} openChat={() => (setOpen(null), setFocus((times) => times + 1))} onClose={() => setOpen(null)} />}
       {open === 'draft' && view && <DraftSheet work={view} onClose={() => setOpen(null)} saved={refresh} />}
       {open === 'run' && (
         <Sheet title="Run…" onClose={() => setOpen(null)} actions={<Btn onClick={() => setOpen(null)}>Cancel</Btn>}>

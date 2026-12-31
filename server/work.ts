@@ -638,7 +638,7 @@ const read = (name) => { try { return fs.readFileSync(path.join(dir, name), 'utf
 process.stdout.write('\n@@RESULT@@' + JSON.stringify({ spec: read('spec.md'), plan: read('plan.md'), tasks: read('tasks.md'), split: read('work-split.md') }))
 `
 
-export const REMOTE_SCRIPTS = { worktree: () => WORKTREE_SCRIPT, putFiles: () => PUT_FILES_SCRIPT, getFiles: () => GET_FILES_SCRIPT, readSpec: () => READ_SPEC_SCRIPT, herdr: () => HERDR_SCRIPT, answer: () => ANSWER_SCRIPT }
+export const REMOTE_SCRIPTS = { worktree: () => WORKTREE_SCRIPT, putFiles: () => PUT_FILES_SCRIPT, getFiles: () => GET_FILES_SCRIPT, readSpec: () => READ_SPEC_SCRIPT, herdr: () => HERDR_SCRIPT }
 
 const remoteDir = (id: string, folder: 'files' | 'design') => `~/${REMOTE_WORK}/${id}/${folder}`
 

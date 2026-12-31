@@ -15,6 +15,12 @@ describe('the script that opens a herdr session on a machine', () => {
     expect(prompt).toBeGreaterThan(wait)
     expect(OPEN_SCRIPT).toContain("'worktree', 'remove', '--force', target")
   })
+  it('keeps the session open when Claude asks whether it may trust the folder, with its task for later', () => {
+    const asks = OPEN_SCRIPT.slice(OPEN_SCRIPT.indexOf('const waitsForTrust'), OPEN_SCRIPT.indexOf("'agent', 'start'"))
+    expect(asks).toContain('writeFileSync(words, INPUT.prompt)')
+    expect(OPEN_SCRIPT.indexOf('rmSync(words')).toBeLessThan(OPEN_SCRIPT.indexOf('const waitsForTrust'))
+    expect(OPEN_SCRIPT.match(/if \(!waitsForTrust\(\)\) giveUp/g)).toHaveLength(2)
+  })
   it('starts Claude with the rules of its tier in a settings file outside the worktree', () => {
     expect(OPEN_SCRIPT).toContain("path.join(home, 'pr-review-work', 'policies', INPUT.name + '.json')")
     expect(OPEN_SCRIPT.indexOf('writeFileSync(settings')).toBeLessThan(OPEN_SCRIPT.indexOf("'agent', 'start'"))

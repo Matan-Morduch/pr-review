@@ -59,19 +59,22 @@ describe('the check of a deploy folder', () => {
         id: 'branch',
         name: 'It is on the branch production',
         ok: false,
-        fix: 'It is on main. Run: git -C /home/me/Projects/anchor-deployment checkout production',
+        fix: 'It is on main.',
+        repair: { kind: 'branch', label: 'Go to production' },
       },
     ])
-    expect(failing({ changed: ['values.yaml'] })[0].fix).toBe('Commit or undo these changes in /home/me/Projects/anchor-deployment: values.yaml')
+    expect(failing({ changed: ['values.yaml'] })[0].fix).toBe('These files in /home/me/Projects/anchor-deployment are changed: values.yaml')
+    expect(failing({ changed: ['values.yaml'], branch: 'main' })[0].repair).toBeUndefined()
+    expect(failing({ login: false })[0].task).toContain('~/.zshrc')
     expect(failing({ ahead: 2 })[0].fix).toContain('2 commits in /home/me/Projects/anchor-deployment are not on GitHub')
-    expect(failing({ mono: false })[0].fix).toBe('Clone anchor-g/mono to /home/me/Projects/mono on dev-vm. The app reads it to see what is in production.')
-    expect(failing({ installed: false })[0].fix).toBe('Run: cd /home/me/Projects/anchor-deployment && yarn install')
+    expect(failing({ mono: false })[0].fix).toBe('It is not in /home/me/Projects/mono on dev-vm. The app reads it to see what is in production.')
+    expect(failing({ installed: false })[0].repair).toEqual({ kind: 'install', label: 'Install them' })
     expect(failing({ slack: false })[0].fix).toContain('SLACK_REPORTER_TOKEN')
     expect(
       failing({
         gh: { ok: false, reason: 'gh is not installed on this machine.' },
       })[0].fix,
-    ).toBe('gh is not installed on this machine. Run gh auth login on dev-vm, or set GH_TOKEN in ~/.zshrc there.')
+    ).toBe('gh is not installed on this machine. A deploy on dev-vm reads GitHub with it.')
   })
 
   it('lists every problem at once', () => {

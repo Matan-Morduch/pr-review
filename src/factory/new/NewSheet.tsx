@@ -113,10 +113,10 @@ const MachineLine = ({ machine, onPick }: { machine: string | null; onPick: (id:
 
 export const NewSheet = ({ kind, with: values, onClose }: AskedNew & { onClose: () => void }) => {
   // What you write about one ticket is kept apart, so it does not replace something half-written.
-  const draftKey = values ? `${DRAFT_KEY}:${values.ticket}` : DRAFT_KEY
+  const draftKey = values ? `${DRAFT_KEY}:${values.ticket ?? values.text}` : DRAFT_KEY
   const [draft, setDraft] = useState<NewDraft>(() => {
     const kept = window.localStorage.getItem(draftKey)
-    const stored = kept === null && values ? { ...EMPTY_DRAFT, text: `${values.ticket} ` } : readDraft(kept)
+    const stored = kept === null && values ? { ...EMPTY_DRAFT, text: values.ticket ? `${values.ticket} ` : (values.text ?? '') } : readDraft(kept)
     return { ...stored, ...(kind === true ? {} : { kind }), ...(values?.track === undefined ? {} : { track: values.track }) }
   })
   const [options, setOptions] = useState(() => window.localStorage.getItem(OPTIONS_KEY) === 'open')

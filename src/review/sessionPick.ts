@@ -15,7 +15,7 @@ export const pickSession = ({ worktrees, live }: Seen): SessionPick => {
   if (worktrees.length === 0) return { ask: 'This branch has no folder on the machine yet', fresh: true }
   if (worktrees.length > 1) return { ask: `This branch is in ${worktrees.length} folders on the machine` }
   const [tree] = worktrees
-  if (live?.some((folder) => inside(folder, tree.path))) return { ask: 'Claude is already running in this PR’s folder, maybe in a terminal' }
+  if (live?.some((folder) => inside(folder, tree.path))) return { ask: 'Claude is already running in this PR’s folder, maybe started outside the app' }
   const own = tree.sessions.filter((session) => session.cwd === tree.path)
   if (own.length === 0) return { ask: 'Claude has not worked in this PR’s folder yet', ...(Array.isArray(live) ? { fresh: true as const } : {}) }
   if (own.length > 1) return { ask: `Claude has ${own.length} conversations in this PR’s folder` }

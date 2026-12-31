@@ -17,6 +17,11 @@ const TICKET_IN_NAME = /^([a-z][a-z0-9]*-\d+)/
 
 const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '')
 
+const askedBy = (machine: string, agent: Record<string, unknown>) => {
+  const [terminal] = terminalsOf(machine, [agent])
+  return terminal?.questions[0]?.question ?? terminal?.about
+}
+
 export const herdrAgentRows = (machine: HerdrMachine, agents: readonly Record<string, unknown>[], owners: readonly SessionOwner[]) =>
   agents.flatMap((agent) => {
     const name = text(agent.name)
@@ -31,14 +36,14 @@ export const herdrAgentRows = (machine: HerdrMachine, agents: readonly Record<st
         id: `herdr:${machine.id}:${name}`,
         ticket,
         kind: 'herdr',
-        title: `Claude in the terminal ${name}`,
-        subject: (blocked && terminalsOf(machine.id, [agent])[0]?.questions[0]?.question) || text(agent.terminal_title_stripped) || latest?.owner.title || name,
+        title: `Claude on ${name}`,
+        subject: (blocked && askedBy(machine.id, agent)) || text(agent.terminal_title_stripped) || latest?.owner.title || name,
         state: 'running' as const,
         createdAt: latest?.at ?? '',
         startedAt: latest?.at ?? null,
         finishedAt: null,
         steps: null,
-        activity: blocked ? `Waits for your answer in a terminal on ${machine.name}` : `Working in a terminal on ${machine.name}`,
+        activity: blocked ? `Waits for your answer on ${machine.name}` : `Working on ${machine.name}`,
         summary: '',
         prUrl: null,
         hasSession: false,

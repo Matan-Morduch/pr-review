@@ -18,6 +18,8 @@ import { placeOfRunRow } from './runNames'
 import { searchWith, tried, Trouble, useNow } from './parts'
 import { RunStatusHead } from './RunStatusHead'
 import { StopRun } from './StopRun'
+import { SessionSheet } from '../session/SessionSheet'
+import { useMachines } from '../../lib/machines'
 import { DevtestDetails } from './DevtestDetails'
 
 interface RunAnswer {
@@ -32,7 +34,29 @@ interface RunAnswer {
   devtest: { result: Record<string, unknown> | null; answer: string } | null
 }
 
-export const RunSheet = ({ id, onChange, onClose }: { id: string; onChange: () => unknown; onClose?: () => void }) => {
+// Claude in a session of its own on a machine has no run of the app behind it: its sheet reads the conversation itself.
+export const RunSheet = (props: { id: string; onChange: () => unknown; onClose?: () => void }) => (placeOfRun(props.id).type === 'herdr' ? <OwnSession {...props} /> : <AppRun {...props} />)
+
+const OwnSession = ({ id, onChange, onClose }: { id: string; onChange: () => unknown; onClose?: () => void }) => {
+  const place = placeOfRun(id)
+  const { machines } = useMachines()
+  const { data } = useResource<{ runs: RunRow[] }>('/activity', 10_000)
+  if (place.type !== 'herdr') return null
+  const run = data?.runs.find((candidate) => candidate.id === id)
+  return (
+    <SessionSheet
+      title={run?.on || place.name}
+      machine={place.machine}
+      machineName={machines.find((machine) => machine.id === place.machine)?.name ?? place.machine}
+      name={place.name}
+      others={run && !run.href.startsWith('?agents') && <LinkBtn href={run.href}>Open its page</LinkBtn>}
+      onChange={onChange}
+      onClose={onClose ?? (() => openPage(searchWith({ run: null })))}
+    />
+  )
+}
+
+const AppRun = ({ id, onChange, onClose }: { id: string; onChange: () => unknown; onClose?: () => void }) => {
   const now = useNow(1000)
   const places = usePlaces()
   const { data, error, reload } = useResource<RunAnswer>(`/activity/run?${new URLSearchParams({ id })}`, 3000)

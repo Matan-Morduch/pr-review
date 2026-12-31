@@ -10,9 +10,12 @@ const state = readJson('herdr.json', {})
 const agents = (state[host] ??= [])
 const save = () => writeFileSync(path.join(root, 'herdr.json'), JSON.stringify(state, null, 1))
 const [area, action, name] = args
+// The screen of a Claude that asks for something its log does not hold: `asks` is { text, choices, marked }.
+const screenOf = ({ asks }) => (asks ? [`❯ `, '─'.repeat(60), ...asks.text.split('\n').map((line) => ` ${line}`), ...asks.choices.map((choice, at) => ` ${at === (asks.marked ?? 0) ? '❯' : ' '} ${at + 1}. ${choice}`), '', ' Esc to cancel'].join('\n') : '')
 
 if (area === 'status') console.log('status: running')
 else if (area === 'agent' && action === 'list') answer({ agents })
+else if (area === 'agent' && action === 'read') console.log(screenOf(agents.find((agent) => agent.name === name) ?? {}))
 else if (area === 'pane' && action === 'list') answer({ panes: [{ pane_id: `p-${option('--workspace') ?? '1'}`, workspace_id: option('--workspace') ?? '1' }] })
 else if (area === 'pane' && action === 'read') console.log(agents.find((agent) => agent.pane_id === name)?.screen ?? 'auto mode on')
 else if (area === 'pane' && action === 'process-info') answer({ process_info: { shell_pid: 1, foreground_processes: [] } })
@@ -29,7 +32,16 @@ else {
     answer({ agent: { name } })
   } else if (area === 'agent' && (action === 'send-keys' || action === 'prompt')) {
     const agent = agents.find((entry) => entry.name === name)
-    if (agent) agent.agent_status = action === 'prompt' ? 'working' : 'idle'
+    if (agent) {
+      for (const key of action === 'send-keys' ? args.slice(3) : []) {
+        if (key === 'down' || key === 'up') agent.asks.marked = (agent.asks.marked ?? 0) + (key === 'down' ? 1 : -1)
+        else {
+          agent.agent_status = key === 'enter' ? 'working' : 'idle'
+          delete agent.asks
+        }
+      }
+      if (action === 'prompt') agent.agent_status = 'working'
+    }
     save()
     answer({})
   } else answer({})

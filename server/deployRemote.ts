@@ -180,7 +180,7 @@ const main = () => {
   if (!fs.existsSync(path.join(dir, '.git'))) return refuse('The folder ' + dir + ' is not a copy of anchor-deployment.')
   if (!takeLock()) return refuse('Another check or deploy is running on this machine. Try again when it is done.')
   const byHand = lifecycleByHand()
-  if (byHand !== null) return refuse('Somebody runs a deploy command in a terminal on this machine (process ' + byHand + '). Wait until it is done.')
+  if (byHand !== null) return refuse('Somebody runs a deploy command by hand on this machine (process ' + byHand + '). Wait until it is done.')
   const before = stateOf()
   if (before.branch !== 'production') return refuse('anchor-deployment is on ' + (before.branch || 'no branch') + ', not on the branch production.')
   if (before.changed === null) return refuse('git status failed in ' + dir + '.')
@@ -197,7 +197,7 @@ const main = () => {
   delete env.SLACK_REPORTER_TOKEN
   const login = INPUT.shell === 'login-zsh' ? loginEnv() : null
   if (INPUT.shell === 'login-zsh') {
-    if (!login || !login.PATH) return refuse('The settings of the terminal (~/.zshrc) could not be read on this machine.')
+    if (!login || !login.PATH) return refuse('The settings in ~/.zshrc could not be read on this machine.')
     env.PATH = login.PATH
   }
   const slackToken = login ? login.SLACK_REPORTER_TOKEN : 'made-up-token'

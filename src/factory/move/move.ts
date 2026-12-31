@@ -58,7 +58,7 @@ export const staysBehind = (plan: Pick<MovePlan, 'from' | 'parts' | 'sessions'>)
   return [
     plan.parts.length === 0 ? '' : `Everything that was not pushed to GitHub. Claude does it again on the new machine. If you want to keep it, wait until ${name} is back.`,
     'The conversations with Claude. Claude starts a new one and reads the code and your requests again.',
-    plan.sessions.length > 0 ? `The terminal${s(plan.sessions.length)} where Claude builds ${plan.sessions.join(', ')}. Only what was pushed moves; ask Claude to go on with it.` : '',
+    plan.sessions.length > 0 ? `The conversation${s(plan.sessions.length)} where Claude builds ${plan.sessions.join(', ')}. Only what was pushed moves; ask Claude to go on with it.` : '',
     `Nothing is deleted on ${name}. When it answers again, the app stops Claude there, so that two never work on one branch.`,
   ].filter(Boolean)
 }

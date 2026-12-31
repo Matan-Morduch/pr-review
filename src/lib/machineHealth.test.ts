@@ -16,8 +16,8 @@ describe('why an ssh check failed', () => {
 
 describe('a pending reboot for updates', () => {
   it('names the packages, up to three', () => {
-    expect(rebootNotice('homebox', true, true, ['linux-image-6.8.0-90-generic', 'libc6', 'openssh-server', 'systemd'])).toBe('homebox needs a reboot to finish installing updates (linux-image-6.8.0-90-generic, libc6, openssh-server and 1 more). The nightly reboot at 04:30 UTC does it, or reboot it yourself.')
-    expect(rebootNotice('homebox', true, true, [])).toBe('homebox needs a reboot to finish installing updates. The nightly reboot at 04:30 UTC does it, or reboot it yourself.')
+    expect(rebootNotice('homebox', true, true, ['linux-image-6.8.0-90-generic', 'libc6', 'openssh-server', 'systemd'])).toBe('homebox needs a reboot to finish installing updates (linux-image-6.8.0-90-generic, libc6, openssh-server and 1 more). The nightly reboot at 04:30 UTC does it.')
+    expect(rebootNotice('homebox', true, true, [])).toBe('homebox needs a reboot to finish installing updates. The nightly reboot at 04:30 UTC does it.')
     expect(rebootNotice('dev-vm', false, true, [])).toBe('dev-vm needs a reboot to finish installing updates. Reboot it when nothing runs there.')
     expect(rebootNotice('homebox', true, false, ['libc6'])).toBeNull()
   })
