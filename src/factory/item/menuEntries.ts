@@ -8,7 +8,7 @@ export interface MenuEntry {
 }
 
 // In this order. Fix it now and End the hold can be missing from the Next line, and work stands still without them.
-const ON_TOP = ['fix', 'end-hold', 'run', 'docs', 'history', 'rename', 'pin', 'close']
+const ON_TOP = ['fix', 'end-hold', 'run', 'decisions', 'docs', 'history', 'rename', 'pin', 'close']
 const FITS = 8
 
 // What the ⋯ menu shows at once, and what waits behind More.

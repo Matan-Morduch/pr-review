@@ -184,7 +184,7 @@ export const Chat = ({ chat, ticket, work, jobs, wide, setWide, reload, focus, r
       </header>
       {health?.full && canRefresh && (
         <div className="sf-chat-note">
-          <span>Claude’s memory is {health.percent}% full.</span>
+          <span>Claude’s memory is {health.percent}% full. A new conversation gets your decisions, the notes, the spec and the stack.</span>
           <Btn onClick={() => guarded(() => startFreshLead(chat.work ?? ''))}>Start a new conversation</Btn>
         </div>
       )}

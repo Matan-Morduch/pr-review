@@ -490,10 +490,11 @@ export const FEATURE_NOTES =
 
 export const withFeatureNotes = (step: string, prompt: string): string => (['plan', 'split', 'launch'].includes(step) ? `${prompt}\n\n${FEATURE_NOTES}` : prompt)
 
-export const takeoverPrompt = (ticket: string | null, specDir: string | null): string =>
+export const takeoverPrompt = (ticket: string | null, specDir: string | null, decided = ''): string =>
   [
     `You are taking over as the lead of ${ticket ?? 'this ticket'} from an earlier Claude session whose conversation grew too long. That session wrote the spec and built the stack; you start fresh in the same worktree.`,
     `Before anything else, read ${specDir ? `${specDir}/` : 'the spec folder\'s '}feature-notes.md, then spec.md, plan.md, tasks.md and work-split.md next to it. Then look at the stack: git log --oneline of each slice branch, and the open pull requests of ${ticket ?? 'the ticket'} (gh pr list --search).`,
     'feature-notes.md holds the rulings made along the way: where it and the spec differ, the notes win. If the notes are missing or thin, say so in your answer and rebuild them from the pull requests, tasks.md and git log before you change anything.',
+    ...(decided ? [decided] : []),
     'Then answer the message below.',
   ].join('\n')

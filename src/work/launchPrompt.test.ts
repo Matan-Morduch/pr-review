@@ -73,5 +73,12 @@ describe('feature notes', () => {
     const text = takeoverPrompt('ANCR-5737', 'go/specs/042-adhoc-return')
     expect(text).toContain('read go/specs/042-adhoc-return/feature-notes.md, then spec.md')
     expect(text).toContain('where it and the spec differ, the notes win')
+    expect(text).not.toContain('decided so far')
+  })
+
+  it('a fresh lead gets what was decided, before the message', () => {
+    const text = takeoverPrompt('ANCR-5737', 'go/specs/042-adhoc-return', 'What was decided so far:\n- Round down.')
+    expect(text.indexOf('- Round down.')).toBeGreaterThan(text.indexOf('feature-notes.md'))
+    expect(text.indexOf('- Round down.')).toBeLessThan(text.indexOf('Then answer the message below.'))
   })
 })

@@ -16,7 +16,7 @@ import { stackPrs, updatePlan } from '../itemFeature'
 import { FoldRow } from '../ui/FoldRow'
 import { NamedTicket } from '../ui/ProjectPath'
 import { useKept } from './store'
-import { foldStack } from './stackFold'
+import { foldStack, isStackOpen, keptStackOpen } from './stackFold'
 
 const nameOf = (row: StackRow) => [row.label, row.number === null ? '' : `#${row.number}`].filter(Boolean).join(' ')
 
@@ -247,10 +247,10 @@ export const Stack = ({ item, act, updating, setUpdating }: { item: ItemDetail; 
   if (item.rows.length === 0) return null
   const prs = item.rows.filter((row) => row.kind === 'pr').length
   const fold = foldStack(item.rows)
-  const isFolded = prs > 0 && fold.summary !== null && stackOpen !== 'yes'
+  const isFolded = prs > 0 && fold.summary !== null && !isStackOpen(stackOpen, fold.merged.length)
   const rows = isFolded ? fold.open : shownRows(item.rows, on)
   const depths = depthsOf(rows)
-  const foldRow = fold.summary !== null && prs > 0 && <FoldRow tone="done" title={fold.summary} end={<Pill tone="done">Merged</Pill>} label={`${fold.summary}: ${isFolded ? 'show' : 'hide'} every PR`} open={!isFolded} onToggle={() => setStackOpen(isFolded ? 'yes' : '')} />
+  const foldRow = fold.summary !== null && prs > 0 && <FoldRow tone="done" title={fold.summary} end={<Pill tone="done">Merged</Pill>} label={`${fold.summary}: ${isFolded ? 'show' : 'hide'} every PR`} open={!isFolded} onToggle={() => setStackOpen(isFolded ? keptStackOpen(fold.merged.length) : '')} />
   const names = (ids: string[]) => ids.map((id) => item.rows.find((row) => row.id === id)).filter((row): row is StackRow => row !== undefined)
   const ticketOf = (row: StackRow) => row.tickets.find((id) => id !== item.ticket && item.tickets.some((ticket) => ticket.id === id)) ?? null
   const mergedIn = (ticket: string | null) => rows.every((row) => ticketOf(row) !== ticket || row.status === 'merged')

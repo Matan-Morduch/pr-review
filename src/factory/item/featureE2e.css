@@ -8,3 +8,5 @@
 .sf-e2e-not-ready { color: var(--red); }
 .sf-e2e-ci a { font-variant-numeric: tabular-nums; }
 .sf-e2e-failed { color: var(--red); }
+.sf-item-main .sf-card.sf-e2e-line { flex-flow: row wrap; align-items: center; justify-content: space-between; }
+.sf-e2e-line h3 { flex: 1 1 0; min-width: 0; margin: 0; }

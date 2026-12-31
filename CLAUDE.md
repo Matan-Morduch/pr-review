@@ -74,7 +74,7 @@ A project is the parent ticket; a sub-ticket never looks like a project. A ticke
    - full screen on or off, per browser tab (`pr-review.full-screen` in `sessionStorage`)
    - width of the comment and question boxes in full screen (`pr-review.comment-width`)
    - context lines hidden by hand, per PR and file (`pr-review.hidden-context`)
-   - the half-written message to Claude on a project, per project (`pr-review.orchestrator-drafts`); the conversation itself (server, `data/orchestrators.json`)
+   - the half-written message to Claude on a project, per project (`pr-review.orchestrator-drafts`); the conversation itself, and how many messages ago it got the full rules (`rules`) (server, `data/orchestrators.json`)
    - a project's settings, bug tickets seen, rollouts, jobs and activity (server, `data/automation.json`, `data/jobs.json`)
    - whether "2 more" of the strip on a PR page is open, per browser tab (`pr-review.strip-open` in `sessionStorage`)
    - PRs where the builder-files notice was dismissed (`pr-review.skip-dismissed`); the skip rules themselves and the PRs they were applied to (server, `data/skip-review.json`)
@@ -94,7 +94,7 @@ A project is the parent ticket; a sub-ticket never looks like a project. A ticke
    - the flows opened on Settings › How to use (`pr-review.how-to-use-open`)
    - the message of the deploy sheet (`pr-review.deploy-message`); the typed confirmation and `--force` are never kept, on purpose
    - the machine and folder chosen in the Deploy setup until its check passes (`pr-review.deploy-setup`); the setup itself (server, `data/deploy.json`)
-   - the sidebar of the places hidden or shown (`pr-review.side-hidden`), its width (`pr-review.width.side`), the projects opened or closed in it, unfolded merged PRs and Show all (`pr-review.side-projects`; `pr-review.pinned-open` is read once), its filter (`pr-review.side-filter` in `sessionStorage`); filters, notes and half-written texts of an item page (`pr-review.item-view`)
+   - the sidebar of the places hidden or shown (`pr-review.side-hidden`), its width (`pr-review.width.side`), the projects opened or closed in it, unfolded merged PRs and Show all (`pr-review.side-projects`; `pr-review.pinned-open` is read once), its filter (`pr-review.side-filter` in `sessionStorage`); filters, notes, half-written texts and what you folded or opened on an item page (`pr-review.item-view`)
    - collapsed side panel, text sizes, the parts of Settings opened with Show (this browser, `pr-review.settings-more`); shortcuts, click keys and what folds in a review (server, `data/settings.json`, with a copy of the shortcuts in `pr-review.settings`); archived projects (server, `data/archived-projects.json`); the Slack channels watched for alerts and escalations (server, `data/alert-channels.json`)
 3. New navigation or working state (a new kind of history, a selection, a filter, an open panel, a half-written text) gets the same treatment in the change that adds it.
 4. Known gaps, fix when touching them: the edit box of an existing comment, undo stack of viewed marks, scroll position per tab, the transcript cache of the console.

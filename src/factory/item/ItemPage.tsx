@@ -57,6 +57,7 @@ import { MoveSheet, PlaceCard } from './PlaceAsk'
 import { askedByNext, questionCards } from './openQuestion'
 import { PartSheet, partName } from './PartSheet'
 import { Request } from './Request'
+import { DecisionsSheet } from './DecisionsSheet'
 import { Sessions } from './Sessions'
 import { Stack } from './Stack'
 import { Waits } from './Waits'
@@ -115,7 +116,7 @@ const Track = ({ steps }: { steps: TrackStep[] }) => (
   </ol>
 )
 
-type Open = 'part' | 'release' | 'close' | 'skip-check' | 'demo-check' | 'run' | 'wait' | 'hold' | 'ticket' | 'rename' | 'rename-ticket' | 'hand-over' | 'not-a-bug' | 'draft' | 'revert' | 'sessions' | 'move' | 'docs' | 'docs-link' | null
+type Open = 'part' | 'decisions' | 'release' | 'close' | 'skip-check' | 'demo-check' | 'run' | 'wait' | 'hold' | 'ticket' | 'rename' | 'rename-ticket' | 'hand-over' | 'not-a-bug' | 'draft' | 'revert' | 'sessions' | 'move' | 'docs' | 'docs-link' | null
 
 const Ask = ({ item, title, note, label, placeholder, initial = '', go, onClose, optional = false }: { item: string; title: string; note: ReactNode; label?: string; placeholder?: string; initial?: string; go: { label: string; run: (text: string) => Promise<unknown> }; onClose: () => void; optional?: boolean }) => {
   const [text, setText] = useState(() => readKept(item, `ask:${title}`) || initial)
@@ -405,8 +406,9 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
     chat?.via === 'lead' && {
       id: 'fresh',
       label: 'Start a new conversation',
-      run: () => run(() => startFreshLead(item.workId ?? '')).then((isDone) => isDone && showToast('Claude starts a new conversation with your next message. It reads the notes, the spec and the stack first.')),
+      run: () => run(() => startFreshLead(item.workId ?? '')).then((isDone) => isDone && showToast('Claude starts a new conversation with your next message. It gets your decisions, and reads the notes, the spec and the stack first.')),
     },
+    item.kind === 'feature' && { id: 'decisions', label: 'Decisions', run: () => setOpen('decisions') },
     { id: 'sessions', label: 'Conversations', run: () => setOpen('sessions') },
     hasDocs(item.ticket, view ?? null) && { id: 'docs', label: 'Docs…', run: () => setOpen('docs') },
     { id: 'history', label: `History (${timeline.length})`, href: historyLink(item.id) },
@@ -606,6 +608,7 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
       {open === 'release' && owner && <ReleaseSheet item={item} project={owner} jobs={allJobs} onClose={() => setOpen(null)} onDone={refresh} />}
       {open === 'move' && <MoveSheet work={item} done={refresh} onClose={() => setOpen(null)} />}
       {(open === 'docs' || open === 'docs-link') && <DocsSheet ticket={item.ticket} work={view ?? null} act={run} focusLink={open === 'docs-link'} onClose={() => setOpen(null)} />}
+      {open === 'decisions' && <DecisionsSheet ticket={item.ticket} work={item.workId} onClose={() => setOpen(null)} />}
       {open === 'sessions' && <Sessions item={item} work={view} jobs={allJobs} onClose={() => setOpen(null)} />}
       {open === 'draft' && view && <DraftSheet work={view} onClose={() => setOpen(null)} saved={refresh} />}
       {open === 'run' && (

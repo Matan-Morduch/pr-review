@@ -4,7 +4,7 @@ import { bugSubject, isTestRepo, mediaUrl } from '../../hub/devtest'
 import type { JobRequest } from '../../hub/jobs'
 import { E2E_REPO, type E2eBug, type E2eCase, e2eBugTicket, e2eBugView, type E2eBugView, type E2eFix, e2eFixRequest, e2eFlowOf, e2eMachineNeed, e2ePrOf, type E2eReadiness, e2eStartInput, e2eStartNeeds, type E2eStartNeeds, type E2eTarget, e2eTargetOf, isE2eKind, parseE2eRun, parseE2eShip, prNumberOf, type TestidAsk, type Verdict } from '../../hub/featureE2e'
 import type { Rollout, BugTicket } from '../../hub/automation'
-import { e2eHeadline, type E2eProgress, e2eProgressOf, withoutE2eTag } from '../../hub/e2eProgress'
+import { e2eHeadline, type E2eProgress, e2eProgressOf, e2eSettled, withoutE2eTag } from '../../hub/e2eProgress'
 import { MarkdownDoc } from '../../components/Markdown'
 import { openRun } from '../activity/openRun'
 import { StopRun } from '../activity/StopRun'
@@ -141,8 +141,10 @@ const answeredOf = (item: string, questions: readonly string[]) => questions.map
 
 const answersOf = (answered: ReturnType<typeof answeredOf>) => answered.map(([question, answer], at) => `${at + 1}. ${question}\n   ${answer}`).join('\n')
 
+const isAsked = (job: JobView, index: number) => Array.isArray(job.result?.requested) && job.result.requested.includes(index)
+
 const Testid = ({ ask: request, index, job, act }: { ask: TestidAsk; index: number; job: JobView; act: Act }) => {
-  const requested = Array.isArray(job.result?.requested) && job.result.requested.includes(index)
+  const requested = isAsked(job, index)
   return (
     <Row
       title={`${request.element}${request.surface ? ` · ${request.surface}` : ''}`}
@@ -362,6 +364,7 @@ const GateB = ({ project, job, jobs, merged, rollouts, tracked, act }: { project
   const keep = `job:${job.id}`
   const questions = [...new Set([...(run?.plan?.questions ?? []), ...(run?.questions ?? [])])]
   const [, setAnswers] = useState(0)
+  const [kept, setKept] = useKept(keep, 'e2e-open', '')
   if (!run) return null
   const testids = run.plan?.testids ?? []
   const answered = answeredOf(keep, questions)
@@ -376,13 +379,42 @@ const GateB = ({ project, job, jobs, merged, rollouts, tracked, act }: { project
   const stages = bugs.map(({ progress }) => progress.stage)
   const canFix = bugs.some(({ view, progress }) => progress.stage === 'open' && (view.state !== 'filed' || view.fix.state === 'none' || view.fix.state === 'failed'))
   const isEarly = stages.some((stage) => stage === 'open' || stage === 'fixing' || stage === 'merged')
+  const unasked = testids.filter((testid, index) => testid.pr && !isAsked(job, index))
+  const isSettled = e2eSettled({ run, bugs, asks: questions.length + unasked.length, stopped: Boolean(job.seen) })
+  const finish = (
+    <Btn look={isEarly ? undefined : 'primary'} title={`The last step: ${draft ? '' : 'a draft PR, '}a CI file to run the tests again later, and a comment on ${project}. You choose which. It does not fix bugs.`} onClick={() => setShipping(true)}>
+      {draft ? 'Finish…' : 'Send out…'}
+    </Btn>
+  )
+  const shipSheet = shipping && <ShipSheet project={project} job={job} act={act} onClose={() => setShipping(false)} />
+  if (isSettled && kept !== 'yes')
+    return (
+      <section className="sf-card sf-e2e sf-e2e-line" aria-label="The results of the end-to-end tests">
+        <h3>End-to-end tests: {e2eHeadline(run, stages)}</h3>
+        <div className="sf-card-actions">
+          {draft && <DraftLink url={draft} />}
+          <Btn look="ghost" title="Show the test cases, the bugs and the plan" onClick={() => setKept('yes')}>
+            Show
+          </Btn>
+          {finish}
+        </div>
+        {shipSheet}
+      </section>
+    )
   return (
     <section className="sf-card sf-e2e" aria-label="The results of the end-to-end tests">
       <div className="sf-section-head">
         <h3>
           End-to-end tests: {e2eHeadline(run, stages)}
         </h3>
-        <span className="sf-muted">{took(job)}</span>
+        <div className="sf-right">
+          <span className="sf-muted">{took(job)}</span>
+          {isSettled && (
+            <Btn look="ghost" onClick={() => setKept('')}>
+              Hide
+            </Btn>
+          )}
+        </div>
       </div>
       <div className="sf-e2e-ci">
         {run.ciUrl ? (
@@ -442,12 +474,10 @@ const GateB = ({ project, job, jobs, merged, rollouts, tracked, act }: { project
           </Btn>
         )}
         {!job.seen && <Btn look="ghost" title={`Nothing else happens. The tests stay ${draft ? `in draft PR #${prNumberOf(draft)}` : `on the branch ${branch}`}, and you can go on later.`} onClick={() => act(() => call('/agents/seen', { id: job.id }))}>Stop here</Btn>}
-        <Btn look={isEarly ? undefined : 'primary'} title={`The last step: ${draft ? '' : 'a draft PR, '}a CI file to run the tests again later, and a comment on ${project}. You choose which. It does not fix bugs.`} onClick={() => setShipping(true)}>
-          {draft ? 'Finish…' : 'Send out…'}
-        </Btn>
+        {finish}
       </div>
       {reading && <PlanSheet job={job} onClose={() => setReading(false)} />}
-      {shipping && <ShipSheet project={project} job={job} act={act} onClose={() => setShipping(false)} />}
+      {shipSheet}
     </section>
   )
 }
