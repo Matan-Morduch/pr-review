@@ -5,10 +5,14 @@ import { terminalsNow } from './herdrAgents.ts'
 import { shownHub } from './hub.ts'
 import { allJobs } from './jobs.ts'
 import { allMachines, machineIdOfPr, placements } from './machines.ts'
+import { readPriorities } from './priorities.ts'
 import { DATA_DIR, readJson } from './store.ts'
 import { listWork } from './work.ts'
 import { knownSessions, type SessionSources } from '../src/factory/activity/knownSessions.ts'
-import { type ClaudeProcess, matchSessions, type SessionRow, withSheets } from '../src/factory/activity/machineSessions.ts'
+import { matchSessions, type SessionRow, withSheets } from '../src/factory/activity/machineSessions.ts'
+import { placesOf } from '../src/factory/projectOf.ts'
+import { cpuByProject, type MachineCpu, projectFinder } from '../src/hub/cpuShare.ts'
+import type { MachineLoad } from '../src/hub/machinePick.ts'
 import { shortPrTitle } from '../src/lib/prTitle.ts'
 
 const REPO = process.env.PR_REVIEW_DEFAULT_REPO ?? 'anchor-g/mono'
@@ -44,8 +48,9 @@ const prTargets = async (): Promise<Target[]> => {
   return found.filter((target): target is Target => target !== null)
 }
 
-const sources = async (): Promise<SessionSources> => {
-  const [found, stored, machines, hub, { items }, jobs, leads] = await Promise.all([
+// What the app knows of its own sessions, and which project each piece of it belongs to.
+export const knownNow = async () => {
+  const [found, stored, machines, hub, { items }, jobs, leads, priorities] = await Promise.all([
     prTargets(),
     placements(),
     allMachines(),
@@ -53,9 +58,10 @@ const sources = async (): Promise<SessionSources> => {
     listWork(true),
     allJobs(),
     readJson(path.join(DATA_DIR, 'orchestrators.json')).then((all) => (all ?? {}) as Record<string, { sessionId?: unknown }>),
+    readPriorities(),
   ])
   const prs = new Map(hub.projects.flatMap((project) => project.prs.map((pr) => [`${pr.repo}#${pr.number}`.toLowerCase(), { title: shortPrTitle(pr.title), ticket: project.ticket }] as const)))
-  return {
+  const sources: SessionSources = {
     runs: activeRuns().map((run) => ({ key: run.key, kind: run.kind, sessionId: currentRun(run.key)?.sessionId ?? null })),
     work: items,
     teamMachine: machines.find((machine) => machine.account === 'team')?.id ?? null,
@@ -68,14 +74,24 @@ const sources = async (): Promise<SessionSources> => {
     }),
     workRepo: REPO,
   }
+  const places = placesOf(hub.projects)
+  return {
+    known: knownSessions(sources),
+    repos: [...new Set([REPO, ...sources.prs.map((pr) => pr.repo)])],
+    projectOf: projectFinder(places, items, priorities),
+    tickets: hub.projects.flatMap((project) => project.tickets.map((ticket) => ticket.id)),
+  }
 }
 
-// Each machine's Claude sessions, with the page of the ones the app knows.
-export const sessionsByMachine = async (loads: readonly { id: string; claude?: ClaudeProcess[] }[]): Promise<Map<string, SessionRow[]>> => {
-  if (!loads.some((load) => (load.claude ?? []).length > 0)) return new Map()
-  const found = await sources()
-  const known = knownSessions(found)
-  const repos = [...new Set([REPO, ...found.prs.map((pr) => pr.repo)])]
+export interface MachineSessions {
+  rows: SessionRow[]
+  cpu: MachineCpu | null
+}
+
+// Each machine's Claude sessions, with the page of the ones the app knows, and what each project uses of its CPU.
+export const sessionsByMachine = async (loads: readonly Pick<MachineLoad, 'id' | 'claude' | 'cpuUse' | 'cpuUsed'>[]): Promise<Map<string, MachineSessions>> => {
+  if (!loads.some((load) => (load.claude ?? []).length > 0 || load.cpuUse)) return new Map()
+  const { known, repos, projectOf } = await knownNow()
   const terminals = terminalsNow()?.terminals ?? []
-  return new Map(loads.map((load) => [load.id, withSheets(matchSessions(load.claude ?? [], known, load.id, repos), load.id, terminals)]))
+  return new Map(loads.map((load) => [load.id, { rows: withSheets(matchSessions(load.claude ?? [], known, load.id, repos), load.id, terminals), cpu: cpuByProject(load, known, load.id, repos, projectOf) }]))
 }

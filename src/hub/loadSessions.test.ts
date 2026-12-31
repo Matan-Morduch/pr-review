@@ -50,6 +50,19 @@ describe('the load script lists the Claude sessions of a machine', () => {
     expect(JSON.stringify(load)).not.toMatch(/secret/i)
   })
 
+  it('measures what each session and all it started use of the CPU right now', () => {
+    const load = loadOf((home) => {
+      session(home, 900031, { sessionId: ID, cwd: path.join(home, 'notes') })
+      processes(home, [{ pid: 900032, ppid: 900031, args: 'node jest', cpu: 200 }, { pid: 900033, ppid: 900032, args: 'node worker', cpu: 200 }, { pid: 900034, args: 'node vite.js', cpu: 100 }])
+    })
+    const [used] = load.cpuUse?.claude ?? []
+    expect(used.pid).toBe(900031)
+    // Four of the eight processors of a made-up machine.
+    expect(used.use).toBeGreaterThan(0.3)
+    expect(used.use).toBeLessThan(0.7)
+    expect(load.cpuUse).toMatchObject({ others: [], groups: [], mac: false })
+  })
+
   it('leaves a session in Desktop or Documents alone on this Mac, where macOS would ask the person first', () => {
     const inDesktop = (home: string) => {
       const folder = path.join(home, 'Desktop', 'other')

@@ -94,6 +94,7 @@ export const tunnelPlist = ({ places, ssh, host, port, searchPath }) =>
 const quoted = (text) => `"${String(text).replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/%/g, '%%')}"`
 
 // KillMode=process: a run of Claude goes on while the app restarts, and the app follows it again afterwards.
+// CPUWeight: above the group of a project with priority High (1000, src/hub/cpuShare.ts), so the page answers while every project is busy.
 export const appUnit = ({ places, node, ...rest }) => `[Unit]
 Description=Software Factory
 StartLimitIntervalSec=0
@@ -105,6 +106,7 @@ ExecStart=${appProgram(node, places).map((word) => quoted(word).replace(/\$/g, '
 Restart=always
 RestartSec=5
 KillMode=process
+CPUWeight=10000
 TimeoutStopSec=10
 
 [Install]

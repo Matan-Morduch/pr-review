@@ -1,15 +1,15 @@
 import { placesOf } from '../src/factory/projectOf.ts'
 import { freeSlots, startableSlices } from '../src/factory/itemWork.ts'
 import { fits, type MachineLoad } from '../src/hub/machinePick.ts'
-import { type Priority, priorityOf } from '../src/hub/priority.ts'
+import { placeInLine, type Priority, priorityOf } from '../src/hub/priority.ts'
 import { type NamedMachine, type OpenedSession, openPlaced, type SessionRequest, sessionsNotice, waitingNotice } from '../src/work/sessions.ts'
 import { decideWaiting, holdOf, homeOf, type Waiter, type WaitingSession, type WaitReason, waitText } from '../src/work/waiting.ts'
 import { titleOf, type WorkItem } from '../src/work/work.ts'
-import { isPaused, levelOfBuild, trackedTickets } from './autopilot.ts'
+import { isPaused, levelOfBuild } from './autopilot.ts'
 import { shownHub } from './hub.ts'
 import { allMachines, machineLoads } from './machines.ts'
 import { readPriorities } from './priorities.ts'
-import { archivedProjects } from './projectSettings.ts'
+import { goneTickets } from './projectSettings.ts'
 import { openOn } from './sessions.ts'
 import { HttpError } from './store.ts'
 import { change, copyBoards, goOnWithout, listWork, setSessionLine } from './work.ts'
@@ -232,15 +232,11 @@ export const createWaiting = (deps: WaitingDeps) => {
 
 // The project of a piece of work, as every page names it, with its place in the line.
 export const inLineFacts = async (): Promise<(item: WorkItem) => InLineFacts> => {
-  const [priorities, hub, archived, tracked] = await Promise.all([readPriorities(), shownHub().catch(() => ({ projects: [] })), archivedProjects(), trackedTickets()])
+  const [priorities, hub, gone] = await Promise.all([readPriorities(), shownHub().catch(() => ({ projects: [] })), goneTickets()])
   const places = placesOf(hub.projects)
-  const gone = new Set(archived.flatMap((project) => [project.ticket, ...(project.tickets ?? [])]).filter((ticket) => !tracked.has(ticket)))
   return (item) => {
-    const own = item.ticket ?? item.project
-    const project = own ? places.of(own, item.project ?? null).project : null
-    // A sub-ticket you gave a priority of its own keeps it.
-    const level = priorityOf(priorities, item.ticket && priorities[item.ticket] ? item.ticket : project?.id)
-    return { level, project: project?.name || titleOf(item), closed: item.archived || [item.ticket, project?.id].some((ticket) => ticket != null && gone.has(ticket)) }
+    const { project, holder } = placeInLine(places, priorities, item)
+    return { level: priorityOf(priorities, holder), project: project?.name || titleOf(item), closed: item.archived || [item.ticket, project?.id].some((ticket) => ticket != null && gone.has(ticket)) }
   }
 }
 

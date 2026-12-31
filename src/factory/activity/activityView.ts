@@ -3,6 +3,7 @@ import type { EventRow } from '../events'
 import type { Measures } from '../measures'
 import { missedText, missedTimers } from '../watchdog'
 import { vpnHint } from '../../hub/vpn'
+import type { MachineCpu } from '../../hub/cpuShare'
 import type { SessionRow } from './machineSessions'
 
 export type RunState = 'running' | 'queued' | 'done' | 'failed' | 'stopped'
@@ -268,6 +269,8 @@ export interface MachineRow {
   sessions: number
   // Each Claude session there, matched to the app's records; missing while the machine was not asked yet.
   claude?: SessionRow[]
+  // What each project uses of the CPU there; null while that is not known.
+  cpuNow?: MachineCpu | null
   forInvestigations: boolean
   // Open features and items whose files are there.
   waits: string[]
