@@ -5,6 +5,8 @@ import { automationState, saveAutomationSettings } from './automation.ts'
 import { projectAreas, tagProjectArea } from './desk.ts'
 import { loadHub, readProjects, removeProject, restoreProject, shownHub } from './hub.ts'
 import { listMachines, setProjectMachine } from './machines.ts'
+import { readPriorities, savePriority } from './priorities.ts'
+import { priorityOf } from '../src/hub/priority.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
 
 const FILE = path.join(DATA_DIR, 'archived-projects.json')
@@ -38,12 +40,12 @@ const requireProject = (value: unknown): string => {
 }
 
 export const projectSettings = async (): Promise<ProjectsView> => {
-  const [hub, machines, areas, archived, stored] = await Promise.all([shownHub(), listMachines(null), projectAreas(), readArchived(), readProjects()])
+  const [hub, machines, areas, archived, stored, priorities] = await Promise.all([shownHub(), listMachines(null), projectAreas(), readArchived(), readProjects(), readPriorities()])
   const projects = await Promise.all(
     stored.projects.map(async ({ ticket }): Promise<ProjectRow> => {
       const { settings } = await automationState(ticket)
       const known = hub.projects.find((project) => project.ticket === ticket)
-      return { ticket, title: known?.title ?? '', machine: machines.projects[ticket] ?? null, slackChannel: settings.slackChannel, readChannels: settings.readChannels, fullstack: settings.fullstack, area: areas[ticket] ?? null }
+      return { ticket, title: known?.title ?? '', machine: machines.projects[ticket] ?? null, slackChannel: settings.slackChannel, readChannels: settings.readChannels, fullstack: settings.fullstack, area: areas[ticket] ?? null, priority: priorityOf(priorities, ticket) }
     }),
   )
   const here = new Set(projects.map((project) => project.ticket))
@@ -64,6 +66,7 @@ export const saveProjectSettings = async (value: unknown, body: Record<string, u
     const { settings } = await automationState(ticket)
     await saveAutomationSettings(ticket, { ...settings, ...(body.slackChannel !== undefined ? { slackChannel: body.slackChannel } : {}), ...(body.readChannels !== undefined ? { readChannels: body.readChannels } : {}), ...(body.fullstack !== undefined ? { fullstack: body.fullstack } : {}) })
   }
+  if (body.priority !== undefined) await savePriority(ticket, body.priority)
   if (body.area !== undefined) await tagProjectArea({ project: ticket, area: body.area })
   return projectSettings()
 }
