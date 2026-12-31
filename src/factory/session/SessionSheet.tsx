@@ -1,6 +1,6 @@
 import { type ReactNode, useCallback, useState } from 'react'
 import { ClaudeText } from '../../components/Markdown'
-import type { Look, TerminalQuestion } from '../../hub/terminals'
+import type { Look, SessionAsk, TerminalQuestion } from '../../hub/terminals'
 import { useTopic } from '../../lib/stream/useTopic'
 import { closeDraft, draftText, writeDraft } from '../../lib/drafts'
 import { agoText } from '../activity/activityView'
@@ -47,7 +47,7 @@ const LastWords = ({ text }: { text: string }) => {
 export const SessionSheet = ({ title, machine, machineName, name, detail, known, others, closed, onClose, onChange }: Props) => {
   const [look, setLook] = useState<Look | null>(null)
   const [trouble, setTrouble] = useState<string | null>(null)
-  const [asked, setAsked] = useState(known ?? null)
+  const [asked, setAsked] = useState<SessionAsk | null>(known ? { ...known, tabs: [] } : null)
   const [said, setSaid] = useState<Said[]>(() => nothingSaid(known?.questions ?? []))
   const draftKey = `session|${machine}|${name}`
   const [own, setOwn] = useState(() => draftText(draftKey) ?? '')
@@ -56,14 +56,14 @@ export const SessionSheet = ({ title, machine, machineName, name, detail, known,
     if (text) writeDraft(draftKey, text)
     else closeDraft(draftKey)
   }
-  const read = useCallback(async () => {
+  const read = useCallback(async (isRefused = false) => {
     try {
       const next = await call<Look>(`/terminal?${new URLSearchParams({ machine, name })}`)
       setLook(next)
       const ask = next.state === 'asks' ? next.ask : null
       // The same question keeps your half-written answer.
       setAsked((before) => {
-        if (before?.id === ask?.id) return before
+        if (before?.id === ask?.id || (!isRefused && before && ask && ask.tabs.length > 0 && ask.tabs.length === before.questions.length)) return before
         setSaid(nothingSaid(ask?.questions ?? []))
         return ask
       })
@@ -72,7 +72,8 @@ export const SessionSheet = ({ title, machine, machineName, name, detail, known,
     }
   }, [machine, name])
   // Its machine is asked again whenever the server saw its sessions change, so a question shows here by itself.
-  useTopic(['herdr'], read)
+  const readAgain = useCallback(() => read(), [read])
+  useTopic(['herdr'], readAgain)
   const isWorking = look?.state === 'working' || look?.state === 'unknown'
   // A refusal says why and shows how the conversation stands now; what you wrote stays.
   const send = async (act: string, body: Record<string, unknown>, done: string) => {
@@ -81,7 +82,7 @@ export const SessionSheet = ({ title, machine, machineName, name, detail, known,
       await call(`/terminal/${act}`, { machine, name, ...body })
     } catch (failure) {
       setTrouble(failure instanceof Error ? failure.message : String(failure))
-      return read()
+      return read(true)
     }
     showToast(done)
     write('')
@@ -94,6 +95,19 @@ export const SessionSheet = ({ title, machine, machineName, name, detail, known,
     await Promise.all([read(), onChange?.()])
   }
   const words = said.map(wordsOf)
+  const showAll = async () => {
+    setTrouble(null)
+    try {
+      const next = await call<Look>('/terminal/questions', { machine, name })
+      setLook(next)
+      const ask = next.state === 'asks' ? next.ask : null
+      setAsked(ask)
+      setSaid(nothingSaid(ask?.questions ?? []))
+    } catch (failure) {
+      setTrouble(failure instanceof Error ? failure.message : String(failure))
+    }
+  }
+  const isPart = (asked?.tabs.length ?? 0) > 0
   const screen = look?.state === 'asks' ? look.screen : null
   const isStopped = look?.state === 'stopped'
   const isClosed = look?.state === 'closed'
@@ -116,12 +130,22 @@ export const SessionSheet = ({ title, machine, machineName, name, detail, known,
             </Btn>
           )}
           {isClosed && closed?.action}
-          {asked && (
+          {isPart && (
+            <Btn look="primary" title="Reads them from the machine. Nothing is answered yet." busyText="Reading…" onClick={showAll}>
+              {`Show all ${asked?.tabs.length} questions`}
+            </Btn>
+          )}
+          {asked && !isPart && (
             <Btn look="primary" title="Claude gets it as your message and goes on" disabled={words.some((entry) => !entry)} busyText="Sending…" onClick={() => send('answer', { ask: asked.id, answers: words }, got)}>
               Send to Claude
             </Btn>
           )}
-          {screen?.takesText && (
+          {screen?.kind === 'question' && (
+            <Btn look="primary" title="Claude gets it as your message and goes on" disabled={!own.trim()} busyText="Sending…" onClick={() => send('answer', { ask: screen.id, text: own }, got)}>
+              Send to Claude
+            </Btn>
+          )}
+          {screen?.kind === 'permission' && screen.takesText && (
             <Btn title="Claude does not do what it asked for, and gets your words" disabled={!own.trim()} busyText="Sending…" onClick={() => send('refuse', { screen: screen.id, text: own }, got)}>
               Say no and send this
             </Btn>
@@ -147,7 +171,8 @@ export const SessionSheet = ({ title, machine, machineName, name, detail, known,
           {talk.lastAt && <span>{`${isWorking ? 'Working now, last sign' : 'Last sign'} ${agoText(talk.lastAt, Date.now())}`}</span>}
         </p>
       )}
-      {asked?.questions.map((entry, position) => <Question key={entry.question} entry={entry} name={`${name}-${position}`} said={said[position]} change={(next) => setSaid(said.map((other, index) => (index === position ? next : other)))} />)}
+      {isPart && <p>{`Claude asks ${asked?.tabs.length} questions at once: ${asked?.tabs.join(', ')}.`}</p>}
+      {!isPart && asked?.questions.map((entry, position) => <Question key={entry.question} entry={entry} name={`${name}-${position}`} said={said[position]} change={(next) => setSaid(said.map((other, index) => (index === position ? next : other)))} />)}
       {screen && <ScreenAsk screen={screen} choose={(choice) => send('choose', { screen: screen.id, choice, label: screen.choices[choice], about: screen.about }, got)} />}
       {look?.state === 'asks' && !asked && !screen && <p>The question could not be read. Close this and open it again.</p>}
       {canWrite && (
@@ -155,8 +180,8 @@ export const SessionSheet = ({ title, machine, machineName, name, detail, known,
           className="ss-own"
           rows={3}
           value={own}
-          aria-label="Your message to Claude"
-          placeholder={screen ? 'Or write what Claude should do instead' : 'Write to Claude, or leave it empty to let it go on'}
+          aria-label={screen?.kind === 'question' ? 'Your answer' : 'Your message to Claude'}
+          placeholder={screen ? (screen.kind === 'question' ? 'Your answer' : 'Or write what Claude should do instead') : 'Write to Claude, or leave it empty to let it go on'}
           onChange={(event) => write(event.target.value)}
         />
       )}

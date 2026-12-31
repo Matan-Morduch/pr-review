@@ -28,6 +28,8 @@ it('an answer is one line, and with several questions each answer names its ques
 })
 
 it('a choice that allows more than this once is never taken for a plain yes', () => {
+  expect(['Type something else', 'Type something.', 'Chat about this', 'Tell Claude what to change'].map(choiceKind)).toEqual(['text', 'text', 'text', 'text'])
+  expect(choiceKind('No, and tell Claude what to do differently')).toBe('no')
   const kinds = ['Yes', 'Yes, I trust this folder', "Yes, and don't ask again for: npm test", 'Yes, allow all edits during this session', 'Yes, and use auto mode', 'No', 'No, exit', 'Blue'].map(choiceKind)
   expect(kinds).toEqual(['once', 'once', 'more', 'more', 'more', 'no', 'no', 'other'])
 })

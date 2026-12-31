@@ -17,11 +17,16 @@ export const ScreenAsk = ({ screen, choose }: { screen: Asked; choose: (choice: 
       ) : (
         <pre className="sf-code ss-screen">{screen.text}</pre>
       )}
-      {choices.length === 0 && <p className="sf-muted">The app cannot read the choices for sure, so it offers none. Write what Claude should do.</p>}
+      {choices.length === 0 && (
+        <p className="sf-muted">
+          {screen.isCut ? 'Only a part of it can be read from here. ' : ''}
+          {screen.kind === 'question' ? 'Answer in your own words.' : 'The app cannot read the choices for sure, so it offers none. Write what Claude should do.'}
+        </p>
+      )}
       {choices.length > 0 && (
         <div className="ss-choices" role="group" aria-label="Your answer">
           {choices
-            .filter((choice) => choice.kind !== 'more')
+            .filter((choice) => choice.kind !== 'more' && choice.kind !== 'text')
             .map(({ label, at }) => (
               <Btn key={at} busyText="Sending…" onClick={() => choose(at)}>
                 {label === 'Yes' ? WORDS_OF_YES : label}

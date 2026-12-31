@@ -8,14 +8,13 @@ export const HERDR_SCRIPT = READ + String.raw`let agents = []
 try { agents = herdr('agent', 'list').agents || [] } catch (error) {}
 for (const agent of agents) {
   if (!agent.name || !agent.cwd) continue
-  const isBlocked = agent.agent_status === 'blocked'
+  const isBlocked = waits(agent)
+  if (isBlocked) agent.agent_status = 'blocked'
   try {
     const log = isBlocked ? ownLog(agent) : newestLog(agent.cwd)
     if (log) agent.last_at = new Date(log.at).toISOString()
     if (!isBlocked) continue
-    const text = log ? tailOf(log.file) : ''
-    agent.ask = askIn(text)
-    if (!agent.ask) agent.screen = screenOf(agent, talkIn(text).open)
+    Object.assign(agent, askedNow(agent, log, false))
   } catch (error) {}
 }
 process.stdout.write('\n@@RESULT@@' + JSON.stringify({ agents }))
@@ -26,7 +25,10 @@ const done = (result) => { process.stdout.write('\n@@RESULT@@' + JSON.stringify(
 const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
 const why = (error) => String(error.stderr || error.message || error).trim().slice(0, 200)
 const find = () => {
-  try { return (herdr('agent', 'list').agents || []).find((one) => one.name === INPUT.name) } catch (error) { done({ error: 'This machine cannot reach its Claude conversations now, so nothing was sent' }) }
+  try {
+    const one = (herdr('agent', 'list').agents || []).find((entry) => entry.name === INPUT.name)
+    return one && { ...one, agent_status: waits(one) ? 'blocked' : one.agent_status }
+  } catch (error) { done({ error: 'This machine cannot reach its Claude conversations now, so nothing was sent' }) }
 }
 const agent = find()
 const log = agent ? ownLog(agent) : null
@@ -50,8 +52,12 @@ const deliver = (text, failed) => {
 const closeQuestion = () => {
   try {
     herdr('agent', 'send-keys', INPUT.name, 'esc')
-    herdr('agent', 'wait', INPUT.name, '--until', 'idle', '--until', 'done', '--timeout', '15000')
-  } catch (error) { done({ error: 'Its question did not close, so your answer was not sent. Try again.' }) }
+    for (let tries = 0; tries < 30; tries += 1) {
+      pause(500)
+      if (isFree(find())) return
+    }
+  } catch (error) {}
+  done({ error: 'Its question did not close, so your answer was not sent. Try again.' })
 }
 const LOST = 'Its question is closed, but your answer did not arrive. Look again and write it as a message. The reason: '
 `
@@ -59,21 +65,18 @@ const LOST = 'Its question is closed, but your answer did not arrive. Look again
 // What a page shows of one conversation: what Claude said last and did last, and what it waits for.
 export const LOOK_SCRIPT = FIND + String.raw`
 if (!agent) done({ state: 'closed' })
-const { stamp, said, did, open } = talkOf(log)
+const { stamp, said, did } = talkOf(log)
 const seen = { stamp, said, did, title: agent.terminal_title_stripped || '', lastAt: log ? new Date(log.at).toISOString() : null }
 if (!isBlocked(agent)) done({ ...seen, state: isFree(agent) ? 'stopped' : agent.agent_status === 'working' ? 'working' : 'unknown' })
-const ask = log ? askIn(tailOf(log.file)) : null
-let screen = null
-try { screen = ask ? null : screenOf(agent, open) } catch (error) {}
-done({ ...seen, state: 'asks', ask, screen })
+done({ ...seen, state: 'asks', ...askedNow(agent, log, INPUT.whole === true) })
 `
 
 // Gives the owner's answer to a Claude that waits on its question. The question is a list on the screen, so Escape closes it and the
 // answer follows as a message. Escape would stop a Claude that works, so it is pressed only while that very question is still open.
 export const ANSWER_SCRIPT = FIND + MUST_BE_OPEN + DELIVER + String.raw`
-let ask = null
-try { ask = isBlocked(agent) ? askIn(tailOf(log.file)) : null } catch (error) {}
-if (!ask || ask.id !== INPUT.ask) done({ error: 'Claude does not wait for this question any more, so nothing was sent', moved: true })
+const { ask, screen } = isBlocked(agent) ? askedNow(agent, log, true) : { ask: null, screen: null }
+const asked = ask || (screen && screen.kind === 'question' ? screen : null)
+if (!asked || asked.id !== INPUT.ask) done({ error: 'Claude does not wait for this question any more, so nothing was sent', moved: true })
 closeQuestion()
 deliver(INPUT.text, LOST)
 `
@@ -86,6 +89,7 @@ if (!screen || screen.id !== INPUT.screen) done({ error: 'Claude does not ask th
 
 // Presses one of the choices on the screen. The mark is moved first and the screen is read again: Enter follows only when the same question stands there with the mark on the choice that was clicked.
 export const CHOOSE_SCRIPT = FIND + MUST_BE_OPEN + SAME_SCREEN + String.raw`
+if (screen.kind === 'question') done({ error: 'This is a question. Answer it in your own words, so nothing was pressed' })
 const at = INPUT.choice
 if (screen.choices[at] !== INPUT.label) done({ error: 'This choice is not there any more, so nothing was pressed', moved: true })
 try {
@@ -123,6 +127,7 @@ done({ error: 'It is open now, but it did not take its task. Look again.' })
 
 // Your own words instead of a choice: the question is closed with Escape, which refuses what Claude wanted to do, and the words follow.
 export const REFUSE_SCRIPT = FIND + MUST_BE_OPEN + DELIVER + SAME_SCREEN + String.raw`
+if (screen.kind === 'question') done({ error: 'This is a question, so nothing was refused. Look again.', moved: true })
 if (!screen.takesText) done({ error: 'Choose one of its answers first, so nothing was sent' })
 closeQuestion()
 deliver(INPUT.text, LOST)

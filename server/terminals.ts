@@ -1,4 +1,4 @@
-import { answerText, choiceKind, type Look, lookOf, refuseText, sayText } from '../src/hub/terminals.ts'
+import { answerText, choiceKind, type Look, lookOf, refuseText, sayText, type ScreenAsk } from '../src/hub/terminals.ts'
 import { sessionPrefix } from '../src/work/sessions.ts'
 import { events } from './events.ts'
 import { ANSWER_SCRIPT, CHOOSE_SCRIPT, LOOK_SCRIPT, REFUSE_SCRIPT, SAY_SCRIPT, STOP_SCRIPT } from './herdrScript.ts'
@@ -30,9 +30,9 @@ const placeOf = async (machineId: unknown, name: unknown) => {
 }
 type Place = Awaited<ReturnType<typeof placeOf>>
 
-export const lookAtTerminal = async (machineId: unknown, name: unknown): Promise<Look> => {
+export const lookAtTerminal = async (machineId: unknown, name: unknown, whole = false): Promise<Look> => {
   const { machine, name: known } = await placeOf(machineId, name)
-  return lookOf(await runRemoteNode<Record<string, unknown>>(LOOK_SCRIPT, { name: known }, machine.host, LOOK_TIMEOUT_MS))
+  return lookOf(await runRemoteNode<Record<string, unknown>>(LOOK_SCRIPT, { name: known, whole }, machine.host, LOOK_TIMEOUT_MS))
 }
 
 // The work item that opened this session, to keep an answer with it.
@@ -42,17 +42,23 @@ const ownerOf = async ({ machine, name }: Place) => {
 }
 
 // One thing at a time goes to a session, so a second click or a second tab cannot send twice.
-const send = async (place: Place, script: string, input: Record<string, unknown>): Promise<void> => {
+const once = async <T>(place: Place, work: () => Promise<T>): Promise<T> => {
   const key = `${place.machine.id}:${place.name}`
   if (sending.has(key)) throw new HttpError(409, 'Something is on its way to it already')
   sending.add(key)
   try {
-    const sent = await runRemoteNode<Sent>(script, { ...input, name: place.name }, place.machine.host, SEND_TIMEOUT_MS)
-    if (!sent.ok) throw new HttpError(409, sent.error ?? 'It was not sent')
+    return await work()
   } finally {
     sending.delete(key)
   }
 }
+const send = (place: Place, script: string, input: Record<string, unknown>): Promise<void> =>
+  once(place, async () => {
+    const sent = await runRemoteNode<Sent>(script, { ...input, name: place.name }, place.machine.host, SEND_TIMEOUT_MS)
+    if (!sent.ok) throw new HttpError(409, sent.error ?? 'It was not sent')
+  })
+// Every question when there are several: the script switches between them on that screen, which answers none.
+const lookAtAll = (place: Place) => once(place, () => lookAtTerminal(place.machine.id, place.name, true))
 
 const note = async (place: Place, what: string) => {
   const owner = await ownerOf(place).catch(() => null)
@@ -60,23 +66,38 @@ const note = async (place: Place, what: string) => {
 }
 
 const answer = async (place: Place, body: Record<string, unknown>) => {
-  const look = await lookAtTerminal(place.machine.id, place.name)
+  const look = await lookAtAll(place)
   const ask = look.state === 'asks' ? look.ask : null
+  const screen = look.state === 'asks' ? look.screen : null
+  if (screen?.kind === 'question' && screen.id === body.ask) return answerScreen(place, screen, text(body.text))
   if (!ask || ask.id !== body.ask) throw new HttpError(409, 'Claude does not wait for this question any more')
   const answers = (Array.isArray(body.answers) ? body.answers : []).map(text)
   if (answers.length !== ask.questions.length || answers.some((entry) => !entry)) throw new HttpError(400, 'Answer every question first')
   await send(place, ANSWER_SCRIPT, { ask: ask.id, text: answerText(ask.questions, answers) })
+  await keep(place, ask.questions.map((entry, position) => ({ question: entry.question, answer: answers[position] })))
+}
+
+// The decisions of the feature keep what you answered to one of its parts.
+const keep = async (place: Place, said: { question: string; answer: string }[]) => {
   const owner = await ownerOf(place)
   const prefix = owner ? sessionPrefix(owner.ticket) : ''
   if (!owner || !place.name.startsWith(prefix)) return
   const at = new Date().toISOString()
   const part = place.name.slice(prefix.length).toUpperCase()
-  await keepPartAnswers(owner.id, ask.questions.map((entry, position) => ({ at, part, question: entry.question, answer: answers[position] })))
+  await keepPartAnswers(owner.id, said.map((entry) => ({ at, part, ...entry })))
+}
+
+// A question the app cannot take apart: your own words are the whole answer.
+const answerScreen = async (place: Place, screen: ScreenAsk, words: string) => {
+  if (!words) throw new HttpError(400, 'Write your answer first')
+  await send(place, ANSWER_SCRIPT, { ask: screen.id, text: answerText([{ question: screen.about }], [words]) })
+  await keep(place, [{ question: screen.about, answer: words }])
 }
 
 const choose = async (place: Place, body: Record<string, unknown>) => {
   const label = typeof body.label === 'string' ? body.label : ''
   if (typeof body.screen !== 'string' || !Number.isInteger(body.choice) || !label) throw new HttpError(400, 'Choose an answer first')
+  if (choiceKind(label) === 'text') throw new HttpError(400, 'Write it in the box instead')
   await send(place, CHOOSE_SCRIPT, { screen: body.screen, choice: body.choice, label })
   const kind = choiceKind(label)
   await note(place, `${kind === 'once' || kind === 'more' ? 'You allowed it' : kind === 'no' ? 'You said no' : 'You chose'}: ${text(body.about) || label}${kind === 'more' ? ` (${label})` : ''}`)
@@ -107,6 +128,10 @@ export const stopTerminal = async (machineId: unknown, name: unknown): Promise<v
 
 export const terminalRoute = async (method: string, url: URL, body: () => Promise<Record<string, unknown>>): Promise<unknown> => {
   if (method === 'GET' && url.pathname === '/terminal') return lookAtTerminal(url.searchParams.get('machine'), url.searchParams.get('name'))
+  if (method === 'POST' && url.pathname === '/terminal/questions') {
+    const { machine, name } = await body()
+    return lookAtAll(await placeOf(machine, name))
+  }
   const act = ACTS[url.pathname.replace('/terminal/', '')]
   if (method !== 'POST' || !act) throw new HttpError(404, 'Unknown route')
   const sent = await body()

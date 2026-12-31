@@ -1,0 +1,11 @@
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask · Colour
+
+  Which colour should the button get?
+  ❯ 1. Blue
+       Same as the other buttons on the page.
+    2. Green
+       Stands out more.
+    3. Type something else
+
+  ↑/↓ to navigate · enter to select · esc to cancel

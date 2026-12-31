@@ -9,6 +9,10 @@ export interface TerminalQuestion {
 // What the app read from the screen of a Claude that waits for something its log does not hold, such as a permission.
 export interface ScreenAsk {
   id: string
+  // A question takes an answer; a permission is allowed or refused.
+  kind: 'question' | 'permission'
+  // A part of it does not fit on the screen.
+  isCut: boolean
   text: string
   about: string
   // What Claude wants to do, whole, when its log says so for sure.
@@ -47,10 +51,13 @@ export const questionsOf = (ask: unknown): TerminalQuestion[] => {
   return (Array.isArray(found) ? (found as Record<string, unknown>[]) : []).flatMap((entry) => (text(entry.question) ? [{ question: text(entry.question), many: entry.many === true, options: (Array.isArray(entry.options) ? (entry.options as Record<string, unknown>[]) : []).map((option) => ({ label: text(option.label), detail: text(option.detail) })).filter((option) => option.label) }] : []))
 }
 
+// Of several questions only the first is read here; the sheet reads them all.
+const tabsOf = (agent: Record<string, unknown>) => ((agent.ask as { tabs?: unknown[] } | null | undefined)?.tabs?.length ?? 0) > 0
+
 export const terminalsOf = (machine: string, agents: readonly Record<string, unknown>[]): Terminal[] =>
   agents.flatMap((agent) =>
     text(agent.name)
-      ? [{ machine, name: text(agent.name), folder: text(agent.cwd) || null, state: STATE[text(agent.agent_status)] ?? 'unknown', lastAt: text(agent.last_at) || null, questions: questionsOf(agent.ask), askedAt: text((agent.ask as { at?: unknown } | null | undefined)?.at) || null, askId: text((agent.ask as { id?: unknown } | null | undefined)?.id) || null, about: text((agent.screen as { about?: unknown } | null | undefined)?.about) || null }]
+      ? [{ machine, name: text(agent.name), folder: text(agent.cwd) || null, state: STATE[text(agent.agent_status)] ?? 'unknown', lastAt: text(agent.last_at) || null, questions: questionsOf(agent.ask), askedAt: text((agent.ask as { at?: unknown } | null | undefined)?.at) || null, askId: tabsOf(agent) ? null : text((agent.ask as { id?: unknown } | null | undefined)?.id) || null, about: text((agent.screen as { about?: unknown } | null | undefined)?.about) || null }]
       : [],
   )
 
@@ -68,9 +75,16 @@ export const terminalNow = (reading: TerminalReading | undefined, session: { mac
   return { state: found.state === 'unknown' ? 'unknown' : 'working' }
 }
 
+// `tabs` names all questions while only the page on the screen is read.
+export interface SessionAsk {
+  id: string
+  questions: TerminalQuestion[]
+  tabs: string[]
+}
+
 export type Look =
   | { state: 'closed' }
-  | ({ stamp: string; said: string; did: string; title: string; lastAt: string | null } & ({ state: 'stopped' | 'working' | 'unknown' } | { state: 'asks'; ask: { id: string; questions: TerminalQuestion[] } | null; screen: ScreenAsk | null }))
+  | ({ stamp: string; said: string; did: string; title: string; lastAt: string | null } & ({ state: 'stopped' | 'working' | 'unknown' } | { state: 'asks'; ask: SessionAsk | null; screen: ScreenAsk | null }))
 
 // The machine's answer, read defensively: an older or broken one must not break the page.
 export const lookOf = (raw: Record<string, unknown>): Look => {
@@ -80,23 +94,27 @@ export const lookOf = (raw: Record<string, unknown>): Look => {
   if (state !== 'asks') return { ...seen, state: state === 'stopped' || state === 'working' ? state : 'unknown' }
   const questions = questionsOf(raw.ask)
   const id = text((raw.ask as { id?: unknown } | null)?.id)
+  const listed = (raw.ask as { tabs?: unknown } | null)?.tabs
+  const tabs = (Array.isArray(listed) ? listed : []).map(String)
   const screen = raw.screen as Record<string, unknown> | null | undefined
   const wanted = screen?.wanted as Record<string, unknown> | null | undefined
   return {
     ...seen,
     state,
-    ask: id && questions.length > 0 ? { id, questions } : null,
+    ask: id && (questions.length > 0 || tabs.length > 0) ? { id, questions, tabs } : null,
     screen: screen && text(screen.id)
-      ? { id: text(screen.id), text: String(screen.text ?? ''), about: text(screen.about), wanted: wanted ? { tool: text(wanted.tool), text: String(wanted.text ?? '') } : null, choices: (Array.isArray(screen.choices) ? screen.choices : []).map(String), takesText: screen.takesText !== false }
+      ? { id: text(screen.id), kind: screen.kind === 'question' ? 'question' : 'permission', isCut: screen.isCut === true, text: String(screen.text ?? ''), about: text(screen.about), wanted: wanted ? { tool: text(wanted.tool), text: String(wanted.text ?? '') } : null, choices: (Array.isArray(screen.choices) ? screen.choices : []).map(String), takesText: screen.takesText !== false }
       : null,
   }
 }
 
-export type ChoiceKind = 'once' | 'more' | 'no' | 'other'
+export type ChoiceKind = 'text' | 'once' | 'more' | 'no' | 'other'
 
 // "Yes, and always allow…" allows more than what stands on the screen, so it is never offered like a plain yes.
 const MORE = /don.?t ask|always|auto mode|bypass|accept edits|auto-accept|for this session|during this session|all (edits|commands)|from now on/i
-export const choiceKind = (label: string): ChoiceKind => (/^(no|deny|reject|cancel|exit)\b/i.test(label) ? 'no' : MORE.test(label) ? 'more' : /^(yes|allow|proceed|ok)\b/i.test(label) ? 'once' : 'other')
+// An entry you type into is no button: pressing it would only open a field on that machine.
+const FREE_TEXT = /^(type (something|here|your)|chat about this|tell claude\b|something else$|other$)/i
+export const choiceKind = (label: string): ChoiceKind => (FREE_TEXT.test(label) ? 'text' : /^(no|deny|reject|cancel|exit)\b/i.test(label) ? 'no' : MORE.test(label) ? 'more' : /^(yes|allow|proceed|ok)\b/i.test(label) ? 'once' : 'other')
 
 const oneLine = (words: string) => words.replace(/\s+/g, ' ').trim()
 

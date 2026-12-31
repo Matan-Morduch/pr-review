@@ -1,0 +1,14 @@
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask · Colours
+
+  Which colours may the button have?
+  ❯ 1. [ ] Blue
+           Same as others.
+    2. [ ] Green
+           Stands out.
+    3. [ ] Red
+           Looks like an error.
+    4. [ ] Type something else
+       Submit
+
+  ↑/↓ to navigate · space to toggle · esc to cancel

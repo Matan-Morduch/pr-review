@@ -10,8 +10,8 @@ const state = readJson('herdr.json', {})
 const agents = (state[host] ??= [])
 const save = () => writeFileSync(path.join(root, 'herdr.json'), JSON.stringify(state, null, 1))
 const [area, action, name] = args
-// The screen of a Claude that asks for something its log does not hold: `asks` is { text, choices, marked }.
-const screenOf = ({ asks }) => (asks ? [`❯ `, '─'.repeat(60), ...asks.text.split('\n').map((line) => ` ${line}`), ...asks.choices.map((choice, at) => ` ${at === (asks.marked ?? 0) ? '❯' : ' '} ${at + 1}. ${choice}`), '', ' Esc to cancel'].join('\n') : '')
+// The screen of a Claude that asks for something its log does not hold: `asks` is { text, choices, marked }, or { pages, at }: whole screens between which left and right switch.
+const screenOf = ({ asks }) => (asks?.pages ? asks.pages[asks.at ?? 0] : asks ? [`❯ `, '─'.repeat(60), ...asks.text.split('\n').map((line) => ` ${line}`), ...asks.choices.map((choice, at) => ` ${at === (asks.marked ?? 0) ? '❯' : ' '} ${at + 1}. ${choice}`), '', ' Esc to cancel'].join('\n') : '')
 
 if (area === 'status') console.log('status: running')
 else if (area === 'agent' && action === 'list') answer({ agents })
@@ -35,6 +35,7 @@ else {
     if (agent) {
       for (const key of action === 'send-keys' ? args.slice(3) : []) {
         if (key === 'down' || key === 'up') agent.asks.marked = (agent.asks.marked ?? 0) + (key === 'down' ? 1 : -1)
+        else if (key === 'left' || key === 'right') agent.asks.at = Math.min(agent.asks.pages.length - 1, Math.max(0, (agent.asks.at ?? 0) + (key === 'right' ? 1 : -1)))
         else {
           agent.agent_status = key === 'enter' ? 'working' : 'idle'
           delete agent.asks
