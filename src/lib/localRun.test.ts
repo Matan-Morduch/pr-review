@@ -106,7 +106,9 @@ describe('a Claude run on this machine', { timeout: 30_000 }, () => {
     const { runAsUser, sshArgs } = await import('../../server/vm.ts')
     const { detachedStartCommand, stopHereCommand } = await import('../../server/remoteRun.ts')
     const runId = '7c0c8d4e-7a53-4d6c-8f0b-1a2b3c4d5e6f'
-    const app = spawnSsh(sshArgs(detachedStartCommand(runId, home, `claude --session-id ${SESSION}`), 'local'), 'local')
+    // Its own session: the stop of the test before ends whatever carries that session's id, and may come only now.
+    const session = '5f3d2c1b-9a87-4e65-b432-10fedcba9876'
+    const app = spawnSsh(sshArgs(detachedStartCommand(runId, home, `claude --session-id ${session}`), 'local'), 'local')
     app.stdin.end('Go')
     await until(() => existsSync(path.join(home, 'claude')))
     const [claude, child] = [pidIn('claude'), pidIn('child')]
@@ -115,7 +117,7 @@ describe('a Claude run on this machine', { timeout: 30_000 }, () => {
     // A later app knows only the id of the run and of the session.
     await runAsUser('local', home, stopHereCommand('00000000-0000-4000-8000-000000000000', 'another-session-id'), 10_000)
     expect(isAlive(child)).toBe(true)
-    await runAsUser('local', home, stopHereCommand(runId, SESSION), 10_000)
+    await runAsUser('local', home, stopHereCommand(runId, session), 10_000)
     await until(() => !isAlive(claude) && !isAlive(child))
   })
 })
