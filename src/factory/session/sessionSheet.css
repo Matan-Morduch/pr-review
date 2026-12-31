@@ -1,0 +1,13 @@
+.ss-said { background: var(--inset); border-radius: var(--r-group); padding: var(--sp-12) var(--sp-16); overflow-wrap: anywhere; }
+.ss-did { display: flex; flex-direction: column; gap: var(--sp-4); color: var(--muted); font-size: var(--text-small); overflow-wrap: anywhere; }
+.ss-own { width: 100%; resize: vertical; }
+.ss-ask { display: flex; flex-direction: column; gap: var(--sp-12); min-width: 0; }
+.ss-screen { max-height: 40vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ss-choices { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-8); }
+.ss-choices > .sf-btn { white-space: normal; text-align: left; height: auto; overflow-wrap: anywhere; }
+.ss-ask details .ss-choices { margin-top: var(--sp-8); }
+.sf-part-question { display: flex; flex-direction: column; gap: var(--sp-12); margin: 0 0 var(--sp-24); padding: 0; border: 0; min-width: 0; }
+.sf-part-question legend { white-space: pre-line; padding: 0; margin-bottom: var(--sp-12); overflow-wrap: anywhere; }
+.sf-part-question label { display: flex; align-items: flex-start; gap: var(--sp-8); cursor: pointer; }
+.sf-part-question label small { display: block; }
+.sf-part-question textarea { width: 100%; }

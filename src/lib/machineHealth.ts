@@ -13,7 +13,7 @@ export const rebootNotice = (name: string, nightly: boolean, required: boolean, 
   const shown = packages.slice(0, 3)
   const rest = packages.length - shown.length
   const list = shown.length === 0 ? '' : ` (${shown.join(', ')}${rest > 0 ? ` and ${rest} more` : ''})`
-  return `${name} needs a reboot to finish installing updates${list}. ${nightly ? 'The nightly reboot at 04:30 UTC does it, or reboot it yourself.' : 'Reboot it when nothing runs there.'}`
+  return `${name} needs a reboot to finish installing updates${list}. ${nightly ? 'The nightly reboot at 04:30 UTC does it.' : 'Reboot it when nothing runs there.'}`
 }
 
 const PLAIN: [RegExp, string][] = [

@@ -42,7 +42,7 @@ const WHY: Record<InboxRule, [here: string, leaves: string]> = {
   'failed-step': ['something stopped before it was done', 'it runs again and works, or you clear it'],
   decision: ['Claude finished a step and the next one waits for your choice', 'you choose'],
   alert: ['Claude looked into it, and you choose what happens next', 'you pick a next step or close it'],
-  session: ['Claude asks you something in a terminal', 'you answer it there'],
+  session: ['Claude asks you something', 'you answer it here'],
   proposal: ['this action is set to Ask me', 'you say yes or not now'],
   review: ['it is ready for your review', 'you approve it, send a review, or it merges'],
   'failed-check': ['the check on demo did not pass', 'a new fix passes the check, or you mark the result as seen'],
@@ -733,7 +733,7 @@ const sessionRows = (context: Context): HoldingRow[] =>
       const waiting = held.length
       const where = [slice && ticket ? `${sliceWord(slice.id)} of ${nameIn(context, ticket)}` : name, 'on', session.machineName].join(' ')
       const said = session.subject && session.subject !== name ? session.subject : ''
-      return rowOf({ key: session.id, item: ticket ? context.ids.ofTicket(ticket) : session.id, project: ticket, rule: 'session', bucket: 'blocked', what: 'Claude waits in a terminal', subject: where, name: slice?.title ?? name, detail: said ? `"${said}"` : 'It stopped to ask you something', since: session.startedAt, blocks: waiting, holds: held, blocksText: waiting > 0 ? `blocks ${plural(waiting, 'part')}` : null, effort: '~2 min answer', primary: open('Answer', owner ? `?work=${owner.id}` : session.href) })
+      return rowOf({ key: session.id, item: ticket ? context.ids.ofTicket(ticket) : session.id, project: ticket, rule: 'session', bucket: 'blocked', what: 'Claude waits for your answer', subject: where, name: slice?.title ?? name, detail: said ? `"${said}"` : 'It stopped to ask you something', since: session.startedAt, blocks: waiting, holds: held, blocksText: waiting > 0 ? `blocks ${plural(waiting, 'part')}` : null, effort: '~2 min answer', primary: open('Answer', `?at=activity&run=${encodeURIComponent(session.id)}`) })
     })
 
 /* ---------- the app itself ---------- */

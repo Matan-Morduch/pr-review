@@ -55,7 +55,7 @@ describe('runs', () => {
     expect(of('a/b#1', 'chat', 'running').message).toBe(false)
     expect(of('job:1', 'job:fix', 'queued')).toEqual({ open: false, message: false, stop: true, retry: false })
     expect(of('job:1', 'job:fix', 'done')).toEqual({ open: true, message: true, stop: false, retry: false })
-    expect(of('herdr:dev-vm:x', 'herdr', 'running')).toEqual({ open: false, message: false, stop: false, retry: false })
+    expect(of('herdr:dev-vm:x', 'herdr', 'running')).toEqual({ open: true, message: false, stop: true, retry: false })
   })
   it('says why queued work waits', () => {
     const job = { id: 'b', lane: 'ANCR-9112', what: 'Fix in a draft pull request', on: 'ANCR-9112' }

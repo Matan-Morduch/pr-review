@@ -31,6 +31,8 @@ try {
   const pane = (herdr('pane', 'list', '--workspace', workspace).panes || [])[0]
   if (!pane) { finish({ error: 'herdr opened no pane for the worktree' }); process.exit(0) }
   const settings = path.join(home, 'pr-review-work', 'policies', INPUT.name + '.json')
+  const words = path.join(home, 'pr-review-work', 'first-words', INPUT.name + '.txt')
+  fs.rmSync(words, { force: true })
   const giveUp = (why) => {
     try {
       const info = herdr('pane', 'process-info', '--pane', pane.pane_id).process_info
@@ -41,6 +43,16 @@ try {
     git(root, 'branch', '-D', INPUT.branch)
     finish({ error: why })
   }
+  // A folder Claude does not know yet: it asks before it takes a task. The session stays open, you answer on the page, and the task follows from this file.
+  const waitsForTrust = () => {
+    let screen = ''
+    try { screen = execFileSync(herdrPath, ['pane', 'read', pane.pane_id], { encoding: 'utf8', timeout: 20000 }) } catch {}
+    if (!/trust this folder/i.test(screen)) return false
+    fs.mkdirSync(path.dirname(words), { recursive: true })
+    fs.writeFileSync(words, INPUT.prompt)
+    finish({ path: target })
+    return true
+  }
   try {
     if (INPUT.deny.length > 0) {
       fs.mkdirSync(path.dirname(settings), { recursive: true })
@@ -48,15 +60,11 @@ try {
     }
     herdr('agent', 'start', INPUT.name, '--kind', 'claude', '--pane', pane.pane_id, '--timeout', '90000', '--', '--permission-mode', 'auto', ...(INPUT.deny.length > 0 ? ['--settings', settings] : []))
   }
-  catch (error) { giveUp('Claude did not start in herdr: ' + String(error.message || error).slice(0, 150)); process.exit(0) }
+  catch (error) { if (!waitsForTrust()) giveUp('Claude did not start in herdr: ' + String(error.message || error).slice(0, 150)); process.exit(0) }
   let ready = false
   try { herdr('pane', 'wait-output', pane.pane_id, '--match', 'auto mode on', '--timeout', String(READY_MS)); ready = true } catch {}
   if (!ready) {
-    let screen = ''
-    try { screen = execFileSync(herdrPath, ['pane', 'read', pane.pane_id], { encoding: 'utf8', timeout: 20000 }) } catch {}
-    giveUp(/trust this folder/i.test(screen)
-      ? 'Claude asks whether to trust the new folder, so nothing was sent to it. Trust ' + root + ' once in Claude on that machine.'
-      : 'Claude did not finish starting within ' + READY_MS / 1000 + ' s, so nothing was sent to it and the session was removed. On a Mac this usually means macOS keeps herdr out of a protected folder such as Desktop: give herdr Full Disk Access in System Settings, Privacy & Security.')
+    if (!waitsForTrust()) giveUp('Claude did not finish starting within ' + READY_MS / 1000 + ' s, so nothing was sent to it and the session was removed. On a Mac this usually means macOS keeps the program that runs Claude (herdr) out of a protected folder such as Desktop: give it Full Disk Access in System Settings, Privacy & Security.')
     process.exit(0)
   }
   herdr('agent', 'prompt', INPUT.name, INPUT.prompt)

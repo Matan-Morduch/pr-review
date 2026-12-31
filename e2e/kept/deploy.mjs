@@ -50,7 +50,8 @@ await scene('Clone it puts anchor-deployment next to mono, and Check lists what 
   await see(cloneTo, page.getByRole('radiogroup', { name: 'Folders found' }))
   is(await page.getByLabel('anchor-deployment folder').inputValue(), cloneTo, 'the folder after the clone')
   await page.getByRole('button', { name: 'Check', exact: true }).click()
-  await see(`Run: cd ${cloneTo} && yarn install`)
+  await see(`The packages of ${cloneTo} are missing.`)
+  await page.getByRole('button', { name: 'Install them' }).waitFor()
   is(await page.getByRole('button', { name: 'Refresh' }).count(), 0, 'still the setup while a check fails')
 })
 

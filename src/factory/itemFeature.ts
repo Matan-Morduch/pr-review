@@ -187,18 +187,18 @@ interface Stopped {
 
 export const sessionOfPart = (item: Pick<WorkFacts, 'sessions' | 'ticket'>, id: string) => item.sessions?.findLast((session) => !session.error && session.name === `${sessionPrefix(item.ticket)}${id.toLowerCase()}`)
 
-// A part counts as building until its terminal says otherwise: it asks you, or Claude stopped there without a pull request.
+// A part counts as building until its session says otherwise: it asks you, or Claude stopped there without a pull request.
 const stoppedIn = (world: World, item: WorkFacts, row: BuildRow, machineOf: (id: string) => string): Stopped | null => {
   const session = row.state === 'session' ? sessionOfPart(item, row.slice.id) : undefined
   if (!session) return null
   const seen = terminalNow(world.terminals, session, world.now)
   const ago = (at: string) => lasting(world.now - Date.parse(at))
   const on = machineOf(session.machine)
-  const terminal = { name: session.name, machine: on, questions: seen.state === 'asks' ? seen.questions : [], askId: seen.state === 'asks' ? seen.askId : null }
-  if (seen.state === 'asks') return { terminal, text: 'Waits for you', tone: 'you', verb: 'answer Claude on', label: 'Answer…', detail: `${short(seen.questions.map((entry) => entry.question).join(' · ')) || 'Claude asks you something in its terminal'} · ${seen.since ? `asked ${ago(seen.since)} ago ` : ''}on ${on}` }
+  const terminal = { name: session.name, machine: on, questions: seen.state === 'asks' ? seen.questions : [], askId: seen.state === 'asks' ? seen.askId : null, at: session.machine }
+  if (seen.state === 'asks') return { terminal, text: 'Waits for you', tone: 'you', verb: 'answer Claude on', label: 'Answer…', detail: `${short(seen.questions.map((entry) => entry.question).join(' · ')) || short(seen.about ?? '') || 'Claude asks you something'} · ${seen.since ? `asked ${ago(seen.since)} ago ` : ''}on ${on}` }
   const stuck = { terminal, text: 'Stuck', tone: 'stopped' as const, verb: 'look at the stuck', label: 'Look…' }
   if (seen.state === 'stopped') return { ...stuck, detail: `Claude stopped without a PR · quiet for ${ago(seen.since)} on ${on}` }
-  if (seen.state === 'closed') return { ...stuck, detail: `its terminal on ${on} is closed and there is no PR · started ${ago(session.at)} ago` }
+  if (seen.state === 'closed') return { ...stuck, detail: `its conversation on ${on} is closed and there is no PR · started ${ago(session.at)} ago` }
   return null
 }
 

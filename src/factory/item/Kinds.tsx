@@ -13,7 +13,6 @@ import { useKept } from './store'
 import { slackHref } from '../../lib/slackLink'
 import { BuildReportCard } from './BuildReportCard'
 import { withNote } from './Note'
-import { copyText } from '../../lib/copyText'
 import { ownerName } from '../../lib/owner'
 
 const WaysForward = ({ finding, ticket, act }: { finding: Finding; ticket: boolean; act: (action: ItemAction) => unknown }) => {
@@ -191,7 +190,6 @@ export const TaskPlan = ({ work, note, saved, act, closed = false, rows }: { not
             {asked.command}
           </pre>
           <div className="sf-card-actions">
-            <Btn onClick={() => copyText(`cd ${asked.cwd} && ${asked.command}`)}>Copy</Btn>
             <Btn disabled={run?.status === 'running'} onClick={() => runAsYou(work.id).then(saved)}>
               {run?.status === 'running' ? 'Running…' : `Run it on ${work.machineName}`}
             </Btn>

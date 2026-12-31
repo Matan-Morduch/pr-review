@@ -60,7 +60,7 @@ describe('a session a lead asks for', () => {
     expect(await app.request(ID, [ask('s1')])).toBe(1)
     expect(item().waiting).toEqual([])
     expect(item().sessions).toMatchObject([{ name: 's1', machine: 'homebox', branch: 'b-s1' }])
-    expect(item().messages.at(-1)?.text).toBe('The app: Claude started s1 in a terminal on homebox, on branch b-s1.')
+    expect(item().messages.at(-1)?.text).toBe('The app: Claude started s1 on homebox, on branch b-s1.')
   })
 
   it('is saved whole while it waits, also for a normal project, and is no failed session', async () => {

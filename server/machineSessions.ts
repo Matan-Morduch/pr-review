@@ -1,6 +1,7 @@
 import { readdir, readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { activeRuns, currentRun } from './claude.ts'
+import { terminalsNow } from './herdrAgents.ts'
 import { shownHub } from './hub.ts'
 import { allJobs } from './jobs.ts'
 import { allMachines, machineIdOfPr, placements } from './machines.ts'
@@ -8,7 +9,7 @@ import { readPriorities } from './priorities.ts'
 import { DATA_DIR, readJson } from './store.ts'
 import { listWork } from './work.ts'
 import { knownSessions, type SessionSources } from '../src/factory/activity/knownSessions.ts'
-import { matchSessions, type SessionRow } from '../src/factory/activity/machineSessions.ts'
+import { matchSessions, type SessionRow, withSheets } from '../src/factory/activity/machineSessions.ts'
 import { placesOf } from '../src/factory/projectOf.ts'
 import { cpuByProject, type MachineCpu, projectFinder } from '../src/hub/cpuShare.ts'
 import type { MachineLoad } from '../src/hub/machinePick.ts'
@@ -91,5 +92,6 @@ export interface MachineSessions {
 export const sessionsByMachine = async (loads: readonly Pick<MachineLoad, 'id' | 'claude' | 'cpuUse' | 'cpuUsed'>[]): Promise<Map<string, MachineSessions>> => {
   if (!loads.some((load) => (load.claude ?? []).length > 0 || load.cpuUse)) return new Map()
   const { known, repos, projectOf } = await knownNow()
-  return new Map(loads.map((load) => [load.id, { rows: matchSessions(load.claude ?? [], known, load.id, repos), cpu: cpuByProject(load, known, load.id, repos, projectOf) }]))
+  const terminals = terminalsNow()?.terminals ?? []
+  return new Map(loads.map((load) => [load.id, { rows: withSheets(matchSessions(load.claude ?? [], known, load.id, repos), load.id, terminals), cpu: cpuByProject(load, known, load.id, repos, projectOf) }]))
 }

@@ -1,9 +1,11 @@
-import { DEPLOYMENT_REPO } from '../src/deploy/setupChecks.ts'
+import { DEPLOYMENT_REPO, type SetupRepair } from '../src/deploy/setupChecks.ts'
 import { DEPLOY_HELPERS } from './deployRemote.ts'
 
 export interface SetupInput {
   // look: find anchor-deployment and mono in the home folder; clone: clone anchor-deployment into dir; check: what a deploy needs in dir.
-  mode: 'look' | 'clone' | 'check'
+  // repair: one of the fixed commands below.
+  mode: 'look' | 'clone' | 'check' | 'repair'
+  repair?: SetupRepair
   dir: string
   shell: 'login-zsh' | 'none'
 }
@@ -51,7 +53,7 @@ const clone = () => {
   if (fs.existsSync(dir)) return finish({ error: dir + ' is already there.' })
   if (!fs.existsSync(path.dirname(dir))) return finish({ error: path.dirname(dir) + ' does not exist.' })
   const login = loginOrNull()
-  if (INPUT.shell === 'login-zsh' && !(login && login.PATH)) return finish({ error: 'The settings of the terminal (~/.zshrc) could not be read on this machine.' })
+  if (INPUT.shell === 'login-zsh' && !(login && login.PATH)) return finish({ error: 'The settings in ~/.zshrc could not be read on this machine.' })
   const { env } = envWith(login)
   try {
     execFileSync('gh', ['repo', 'clone', REPO, dir, '--', '--branch', 'production'], { env, stdio: ['ignore', 'pipe', 'pipe'], timeout: 600000 })
@@ -80,7 +82,30 @@ const check = () => {
   facts.gh = readiness(env, true, ghToken)
   finish(facts)
 }
+const repairs = {
+  mono: () => {
+    const mono = path.resolve(dir, '..', 'mono')
+    if (fs.existsSync(mono)) return mono + ' is already there.'
+    return ['gh', ['repo', 'clone', 'anchor-g/mono', mono]]
+  },
+  yarn: () => ['npm', ['install', '-g', 'yarn']],
+  branch: () => (stateOf().changed?.length === 0 ? ['git', ['-C', dir, 'checkout', 'production']] : 'It has changes that are not committed, so the branch stays.'),
+  install: () => ['yarn', ['install']],
+}
+const repairIt = () => {
+  const login = loginOrNull()
+  const { env } = envWith(login)
+  const command = Object.hasOwn(repairs, INPUT.repair) ? repairs[INPUT.repair]() : 'The app does not know this repair.'
+  if (typeof command === 'string') return finish({ error: command })
+  try {
+    execFileSync(command[0], command[1], { cwd: INPUT.repair === 'install' ? dir : os.homedir(), env, stdio: ['ignore', 'pipe', 'pipe'], timeout: 1500000, maxBuffer: 64000000 })
+    finish({ repaired: true })
+  } catch (error) {
+    finish({ error: ('It did not work: ' + String((error.stderr && error.stderr.toString()) || error.message)).trim().slice(-400) })
+  }
+}
 if (INPUT.mode === 'look') look()
+else if (INPUT.mode === 'repair') repairIt()
 else if (INPUT.mode === 'clone') clone()
 else check()
 `

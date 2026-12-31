@@ -262,7 +262,7 @@ describe('blocked on you', () => {
   it('a herdr session that stopped to ask, with the slices that wait on it', () => {
     const session = { id: 'herdr:dev-vm:ancr-1-s2', ticket: 'ANCR-1', kind: 'herdr', title: '', subject: 'Keep the audit table?', state: 'running' as const, createdAt: '', startedAt: before(6), finishedAt: null, steps: null, activity: '', summary: '', prUrl: null, hasSession: false, sessionId: null, failure: '', seen: true, needsYou: true, href: '?work=w-abc123', continuedIn: null, machine: 'dev-vm', machineName: 'dev-vm' }
     const owner = work({ slices: [slice('S1', []), slice('S2', ['S1']), slice('S3', ['S2'])], launch: { mode: 'herdr', parallel: 1, started: [], at: before(60) } })
-    expect(only({ sessions: [session], work: [owner] })).toMatchObject({ rule: 'session', title: 'Claude waits in a terminal · Part 2 of Late fees on dev-vm · blocks 1 part', detail: '"Keep the audit table?"' })
+    expect(only({ sessions: [session], work: [owner] })).toMatchObject({ rule: 'session', title: 'Claude waits for your answer · Part 2 of Late fees on dev-vm · blocks 1 part', detail: '"Keep the audit table?"' })
     expect(rows({ sessions: [{ ...session, needsYou: false }] })).toEqual([])
   })
 

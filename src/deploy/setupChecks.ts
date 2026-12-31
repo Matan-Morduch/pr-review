@@ -33,7 +33,14 @@ export interface SetupCheck {
   ok: boolean
   // What to do when it is not ok, in words a person can follow.
   fix: string
+  // The app can do it itself, with one fixed command on that machine.
+  repair?: { kind: SetupRepair; label: string }
+  // Something only a look at the machine solves: the words of a task for Claude.
+  task?: string
 }
+
+export const SETUP_REPAIRS = ['mono', 'yarn', 'branch', 'install'] as const
+export type SetupRepair = (typeof SETUP_REPAIRS)[number]
 
 const parentOf = (folder: string) => folder.replace(/\/[^/]+\/?$/, '') || '/'
 
@@ -45,31 +52,33 @@ export const cloneTargetOf = (monos: readonly string[], folders: readonly string
   return folders.includes(target) ? null : target
 }
 
-const check = (id: string, name: string, ok: boolean, fix: string): SetupCheck => ({ id, name, ok, fix: ok ? '' : fix })
+const check = (id: string, name: string, ok: boolean, fix: string, way: Pick<SetupCheck, 'repair' | 'task'> = {}): SetupCheck => ({ id, name, ok, fix: ok ? '' : fix, ...(ok ? {} : way) })
+const repair = (kind: SetupRepair, label: string) => ({ repair: { kind, label } })
 
 export const setupChecks = (facts: SetupFacts, machine: string, dir: string): SetupCheck[] => {
   const machineWide = [
-    check('mono', 'The mono folder is next to it', facts.mono, `Clone anchor-g/mono to ${parentOf(dir)}/mono on ${machine}. The app reads it to see what is in production.`),
-    check('login', 'A terminal starts there without errors', facts.login, `~/.zshrc on ${machine} gives an error. Run zsh -l there to see it, and fix it.`),
-    check('yarn', 'yarn is installed', facts.yarn, `Install yarn on ${machine}: npm install -g yarn`),
-    check('slack', 'Slack token is set', facts.slack, `Add export SLACK_REPORTER_TOKEN=… to ~/.zshrc on ${machine}. Ask your team for the token. A deploy posts to #production-updates with it.`),
-    check('github', 'GitHub login works', facts.gh.ok, `${facts.gh.reason ?? 'GitHub login does not work.'} Run gh auth login on ${machine}, or set GH_TOKEN in ~/.zshrc there.`),
+    check('mono', 'The mono folder is next to it', facts.mono, `It is not in ${parentOf(dir)}/mono on ${machine}. The app reads it to see what is in production.`, repair('mono', 'Copy it from GitHub')),
+    check('login', 'Your settings there load without errors', facts.login, `~/.zshrc on ${machine} gives an error.`, { task: `On ${machine}, ~/.zshrc gives an error when a login zsh reads it (zsh -lic true). Find the reason and fix it, and keep everything else in that file.` }),
+    check('yarn', 'yarn is installed', facts.yarn, `yarn is not on ${machine}.`, repair('yarn', 'Install yarn')),
+    check('slack', 'Slack token is set', facts.slack, `SLACK_REPORTER_TOKEN is not in ~/.zshrc on ${machine}. Ask your team for the token. A deploy posts to #production-updates with it.`),
+    check('github', 'GitHub login works', facts.gh.ok, `${facts.gh.reason ?? 'GitHub login does not work.'} A deploy on ${machine} reads GitHub with it.`),
   ]
   if (!facts.checkout) return [check('folder', 'anchor-deployment is there', false, `${dir} on ${machine} is not a copy of a repository. Press Clone it, or type the right folder.`), ...machineWide]
   const changed = facts.changed ?? []
   return [
     check('folder', 'anchor-deployment is there', true, ''),
-    check('branch', 'It is on the branch production', facts.branch === 'production', `It is on ${facts.branch ?? 'no branch'}. Run: git -C ${dir} checkout production`),
-    check('clean', 'Nobody left changes in it', facts.changed !== null && changed.length === 0, facts.changed === null ? `git status fails in ${dir}.` : `Commit or undo these changes in ${dir}: ${changed.slice(0, 5).join(', ')}`),
+    check('branch', 'It is on the branch production', facts.branch === 'production', `It is on ${facts.branch ?? 'no branch'}.`, facts.changed?.length === 0 ? repair('branch', 'Go to production') : {}),
+    check('clean', 'Nobody left changes in it', facts.changed !== null && changed.length === 0, facts.changed === null ? `git status fails in ${dir}.` : `These files in ${dir} are changed: ${changed.slice(0, 5).join(', ')}`, changed.length > 0 ? { task: `On ${machine}, the folder ${dir} has changes that are not committed: ${changed.slice(0, 5).join(', ')}. Find out what they are for and tell me before you undo or commit anything. A deploy needs this folder clean.` } : {}),
     check('fetch', 'It can read GitHub', facts.fetched, `git fetch fails in ${dir}. Check that ${machine} can reach GitHub with git.`),
     check(
       'ahead',
       'It has no commits that are not on GitHub',
       facts.ahead === 0,
-      facts.ahead === null ? 'The branch production could not be read from GitHub. Press Check to try again.' : `${facts.ahead} commits in ${dir} are not on GitHub, and a deploy would push them. Push them or remove them first.`,
+      facts.ahead === null ? 'The branch production could not be read from GitHub. Press Check to try again.' : `${facts.ahead} commits in ${dir} are not on GitHub, and a deploy would push them.`,
+      facts.ahead ? { task: `On ${machine}, the folder ${dir} has ${facts.ahead} commits on production that are not on GitHub. Find out what they are and tell me before you remove or push anything. A deploy would push them.` } : {},
     ),
     check('lifecycle', 'It can run a deploy', facts.lifecycle, `The deploy command (lifecycle) is not in ${dir}/package.json. Is this the anchor-deployment folder?`),
-    check('installed', 'Its packages are installed', facts.installed, `Run: cd ${dir} && yarn install`),
+    check('installed', 'Its packages are installed', facts.installed, `The packages of ${dir} are missing.`, repair('install', 'Install them')),
     ...machineWide,
   ]
 }

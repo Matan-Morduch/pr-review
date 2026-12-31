@@ -2,8 +2,8 @@ import type { NewKind } from './newWork'
 
 export interface AskedNew {
   kind: NewKind | true
-  // A ticket you started from, such as a row of your tickets.
-  with?: { ticket: string; track?: boolean }
+  // What you started from: a ticket, such as a row of your tickets, or words that are written already.
+  with?: { ticket?: string; text?: string; track?: boolean }
 }
 
 let asked: AskedNew | null = null

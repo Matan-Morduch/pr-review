@@ -109,6 +109,6 @@ await scene('After 2 hours it starts by itself, although the machine is full', a
   busy('dev-vm', 0.97)
   await tick('next-slices')
   await until('it is open', () => (saved().sessions ?? []).some((one) => one.name === 'ancr-5737-fixall-8' && !one.error))
-  await see(/Claude started ancr-5737-fixall-8 in a terminal on dev-vm/, chat)
+  await see(/Claude started ancr-5737-fixall-8 on dev-vm/, chat)
 })
 await finish()

@@ -1,0 +1,23 @@
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask · Old drafts
+
+  │ Old invoice drafts pile up as you revise billing terms, amounts, and client details. Many are superseded by a
+  │ final version and serve no purpose once the invoice is sent, so keeping every draft clutters storage and search
+  │ results over time.
+  │
+  │ Some drafts still matter, though. They can document how an amount was negotiated, support a dispute, or satisfy
+  │ an audit trail requirement. Deleting them early may remove evidence you later need, so the choice depends on your
+  │ record-keeping rules.
+  │ 1. delete
+  │ 2. keep
+  │
+  │ What should happen to them?
+  ❯ 1. Delete them (Recommended)
+       Removes all superseded drafts, keeping only the final sent invoices. Faster cleanup, less clutter, and simpler
+       search. Final invoices remain available for records and tax purposes. Drafts can be recreated from the final
+       invoice if ever needed again.
+    2. Keep them
+       Retains every draft for audit trails, disputes, and history. Uses more storage.
+    3. Type something else
+
+  ↑/↓ to navigate · enter to select · esc to cancel

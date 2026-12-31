@@ -200,7 +200,7 @@ describe('the script that runs lifecycle on the deploy machine', { timeout: 30_0
     const other = spawn(process.execPath, [path.join(root, 'by-hand', 'scripts', 'lifecycle.js'), 'deploy'], { stdio: 'ignore' })
     try {
       const { output, answer } = run()
-      expect(answer.refused).toBe('Somebody runs a deploy command in a terminal on this machine (process ' + other.pid + '). Wait until it is done.')
+      expect(answer.refused).toBe('Somebody runs a deploy command by hand on this machine (process ' + other.pid + '). Wait until it is done.')
       expect(output).not.toContain('ARGS')
     } finally {
       other.kill()

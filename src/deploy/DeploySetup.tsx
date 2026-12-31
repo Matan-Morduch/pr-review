@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
 import { call } from '../factory/shell/api'
+import { openNew } from '../factory/new/openNew'
 import { placeLink } from '../factory/shell/routes'
 import { Field } from '../factory/settings/parts'
 import { Btn, LinkBtn, Mark, Problem, Title } from '../factory/ui/kit'
-import { DEPLOYMENT_REPO, draftFrom, type SetupCheck, type SetupDraft, type SetupLook } from './setupChecks'
+import { DEPLOYMENT_REPO, draftFrom, type SetupCheck, type SetupRepair, type SetupDraft, type SetupLook } from './setupChecks'
 import type { DeployView } from './deployState'
 
 const DRAFT_KEY = 'pr-review.deploy-setup'
@@ -93,7 +94,7 @@ const Repo = ({ machine, path, setPath }: { machine: string; path: string; setPa
               Clone it
             </Btn>
           ) : (
-            <span className="sf-muted">mono is not on {machine}. Clone anchor-g/mono there first: anchor-deployment goes next to it.</span>
+            <span className="sf-muted">mono is not on {machine}. Copy it there first in Settings › Connections: anchor-deployment goes next to it.</span>
           )}
         </div>
       )}
@@ -105,7 +106,7 @@ const Repo = ({ machine, path, setPath }: { machine: string; path: string; setPa
   )
 }
 
-const Checks = ({ checks }: { checks: SetupCheck[] }) => (
+const Checks = ({ checks, repair }: { checks: SetupCheck[]; repair: (kind: SetupRepair) => Promise<unknown> }) => (
   <ul className="sf-deploy-setup-checks" aria-label="What the check found">
     {checks.map((one) => (
       <li key={one.id}>
@@ -115,6 +116,12 @@ const Checks = ({ checks }: { checks: SetupCheck[] }) => (
             {one.name} <span className="sf-muted">· {one.ok ? 'yes' : 'not yet'}</span>
           </span>
           {!one.ok && <p className="sf-deploy-setup-fix">{one.fix}</p>}
+          {one.repair && (
+            <Btn onClick={() => one.repair && repair(one.repair.kind)} busyText="Working…">
+              {one.repair.label}
+            </Btn>
+          )}
+          {one.task && <Btn onClick={() => openNew('task', { text: one.task })}>Let Claude look at it…</Btn>}
         </div>
       </li>
     ))}
@@ -144,8 +151,8 @@ export const DeploySetup = ({ view, done }: { view: DeployView; done: () => Prom
     })
     setChecks(null)
   }, [])
-  const check = async () => {
-    const answer = await call<{ checks: SetupCheck[]; saved: boolean }>('/deploy/setup/check', { machine: draft.machine, path: draft.path.trim() })
+  const check = async (more: { repair?: SetupRepair } = {}) => {
+    const answer = await call<{ checks: SetupCheck[]; saved: boolean }>(`/deploy/setup/${more.repair ? 'repair' : 'check'}`, { machine: draft.machine, path: draft.path.trim(), ...more })
     setChecks(answer.checks)
     if (!answer.saved) return
     writeDraft(null)
@@ -176,12 +183,12 @@ export const DeploySetup = ({ view, done }: { view: DeployView; done: () => Prom
           <h2>3. Check that it can deploy</h2>
           <p className="sf-muted sf-small">Looks at the GitHub login, the Slack token, the branch and the mono folder. It changes nothing.</p>
           <div className="sf-deploy-setup-line">
-            <Btn look="primary" onClick={check} disabled={!draft.machine || !draft.path.trim() || view.running !== null} busyText="Checking…">
+            <Btn look="primary" onClick={() => check()} disabled={!draft.machine || !draft.path.trim() || view.running !== null} busyText="Checking…">
               Check
             </Btn>
             {view.running && <span className="sf-muted">Something runs there now. Wait until it is done.</span>}
           </div>
-          {checks && <Checks checks={checks} />}
+          {checks && <Checks checks={checks} repair={(kind) => check({ repair: kind })} />}
         </li>
       </ol>
     </div>

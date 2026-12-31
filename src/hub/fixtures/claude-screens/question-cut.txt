@@ -1,0 +1,40 @@
+  │ Line 14 of the background.
+  │ Line 15 of the background.
+  │ Line 16 of the background.
+  │ Line 17 of the background.
+  │ Line 18 of the background.
+  │ Line 19 of the background.
+  │ Line 20 of the background.
+  │ Line 21 of the background.
+  │ Line 22 of the background.
+  │ Line 23 of the background.
+  │ Line 24 of the background.
+  │ Line 25 of the background.
+  │ Line 26 of the background.
+  │ Line 27 of the background.
+  │ Line 28 of the background.
+  │ Line 29 of the background.
+  │ Line 30 of the background.
+  │ Line 31 of the background.
+  │ Line 32 of the background.
+  │ Line 33 of the background.
+  │ Line 34 of the background.
+  │ Line 35 of the background.
+  │ Line 36 of the background.
+  │ Line 37 of the background.
+  │ Line 38 of the background.
+  │ Line 39 of the background.
+  │ Line 40 of the background.
+  │ Line 41 of the background.
+  │ Line 42 of the background.
+  │ Line 43 of the background.
+  │ Line 44 of the background.
+  │ Line 45 of the background.
+  │ Go on?
+  ❯ 1. Yes please
+       Goes on.
+    2. Not now
+       Waits.
+    3. Type something else
+ ↑ 16 more lines
+  ↑/↓ to navigate · enter to select · esc to cancel

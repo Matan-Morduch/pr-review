@@ -1,0 +1,11 @@
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask  Colour   Sizes   Submit
+
+  Which colour should the button get?
+  ❯ 1. Blue
+       Same as others.
+    2. Green
+       Stands out.
+    3. Type something else
+
+  ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel

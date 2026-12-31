@@ -1017,7 +1017,7 @@ describe('parts that were added in the chat', () => {
   const opened = (name: string, over = {}) => ({ name, machine: 'vm', branch: `${name}-late-idea`, at, ...over })
   const build = (over: Partial<WorkFacts> = {}) => work({ slices: planned, guided: true, launch: { mode: 'herdr', parallel: 'fit', started: ['S1'], at }, sessions: [opened('ab-1-s1'), opened('ab-1-s2')], buildMarks: { S1: { state: 'done', pr: 1, note: '' } }, ...over })
   const first = merged(1, 5, { title: 'S1 First [AB-1]' })
-  const terminal = (state: 'working' | 'asks' | 'stopped', over = {}) => ({ machines: ['vm'], terminals: [{ machine: 'vm', name: 'ab-1-s2', state, lastAt: ago(190), questions: [], askedAt: null, askId: null, ...over }] })
+  const terminal = (state: 'working' | 'asks' | 'stopped', over = {}) => ({ machines: ['vm'], terminals: [{ machine: 'vm', name: 'ab-1-s2', folder: null, state, lastAt: ago(190), questions: [], askedAt: null, askId: null, about: null, ...over }] })
   const seen = (over: Partial<World> = {}) => item({ projects: [project([first])], work: [build()], ...over })
   const added = (found: ReturnType<typeof item>) => found.rows.find((row) => row.label === 'Part 2')
 
@@ -1040,7 +1040,7 @@ describe('parts that were added in the chat', () => {
 
   test('one that went quiet or whose terminal is closed is stuck, and says since when', () => {
     expect(added(seen({ terminals: terminal('stopped') }))).toMatchObject({ statusText: 'Stuck', tone: 'stopped', detail: 'Claude stopped without a PR · quiet for 8 days on vm', action: { label: 'Look…', do: 'terminal', data: { part: 'S2' } } })
-    expect(added(seen({ terminals: { machines: ['vm'], terminals: [] } }))).toMatchObject({ statusText: 'Stuck', detail: 'its terminal on vm is closed and there is no PR · started 8 days ago' })
+    expect(added(seen({ terminals: { machines: ['vm'], terminals: [] } }))).toMatchObject({ statusText: 'Stuck', detail: 'its conversation on vm is closed and there is no PR · started 8 days ago' })
   })
 
   test('a machine that said nothing yet does not make it stuck', () => {
@@ -1057,7 +1057,7 @@ describe('parts that were added in the chat', () => {
   test('a planned part whose terminal asks is yours too', () => {
     const both: Slice[] = [...planned, { ...planned[0], id: 'S2', title: 'Second' }]
     const found = seen({ work: [build({ slices: both, launch: { mode: 'herdr', parallel: 'fit', started: ['S1', 'S2'], at } })], terminals: terminal('asks') })
-    expect(added(found)).toMatchObject({ title: 'Second', statusText: 'Waits for you', detail: 'Claude asks you something in its terminal · asked 8 days ago on vm' })
+    expect(added(found)).toMatchObject({ title: 'Second', statusText: 'Waits for you', detail: 'Claude asks you something · asked 8 days ago on vm' })
   })
 })
 

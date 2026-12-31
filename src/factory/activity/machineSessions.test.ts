@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { type ClaudeProcess, type KnownSession, matchSessions, sessionLine, sessionsSummary } from './machineSessions'
+import { type ClaudeProcess, type KnownSession, matchSessions, sessionLine, sessionsSummary, withSheets } from './machineSessions'
 
 const live = (over: Partial<ClaudeProcess>): ClaudeProcess => ({ pid: 1, sessionId: null, cwd: null, branch: null, state: 'unknown', upSeconds: null, lastAt: null, cpu: null, ...over })
 const known = (over: Partial<KnownSession>): KnownSession => ({ what: 'Claude on the pull request', title: '#7 Fix it', ticket: null, href: '?pr=acme%2Fapp%237', ids: [], folders: [], machine: null, ...over })
@@ -86,7 +86,7 @@ describe('the line of one session', () => {
 
   it('says what an app session is, its short id, folder, branch, state and age', () => {
     const line = sessionLine({ pid: 5, sessionId: ID, folder: '/home/matan/pr-review-worktrees/app-7', branch: 'fix-it', state: 'running', upSeconds: 2 * 3600 + 60, lastAt: null, cpu: 3.4, app }, now)
-    expect(line).toEqual({ title: 'Claude on the pull request: #7 Fix it', name: null, outside: false, detail: 'Running · open for 2 h 1 min · CPU 3% · 9a26c320 · ~/pr-review-worktrees/app-7 · fix-it', href: '?pr=acme%2Fapp%237', resume: `cd '/home/matan/pr-review-worktrees/app-7' && claude --resume ${ID}` })
+    expect(line).toEqual({ title: 'Claude on the pull request: #7 Fix it', name: null, outside: false, detail: 'Running · open for 2 h 1 min · CPU 3% · 9a26c320 · ~/pr-review-worktrees/app-7 · fix-it', href: '?pr=acme%2Fapp%237', own: null })
   })
 
   it('names the project of an app session by the name it is known by', () => {
@@ -96,7 +96,7 @@ describe('the line of one session', () => {
 
   it('shows a session outside the app plainly, with its folder, and no link', () => {
     const line = sessionLine({ pid: 5, sessionId: null, folder: '/Users/matan/Desktop/notes', branch: null, state: 'idle', upSeconds: 3 * 86400, lastAt: '2026-12-18T09:30:00Z', cpu: 0, app: null }, now)
-    expect(line).toEqual({ title: 'Not started by this app', name: null, outside: true, detail: 'Idle for 30 min · open for 3 days · ~/Desktop/notes', href: null, resume: null })
+    expect(line).toEqual({ title: 'Not started by this app', name: null, outside: true, detail: 'Idle for 30 min · open for 3 days · ~/Desktop/notes', href: null, own: null })
   })
 
   it('says the folder is unknown when the machine could not tell', () => {
@@ -104,7 +104,7 @@ describe('the line of one session', () => {
   })
 })
 
-describe('the name and the resume command of a session', () => {
+describe('the name of a session, and going on with it here', () => {
   const now = Date.parse('2026-12-18T10:00:00Z')
   const base = { pid: 5, sessionId: ID, folder: "/Users/m/it's here", branch: null, state: 'idle' as const, upSeconds: null, lastAt: null, cpu: null }
 
@@ -116,10 +116,20 @@ describe('the name and the resume command of a session', () => {
     expect(sessionLine({ ...base, name: 'my slice', app: { what: 'Lead', title: 'Bulk', ticket: null, href: '?work=w-1' } }, now)).toMatchObject({ title: 'Lead: Bulk', name: 'my slice', outside: false })
   })
 
-  it('resumes from the folder the session started in, with the full id, quoted for the shell', () => {
-    expect(sessionLine({ ...base, app: null }, now).resume).toBe(`cd '/Users/m/it'\\''s here' && claude --resume ${ID}`)
-    expect(sessionLine({ ...base, folder: null, app: null }, now).resume).toBe(`claude --resume ${ID}`)
-    expect(sessionLine({ ...base, sessionId: null, app: null }, now).resume).toBeNull()
+  it('can go on here only when it has no page or sheet of its own, and its folder and id are known', () => {
+    expect(sessionLine({ ...base, app: null }, now).own).toEqual({ session: ID, folder: "/Users/m/it's here" })
+    expect(sessionLine({ ...base, app: null, sheet: 'herdr:dev-vm:x' }, now).own).toBeNull()
+    expect(sessionLine({ ...base, folder: null, app: null }, now).own).toBeNull()
+    expect(sessionLine({ ...base, sessionId: null, app: null }, now).own).toBeNull()
+  })
+
+  it('gets its sheet only when its folder names one conversation on both sides', () => {
+    const row = { ...base, folder: '/w/a', app: null }
+    const terminal = { machine: 'dev-vm', name: 'ab-1-s1', folder: '/w/a' }
+    expect(withSheets([row], 'dev-vm', [terminal])[0].sheet).toBe('herdr:dev-vm:ab-1-s1')
+    expect(withSheets([row], 'homebox', [terminal])[0].sheet).toBeUndefined()
+    expect(withSheets([row, { ...row, pid: 6 }], 'dev-vm', [terminal])[0].sheet).toBeUndefined()
+    expect(withSheets([row], 'dev-vm', [terminal, { ...terminal, name: 'other' }])[0].sheet).toBeUndefined()
   })
 })
 

@@ -46,11 +46,19 @@ export const herdrAgents = async (): Promise<Row[]> => {
   return known?.rows ?? []
 }
 
-// Until the next reading a terminal that just got its answer counts as working.
+// Until the next reading a Claude that just got its answer counts as working.
 export const markAnswered = (machine: string, name: string): void => {
   if (!known) return
-  const terminals = known.reading.terminals.map((terminal) => (terminal.machine === machine && terminal.name === name ? { ...terminal, state: 'working' as const, questions: [], askedAt: null, askId: null } : terminal))
-  known = { ...known, reading: { ...known.reading, terminals } }
+  const terminals = known.reading.terminals.map((terminal) => (terminal.machine === machine && terminal.name === name ? { ...terminal, state: 'working' as const, questions: [], askedAt: null, askId: null, about: null } : terminal))
+  const id = `herdr:${machine}:${name}`
+  known = { ...known, rows: known.rows.map((row) => (row.id === id ? { ...row, needsYou: false, activity: '' } : row)), reading: { ...known.reading, terminals } }
+  bump('herdr')
+}
+
+// After a stop the list has to say so at once, not at the next look.
+export const forgetRow = (machine: string, name: string): void => {
+  if (!known) return
+  known = { ...known, rows: known.rows.filter((row) => row.id !== `herdr:${machine}:${name}`) }
   bump('herdr')
 }
 

@@ -3,6 +3,7 @@ import { listAgents } from './agents.ts'
 import { ciNow } from './ciToday.ts'
 import { askedLast, currentRun, onRunEnd, type RunView, startRun, stopRun } from './claude.ts'
 import { events } from './events.ts'
+import { stopTerminal } from './terminals.ts'
 import { shownHub } from './hub.ts'
 import { agentTranscript, allJobs, jobSteps, markJobSeen, messageAgent, retryAgent, stopJob, takeWaitingMessage, waitingMessageOf } from './jobs.ts'
 import { readVpnStates } from './vpn.ts'
@@ -244,8 +245,8 @@ const requireId = (body: Record<string, unknown>): string => {
 
 const stop = async (id: string): Promise<void> => {
   const place = placeOfRun(id)
-  if (place.type === 'herdr') throw new HttpError(409, 'Stop Claude in its terminal on that machine')
-  if (place.type === 'job') {
+  if (place.type === 'herdr') await stopTerminal(place.machine, place.name)
+  else if (place.type === 'job') {
     const job = (await allJobs()).find((candidate) => candidate.id === place.id)
     if (!job) throw new HttpError(404, 'This work does not exist any more. Reload the page.')
     await stopJob(job.ticket, { id: place.id })

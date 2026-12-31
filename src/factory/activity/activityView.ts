@@ -61,7 +61,7 @@ const RUN_WHAT: Record<string, string> = {
   btw: 'Answer a question',
   evidence: 'Walkthrough from the tests',
   improve: 'Read your notes about this app',
-  herdr: 'Claude in a terminal',
+  herdr: 'Claude at work',
   'job:devtest': 'Test on demo',
   'job:investigate': 'Look into a bug',
   'job:handover': 'Hand over',
@@ -84,7 +84,7 @@ const RUN_WHAT: Record<string, string> = {
 
 export const runWhat = (kind: string, fallback = 'Claude'): string => RUN_WHAT[kind] ?? (/^(ask|reply|explain|fields):/.test(kind) ? 'Answer a question' : fallback)
 
-export type RunPlace = { type: 'job'; id: string } | { type: 'pr'; ref: string } | { type: 'work'; id: string; team: boolean } | { type: 'feature'; ticket: string } | { type: 'herdr' } | { type: 'other' }
+export type RunPlace = { type: 'job'; id: string } | { type: 'pr'; ref: string } | { type: 'work'; id: string; team: boolean } | { type: 'feature'; ticket: string } | { type: 'herdr'; machine: string; name: string } | { type: 'other' }
 
 // The key of a run says what it works on, and so which server function stops it or hands it a message.
 export const placeOfRun = (key: string): RunPlace => {
@@ -94,7 +94,8 @@ export const placeOfRun = (key: string): RunPlace => {
   if (work) return { type: 'work', id: work[2], team: work[1] !== undefined }
   const feature = /^orchestrator:([a-z][a-z0-9]*-\d+)$/i.exec(key)
   if (feature) return { type: 'feature', ticket: feature[1].toUpperCase() }
-  if (key.startsWith('herdr:')) return { type: 'herdr' }
+  const session = /^herdr:([^:]+):(.+)$/.exec(key)
+  if (session) return { type: 'herdr', machine: session[1], name: session[2] }
   return /^[\w.-]+\/[\w.-]+#\d+$/.test(key) ? { type: 'pr', ref: key } : { type: 'other' }
 }
 
@@ -105,7 +106,7 @@ export const canOf = (run: { key: string; kind: string; state: RunState; hasSess
   const place = placeOfRun(run.key)
   const busy = run.state === 'running'
   const ended = run.state === 'failed' || run.state === 'stopped'
-  if (place.type === 'herdr') return { open: false, message: false, stop: false, retry: false }
+  if (place.type === 'herdr') return { open: true, message: false, stop: busy, retry: false }
   if (place.type === 'job') return { open: run.state !== 'queued', message: run.hasSession && run.state !== 'queued', stop: busy || run.state === 'queued', retry: ended }
   if (run.state === 'queued') return { open: false, message: false, stop: false, retry: false }
   const message = place.type === 'pr' ? run.hasSession && FOLLOWED_BY_SERVER.has(run.kind) : place.type === 'work' ? !place.team : place.type === 'feature' ? !busy : false

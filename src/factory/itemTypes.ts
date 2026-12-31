@@ -141,8 +141,8 @@ export interface StackRow {
   machine?: string
   // Added in the chat after the plan was split.
   added?: boolean
-  // The terminal in which Claude stopped or asks.
-  terminal?: { name: string; machine: string; questions: TerminalQuestion[]; askId: string | null }
+  // The session in which Claude stopped or asks; `machine` is the name you see, `at` its id.
+  terminal?: { name: string; machine: string; questions: TerminalQuestion[]; askId: string | null; at: string }
 }
 
 export interface ChildItem {

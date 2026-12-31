@@ -45,6 +45,8 @@ export interface SessionRow {
   cpu: number | null
   name?: string | null
   app: AppSession | null
+  // The id of its sheet, when it runs where the app can read it and write to it.
+  sheet?: string
 }
 
 const appOf = ({ what, title, ticket, href }: KnownSession): AppSession => ({ what, title, ticket, href })
@@ -125,13 +127,9 @@ export interface SessionLine {
   outside: boolean
   detail: string
   href: string | null
-  resume: string | null
+  // What the app needs to go on with it here; null when it has a page or a sheet, or when its folder or id is not known.
+  own: { session: string; folder: string } | null
 }
-
-const shellQuote = (text: string) => `'${text.replace(/'/g, `'\\''`)}'`
-
-// `claude --resume` finds a session only from the folder it started in.
-const resumeCommand = (row: SessionRow): string | null => (row.sessionId ? `${row.folder ? `cd ${shellQuote(row.folder)} && ` : ''}claude --resume ${row.sessionId}` : null)
 
 export const sessionLine = (row: SessionRow, now: number, nameOf: (ticket: string) => string = () => ''): SessionLine => {
   const project = row.app?.ticket ? nameOf(row.app.ticket) || row.app.ticket : null
@@ -147,7 +145,7 @@ export const sessionLine = (row: SessionRow, now: number, nameOf: (ticket: strin
   ]
     .filter(Boolean)
     .join(' · ')
-  return { title, name: row.app ? (row.name ?? null) : null, outside: row.app === null, detail, href: row.app?.href ?? null, resume: resumeCommand(row) }
+  return { title, name: row.app ? (row.name ?? null) : null, outside: row.app === null, detail, href: row.app?.href ?? null, own: !row.app && !row.sheet && row.sessionId && row.folder ? { session: row.sessionId, folder: row.folder } : null }
 }
 
 export const sessionsSummary = (rows: readonly SessionRow[]): string => {
@@ -156,3 +154,10 @@ export const sessionsSummary = (rows: readonly SessionRow[]): string => {
   if (mine === 0) return `${total}, none from the app`
   return mine === rows.length && rows.length === 1 ? `${total}, from the app` : `${total}, ${mine} from the app`
 }
+
+// The sheet of each row: only where one conversation, and no other, is in that folder on both sides.
+export const withSheets = (rows: readonly SessionRow[], machine: string, terminals: readonly { machine: string; name: string; folder: string | null }[]): SessionRow[] =>
+  rows.map((row) => {
+    const here = terminals.filter((terminal) => terminal.machine === machine && terminal.folder !== null && terminal.folder === row.folder)
+    return here.length === 1 && rows.filter((other) => other.folder === row.folder).length === 1 ? { ...row, sheet: `herdr:${machine}:${here[0].name}` } : row
+  })

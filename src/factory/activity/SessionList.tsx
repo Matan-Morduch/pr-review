@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { readText, saveText } from '../../work/localText'
 import { Caret } from '../ui/Caret'
-import { Mark, showToast, type Tone } from '../ui/kit'
-import { copyText } from '../../lib/copyText'
+import { ContinueHere } from '../session/ContinueHere'
+import { Btn, Mark, type Tone } from '../ui/kit'
+import { openRun } from './openRun'
 import { usePlaces } from '../usePlaces'
 import { type SessionRow, sessionLine, sessionsSummary } from './machineSessions'
 import { useNow } from './parts'
@@ -32,36 +33,6 @@ export const SessionsToggle = ({ machine, name, rows, open, onToggle }: { machin
 
 const STATE_TONE: Record<SessionRow['state'], Tone> = { running: 'moving', idle: 'waiting', unknown: 'waiting' }
 const STATE_WORDS: Record<SessionRow['state'], string> = { running: 'running', idle: 'idle', unknown: 'not known what it does' }
-
-const COPIED_MS = 2000
-
-// A button beside the row, never inside its link, so copying does not open the page.
-const CopyResume = ({ command }: { command: string }) => {
-  const [copied, setCopied] = useState(false)
-  const copy = async () => {
-    try {
-      await copyText(command)
-      setCopied(true)
-      window.setTimeout(() => setCopied(false), COPIED_MS)
-    } catch (error) {
-      showToast(error instanceof Error ? error.message : String(error))
-    }
-  }
-  return (
-    <button
-      type="button"
-      className="sf-btn ghost ms-copy"
-      title={command}
-      onClick={(event) => {
-        event.stopPropagation()
-        void copy()
-      }}
-      data-repeat
-    >
-      <span aria-live="polite">{copied ? 'Copied' : 'Copy the command that continues it'}</span>
-    </button>
-  )
-}
 
 export const MachineSessions = ({ machine, name, rows }: { machine: string; name: string; rows: readonly SessionRow[] }) => {
   const now = useNow()
@@ -93,7 +64,12 @@ export const MachineSessions = ({ machine, name, rows }: { machine: string; name
               ) : (
                 <div className="ms-session ms-outside">{body}</div>
               )}
-              {line.resume && <CopyResume command={line.resume} />}
+              {row.sheet && (
+                <Btn look="ghost" className="ms-copy" onClick={() => openRun(row.sheet ?? '')}>
+                  Read and write
+                </Btn>
+              )}
+              {line.own && <ContinueHere className="ghost ms-copy" of={{ machine, ...line.own, title: row.name ?? '' }} />}
             </li>
           )
         })}

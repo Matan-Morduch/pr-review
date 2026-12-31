@@ -168,7 +168,7 @@ export const sessionsNotice = (opened: readonly OpenedSession[], names: readonly
     .map((session) =>
       session.error
         ? `Claude could not start ${session.name}: ${session.error}`
-        : `Claude started ${session.name} in a terminal on ${nameOf(session.machine)}, on branch ${session.branch}.${session.moved ? ` Moved there because ${session.moved}.` : ''}`,
+        : `Claude started ${session.name} on ${nameOf(session.machine)}, on branch ${session.branch}.${session.moved ? ` Moved there because ${session.moved}.` : ''}`,
     )
     .join('\n')
 }

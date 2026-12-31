@@ -1,4 +1,4 @@
-import { allPass, factsFrom, lookFrom, type SetupCheck, setupChecks, type SetupLook } from '../src/deploy/setupChecks.ts'
+import { allPass, factsFrom, lookFrom, SETUP_REPAIRS, type SetupCheck, setupChecks, type SetupLook } from '../src/deploy/setupChecks.ts'
 import { type DeploySettings, settingsFrom } from '../src/deploy/deployState.ts'
 import { runRemote } from './deployRemote.ts'
 import { SETUP_SCRIPT, type SetupInput } from './deploySetupRemote.ts'
@@ -8,6 +8,7 @@ import { vmStatus } from './vm.ts'
 
 const LOOK_TIMEOUT_MS = 60_000
 const CLONE_TIMEOUT_MS = 11 * 60_000
+const REPAIR_TIMEOUT_MS = 26 * 60_000
 const CHECK_TIMEOUT_MS = 4 * 60_000
 
 export interface SetupHooks {
@@ -47,7 +48,7 @@ const folderOf = (machine: Machine, raw: unknown, hooks: SetupHooks): DeploySett
 
 const clone = async (machine: Machine, hooks: SetupHooks): Promise<SetupLook> => {
   const found = await look(machine, hooks)
-  if (!found.cloneTo) throw new HttpError(409, found.monos.length === 0 ? `mono is not on ${machine.name}. Clone anchor-g/mono there first: anchor-deployment goes next to it.` : 'anchor-deployment is already next to mono.')
+  if (!found.cloneTo) throw new HttpError(409, found.monos.length === 0 ? `mono is not on ${machine.name}. Copy it there first in Settings › Connections: anchor-deployment goes next to it.` : 'anchor-deployment is already next to mono.')
   const settings = folderOf(machine, found.cloneTo, hooks)
   const answer = (await run(machine, { mode: 'clone', dir: settings.path, shell: hooks.shell }, CLONE_TIMEOUT_MS)) as { error?: string }
   if (answer.error) throw new HttpError(502, answer.error)
@@ -60,6 +61,15 @@ const check = async (machine: Machine, raw: unknown, hooks: SetupHooks): Promise
   const saved = allPass(checks)
   if (saved) await hooks.save(settings)
   return { checks, saved }
+}
+
+const repair = async (machine: Machine, given: Record<string, unknown>, hooks: SetupHooks) => {
+  const kind = SETUP_REPAIRS.find((one) => one === given.repair)
+  if (!kind) throw new HttpError(400, 'Unknown repair')
+  const settings = folderOf(machine, given.path, hooks)
+  const answer = (await run(machine, { mode: 'repair', repair: kind, dir: settings.path, shell: hooks.shell }, REPAIR_TIMEOUT_MS)) as { error?: string }
+  if (answer.error) throw new HttpError(502, answer.error)
+  return check(machine, given.path, hooks)
 }
 
 const notBusy = (hooks: SetupHooks) => {
@@ -77,6 +87,11 @@ export const setupRoute = async (method: string, url: URL, body: () => Promise<R
     notBusy(hooks)
     const given = await body()
     return check(await machineNamed(given.machine), given.path, hooks)
+  }
+  if (url.pathname === '/deploy/setup/repair' && method === 'POST') {
+    notBusy(hooks)
+    const given = await body()
+    return repair(await machineNamed(given.machine), given, hooks)
   }
   throw new HttpError(404, 'Unknown deploy setup route')
 }

@@ -105,7 +105,7 @@ export const knownTeamPrs = (): { repo: string; number: number }[] => {
 }
 
 const machineSource = createSource({ name: 'the machines', everyMs: MINUTE, load: () => machineStatuses(false) })
-const sessionSource = createSource({ name: 'Claude in the terminals', everyMs: 0, load: () => herdrAgents() })
+const sessionSource = createSource({ name: 'Claude on the machines', everyMs: 0, load: () => herdrAgents() })
 const noteSource = createSource({ name: 'the notes about the app', everyMs: MINUTE, load: () => loadImprove() })
 
 // Only names hang on it, so it is not among the sources: when Linear does not answer the ids stay, and nothing waits.
@@ -117,7 +117,7 @@ const SOURCES = [hubSource, teamSource, machineSource, sessionSource, noteSource
 
 /* ---------- facts ---------- */
 
-const WORDS_OF_SOURCE: Record<string, string> = { 'the projects': 'Your projects', 'the machines': 'The machines', 'Claude in the terminals': 'Claude in the terminals', 'the notes about the app': 'The notes about the app' }
+const WORDS_OF_SOURCE: Record<string, string> = { 'the projects': 'Your projects', 'the machines': 'The machines', 'Claude on the machines': 'What Claude asks on the machines', 'the notes about the app': 'The notes about the app' }
 
 const readingsDown = (readings: readonly (Reading<unknown> & { name: string })[]): SourceFact[] =>
   readings.flatMap((reading) => (reading.error ? [{ source: WORDS_OF_SOURCE[reading.name] ?? reading.name, detail: `${reading.error}. ${reading.value ? 'Showing what was read before' : 'Nothing could be shown from it'}`, since: reading.since }] : []))
