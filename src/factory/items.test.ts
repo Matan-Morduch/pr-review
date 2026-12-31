@@ -973,3 +973,50 @@ describe('skipping the check of the whole feature', () => {
     expect(found.next.more.map((action) => action.do)).toEqual(['skip-check'])
   })
 })
+
+describe('parts that were added in the chat', () => {
+  const at = ago(200)
+  const planned: Slice[] = [{ id: 'S1', title: 'First', lane: 'go', dependsOn: [], tasks: 1, summary: '' }]
+  const opened = (name: string, over = {}) => ({ name, machine: 'vm', branch: `${name}-late-idea`, at, ...over })
+  const build = (over: Partial<WorkFacts> = {}) => work({ slices: planned, guided: true, launch: { mode: 'herdr', parallel: 'fit', started: ['S1'], at }, sessions: [opened('ab-1-s1'), opened('ab-1-s2')], buildMarks: { S1: { state: 'done', pr: 1, note: '' } }, ...over })
+  const first = merged(1, 5, { title: 'S1 First [AB-1]' })
+  const terminal = (state: 'working' | 'asks' | 'stopped', over = {}) => ({ machines: ['vm'], terminals: [{ machine: 'vm', name: 'ab-1-s2', state, lastAt: ago(190), questions: [], askedAt: null, ...over }] })
+  const seen = (over: Partial<World> = {}) => item({ projects: [project([first])], work: [build()], ...over })
+  const added = (found: ReturnType<typeof item>) => found.rows.find((row) => row.label === 'Part 2')
+
+  test('it is a row, and Ship and Verify are not passed while it is open', () => {
+    const found = seen({ terminals: terminal('working') })
+    expect(added(found)).toMatchObject({ kind: 'slice', title: 'Late idea', statusText: 'Building', tone: 'moving' })
+    expect(found.stage).toBe('build')
+    expect(found.track.find((step) => step.label === 'Ship')?.state).not.toBe('passed')
+    expect(wholeFeatureDone(project([first]), [build()])).toBeNull()
+  })
+
+  test('a question in its terminal is yours, with the question in the row', () => {
+    const found = seen({ terminals: terminal('asks', { questions: [{ question: 'Delete the old field?', options: ['Delete it', 'Keep it'] }], askedAt: ago(18) }) })
+    expect(added(found)).toMatchObject({ statusText: 'Waits for you', tone: 'you', filter: 'you', detail: 'Delete the old field? · asked 18 h ago on vm', action: { label: 'Answer…', do: 'terminal', data: { part: 'S2' } } })
+    expect(found.next).toMatchObject({ who: 'you', text: 'Next: you, answer Claude on Part 2' })
+  })
+
+  test('one that went quiet or whose terminal is closed is stuck, and says since when', () => {
+    expect(added(seen({ terminals: terminal('stopped') }))).toMatchObject({ statusText: 'Stuck', tone: 'stopped', detail: 'Claude stopped without a PR · quiet for 8 days on vm', action: { label: 'Look…', do: 'terminal', data: { part: 'S2' } } })
+    expect(added(seen({ terminals: { machines: ['vm'], terminals: [] } }))).toMatchObject({ statusText: 'Stuck', detail: 'its terminal on vm is closed and there is no PR · started 8 days ago' })
+  })
+
+  test('a machine that said nothing yet does not make it stuck', () => {
+    expect(added(seen())).toMatchObject({ statusText: 'Building', detail: 'vm · building 8 days' })
+  })
+
+  test('its pull request takes its place, and a part you do not need is gone', () => {
+    const own = merged(2, 3, { title: 'Late idea [AB-1]', headRef: 'ab-1-s2-late-idea' })
+    expect(seen({ projects: [project([first, own])] }).rows.map((row) => [row.kind, row.label])).toEqual([['pr', 'Part 1'], ['pr', 'Part 2']])
+    expect(seen({ projects: [project([first, { ...own, bug: true }])] }).rows.map((row) => row.kind)).toEqual(['pr'])
+    expect(seen({ work: [build({ droppedParts: ['S2'] })] }).rows.map((row) => row.kind)).toEqual(['pr'])
+  })
+
+  test('a planned part whose terminal asks is yours too', () => {
+    const both: Slice[] = [...planned, { ...planned[0], id: 'S2', title: 'Second' }]
+    const found = seen({ work: [build({ slices: both, launch: { mode: 'herdr', parallel: 'fit', started: ['S1', 'S2'], at } })], terminals: terminal('asks') })
+    expect(added(found)).toMatchObject({ title: 'Second', statusText: 'Waits for you', detail: 'Claude asks you something in its terminal · asked 8 days ago on vm' })
+  })
+})

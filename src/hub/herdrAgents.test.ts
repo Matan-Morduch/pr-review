@@ -36,6 +36,11 @@ describe('Claude sessions in herdr on the agents page', () => {
     expect(row).toMatchObject({ state: 'running', needsYou: true, subject: 'mgmt-api tests', activity: 'Waits for your answer in a terminal on homebox' })
   })
 
+  it('a blocked session says what it asks when its log has the question', () => {
+    const [row] = herdrAgentRows(homebox, [{ ...raw('ancr-9363-s1', 'blocked', 'S1 testing rules'), ask: { questions: [{ question: 'Keep the audit table?', options: [] }] } }], [owner])
+    expect(row.subject).toBe('Keep the audit table?')
+  })
+
   it('a session nothing in the app opened still shows, named by its ticket', () => {
     const [row] = herdrAgentRows(homebox, [raw('ancr-9375-test', 'working')], [])
     expect(row).toMatchObject({ subject: 'ancr-9375-test', ticket: 'ANCR-9375', href: '?project=ANCR-9375', startedAt: null })

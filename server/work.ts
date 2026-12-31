@@ -1,3 +1,4 @@
+import { HERDR_SCRIPT } from './herdrScript.ts'
 import { promoted } from '../src/work/promote.ts'
 import { parseDemoCheckAdvice } from '../src/factory/featureCheck.ts'
 import { registerTimer } from './timers.ts'
@@ -483,6 +484,10 @@ export const updateWork = async (id: string, body: Record<string, unknown>): Pro
       if (atOnce === 0) throw new HttpError(400, 'Choose 1 to 8 parts at once, or as many as have room')
       next = { ...next, launch: { ...next.launch, parallel: atOnce } }
     }
+    if (typeof body.dropPart === 'string' && /^[A-Z]\d{1,3}[A-Z]?$/.test(body.dropPart)) {
+      const others = (next.droppedParts ?? []).filter((id) => id !== body.dropPart)
+      next = { ...next, droppedParts: body.needed === true ? others : [...others, body.dropPart] }
+    }
     if (body.archived === true || body.archived === false) next = { ...next, archived: body.archived }
     if (body.keepSpec === true && staleAfterDesign(next)) next = { ...next, specSyncedAt: at }
     if (typeof body.stage === 'string') {
@@ -608,13 +613,6 @@ const fs = require('fs'), path = require('path')
 const dir = path.join(INPUT.worktree, INPUT.specDir)
 const read = (name) => { try { return fs.readFileSync(path.join(dir, name), 'utf8').slice(0, 120000) } catch { return '' } }
 process.stdout.write('\n@@RESULT@@' + JSON.stringify({ spec: read('spec.md'), plan: read('plan.md'), tasks: read('tasks.md'), split: read('work-split.md') }))
-`
-
-const HERDR_SCRIPT = String.raw`
-const { execFileSync } = require('child_process')
-let agents = []
-try { agents = JSON.parse(execFileSync('herdr', ['agent', 'list'], { encoding: 'utf8', timeout: 20000 })).result.agents || [] } catch (error) {}
-process.stdout.write('\n@@RESULT@@' + JSON.stringify({ agents }))
 `
 
 export const REMOTE_SCRIPTS = { worktree: () => WORKTREE_SCRIPT, putFiles: () => PUT_FILES_SCRIPT, getFiles: () => GET_FILES_SCRIPT, readSpec: () => READ_SPEC_SCRIPT, herdr: () => HERDR_SCRIPT }
