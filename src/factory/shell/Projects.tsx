@@ -9,7 +9,8 @@ import { useHub } from '../../hub/useHub'
 import { openPage } from '../../lib/pageHistory'
 import { bugId, featureId } from '../ids'
 import { projectLink } from '../inboxProject'
-import { Mark } from '../ui/kit'
+import { type Priorities, PRIORITY_NAME, priorityOf } from '../../hub/priority'
+import { Mark, Tag } from '../ui/kit'
 import { withNames } from '../../hub/names'
 import { useNames } from '../../hub/useNames'
 import { SideMenu, type MenuTarget } from './SideMenu'
@@ -28,6 +29,8 @@ import { Caret } from '../ui/Caret'
 const nameOf = ({ ticket, title }: { ticket: string; title: string }) => (title === ticket || !title ? ticket : title)
 const Grown = createContext<ReadonlyMap<string, string>>(new Map())
 const Placed = createContext<ReadonlyMap<string, PlacedLine[]>>(new Map())
+const Levels = createContext<Priorities>({})
+const NO_LEVELS: Priorities = {}
 const NONE: PlacedLine[] = []
 const NO_PRS: HubPr[] = []
 const isCurrentPr = (ref: string, current: string | null) => current !== null && ref.toLowerCase() === current.toLowerCase()
@@ -106,6 +109,7 @@ interface RowProps {
   title: string
   on: boolean
   badge?: ReactNode
+  tag?: string | null
   open: boolean | null
   onToggle?: () => void
   opens?: string
@@ -115,7 +119,7 @@ interface RowProps {
 const OpenMenu = createContext<(event: MouseEvent, target: MenuTarget) => void>(() => undefined)
 
 // One line a row: the rest is in its tooltip, and a right click renames or pins it.
-const RowView = ({ favorite, mark, name, href, title, on, badge, open, onToggle, opens, ticket }: RowProps) => {
+const RowView = ({ favorite, mark, name, href, title, on, badge, tag, open, onToggle, opens, ticket }: RowProps) => {
   const openMenu = useContext(OpenMenu)
   return (
     <div className={on ? 'sf-side-row on' : 'sf-side-row'} onContextMenu={ticket ? (event) => openMenu(event, { ticket, name, favorite, href }) : undefined}>
@@ -129,6 +133,7 @@ const RowView = ({ favorite, mark, name, href, title, on, badge, open, onToggle,
     {mark}
     <a href={href} title={title} aria-current={on ? 'page' : undefined}>
       <span className="sf-side-name">{name}</span>
+      {tag && <Tag>{tag}</Tag>}
     </a>
     {badge}
     {favorite && <PinButton favorite={favorite} name={name} />}
@@ -155,6 +160,7 @@ const ProjectRow = memo(({ side, open, unfolded, said, current, on, only = null,
   const grown = useContext(Grown)
   const placed = useContext(Placed).get(project.ticket) ?? NONE
   const wait = useWaits().find((candidate) => candidate.ticket === project.ticket && candidate.state === 'waiting')
+  const level = priorityOf(useContext(Levels), project.ticket)
   const quiet = wait !== undefined && needs.blocked === 0
   const canOpen = side.total > 0 || placed.length > 0 || (only !== null && only !== undefined)
   return (
@@ -164,9 +170,10 @@ const ProjectRow = memo(({ side, open, unfolded, said, current, on, only = null,
         mark={<Mark tone={quiet ? 'waiting' : tone} words={quiet ? 'waits for an answer' : words} />}
         name={name}
         href={projectLink(project, grown)}
-        title={[full, project.untracked ? (grown.has(project.ticket) ? 'not tracked yet: opens the task it grew from' : 'not tracked yet') : mergedText(side), wait && `waits for an answer: ${wait.reason}`, needsText(needs)].filter(Boolean).join('\n')}
+        title={[full, project.untracked ? (grown.has(project.ticket) ? 'not tracked yet: opens the task it grew from' : 'not tracked yet') : mergedText(side), level !== 'normal' && `${PRIORITY_NAME[level]} priority`, wait && `waits for an answer: ${wait.reason}`, needsText(needs)].filter(Boolean).join('\n')}
         ticket={project.untracked ? undefined : project.ticket}
         on={on}
+        tag={level === 'normal' ? null : PRIORITY_NAME[level]}
         badge={needs.blocked > 0 ? <CountBadge ticket={project.ticket} count={needs.blocked} /> : !quiet && projectWord(side) && <small className="sf-side-word">{projectWord(side)}</small>}
         open={canOpen ? open : null}
         onToggle={() => onToggle(key)}
@@ -267,6 +274,7 @@ export const Projects = memo(({ project = null, pr = null, autoFocus = false }: 
   const projects = useMemo(() => withNames(linear, names), [linear, names])
   const untrackedTickets = useMemo(() => new Set(linear.filter((entry) => entry.untracked).map((entry) => entry.ticket)), [linear])
   const items = useResource<{ items: WorkItemView[] }>('/items', 120_000).data?.items
+  const levels = useResource<{ projects: Priorities }>('/priorities').data?.projects ?? NO_LEVELS
   const grown = useMemo(() => grownTasks(items ?? [], untrackedTickets), [items, untrackedTickets])
   const placed = useMemo(() => placedUnder(items ?? []), [items])
   const [menu, setMenu] = useState<{ x: number; y: number; target: MenuTarget } | null>(null)
@@ -341,6 +349,7 @@ export const Projects = memo(({ project = null, pr = null, autoFocus = false }: 
   return (
     <Grown.Provider value={grown}>
     <Placed.Provider value={placed}>
+    <Levels.Provider value={levels}>
     <OpenMenu.Provider value={openMenu}>
       <section className="sf-projects" aria-label="Projects" ref={holder}>
       <h2>Projects</h2>
@@ -404,6 +413,7 @@ export const Projects = memo(({ project = null, pr = null, autoFocus = false }: 
       </section>
       {menu && <SideMenu at={menu} linearTitle={linearTitle(menu.target.ticket)} onClose={() => setMenu(null)} />}
     </OpenMenu.Provider>
+    </Levels.Provider>
     </Placed.Provider>
     </Grown.Provider>
   )

@@ -1,8 +1,10 @@
-import { readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { startFlow } from './scene.mjs'
 
 const { page, scene, see, gone, go, goWork, api, finish } = await startFlow('navigate')
+const sandbox = process.env.E2E_SANDBOX
+if (!sandbox) throw new Error('Set E2E_SANDBOX to the folder of the sandbox (run.mjs does)')
 const palette = page.getByRole('dialog', { name: 'Open anything or run a command' })
 const box = palette.getByRole('combobox')
 const pins = () => page.locator('[data-pin] .sf-side-name').allInnerTexts()
@@ -97,7 +99,8 @@ await scene('Autopilot: one choice for all projects, with a preview before it is
   await all.getByRole('button', { name: 'Save', exact: true }).click()
   await until('the saved choice', async () => (await api('/autopilot')).all.on, false)
   // The page has to know the saved choice before the next one counts as a change.
-  await all.getByRole('button', { name: 'Save', exact: true }).waitFor({ state: 'detached' })
+  await all.getByRole('button', { name: /^Sav/ }).waitFor({ state: 'detached' })
+  await all.getByRole('radio', { name: /^Off/, checked: true }).waitFor()
   await all.getByRole('radio', { name: /^Recommended/ }).check()
   await all.getByRole('button', { name: 'Save', exact: true }).click()
   await until('the saved choice', async () => (await api('/autopilot')).all.header, 'Recommended')
@@ -193,6 +196,46 @@ await scene('A project is set up on its own page', async () => {
   await page.getByRole('button', { name: 'Save', exact: true }).click()
   await see('Dana Frontend', setup)
   await setup.getByRole('button', { name: /the Slack channels$/ }).waitFor()
+})
+await scene('Priority: a click saves it, and the sidebar says High or Low', async () => {
+  const setup = page.getByRole('region', { name: 'Project setup' })
+  const priority = setup.getByRole('group', { name: 'Priority of this project' })
+  const inSidebar = page.locator('[data-pin="ticket:ANCR-5737"] .sf-side-row').first()
+  await priority.locator('[aria-pressed="true"]', { hasText: 'Normal' }).waitFor()
+  await priority.getByRole('button', { name: 'High' }).click()
+  await see(/^Goes first\. Its Claude sessions get the CPU/, setup)
+  await see('Works at once, also for sessions that already run. Nothing restarts.', setup)
+  await inSidebar.getByText('High', { exact: true }).waitFor()
+  await until('the saved priority', async () => (await api('/priorities')).projects, { 'ANCR-5737': 'high' })
+  // Another tab changes it: this page hears it.
+  await api('/settings/projects?ticket=ANCR-8052', { priority: 'low' }, 'PUT')
+  await page.locator('[data-pin="ticket:ANCR-8052"]').getByText('Low', { exact: true }).waitFor()
+})
+await scene('A priority that could not be saved goes back, and says why', async () => {
+  const setup = page.getByRole('region', { name: 'Project setup' })
+  const refuse = (route) => (route.request().method() === 'PUT' ? route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"The disk is full"}' }) : route.continue())
+  await page.route('**/api/settings/projects?*', refuse)
+  await setup.getByRole('button', { name: 'Low', exact: true }).click()
+  await see('The priority was not saved: The disk is full', setup)
+  await setup.locator('.sf-seg [aria-pressed="true"]', { hasText: 'High' }).waitFor()
+  await page.unroute('**/api/settings/projects?*', refuse)
+})
+await scene('Machines: which project uses how much CPU now', async () => {
+  const load = path.join(sandbox, 'load')
+  const session = path.join(sandbox, 'home', 'dev-vm', '.claude', 'sessions', '41001.json')
+  const before = readFileSync(session, 'utf8')
+  mkdirSync(load, { recursive: true })
+  writeFileSync(path.join(load, 'dev-vm.json'), JSON.stringify({ cpus: 8, busy: 0.6, load1: 4, freeGb: 24, totalGb: 32 }))
+  writeFileSync(session, JSON.stringify({ ...JSON.parse(before), cpu: 320 }))
+  await api('/activity/machines?fresh=1')
+  await go('/?at=settings&section=machines')
+  const row = (name) => page.locator(`[data-row="machine:${name}"]`)
+  await see(/^CPU now: Return an ad-hoc invoice \(high\) [34]\d%, other \d+%, free [34]\d%\.$/, row('dev-vm'))
+  await see(/^CPU now: .*free \d+%\./, row('homebox'))
+  await page.waitForTimeout(400)
+  rmSync(path.join(load, 'dev-vm.json'))
+  writeFileSync(session, before)
+  await api('/activity/machines?fresh=1')
 })
 await scene('Archive a project on its page: it is in Work under Archived, and comes back', async () => {
   await go('/?item=feature:ANCR-8052')

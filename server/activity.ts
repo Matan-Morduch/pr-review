@@ -12,8 +12,7 @@ import { runOrchestrator, stopOrchestrator } from './orchestrator.ts'
 import { queuedKeys, queuedRun } from './runQueue.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
 import { readTranscript } from './vm.ts'
-import { sessionsByMachine } from './machineSessions.ts'
-import type { SessionRow } from '../src/factory/activity/machineSessions.ts'
+import { type MachineSessions, sessionsByMachine } from './machineSessions.ts'
 import { listWork, loadWork, runStep, stopWork, unqueueMessage } from './work.ts'
 import { aboutJob } from '../src/factory/activity/runNames.ts'
 import { latestUpdate } from '../src/factory/activity/runStatus.ts'
@@ -296,7 +295,7 @@ const loadMachines = async (fresh: boolean): Promise<{ machines: MachineRow[] }>
   const [machines, loads, investigations, work, vpns] = await Promise.all([allMachines(), fresh ? machineLoads(REPO, true).then((found) => found.loads) : shownLoads(REPO), investigationMachine(), workByMachine(), readVpnStates()])
   const claude = await sessionsByMachine(loads.filter((load) => load.reachable)).catch((error: unknown) => {
     console.error('[pr-review] the Claude sessions of the machines could not be matched', error)
-    return new Map<string, SessionRow[]>()
+    return new Map<string, MachineSessions>()
   })
   const isSomeDown = loads.some((load) => !load.reachable)
   const best = isSomeDown ? recommendMachine(loads) : null
@@ -307,7 +306,7 @@ const loadMachines = async (fresh: boolean): Promise<{ machines: MachineRow[] }>
       const vpn = vpnState ? { vpn: { up: vpnState.up, since: vpnState.since } } : {}
       if (!load) return [{ ...vpn,  id: machine.id, name: machine.name, checking: true, reachable: true, problem: '', downSince: null, cpu: null, freeMemGb: null, freeDiskGb: null, sessions: 0, forInvestigations: investigations?.id === machine.id, waits: work.get(machine.id) ?? [], takesNew: false }]
       const gb = (bytes: number | null) => (load.reachable && bytes !== null ? Math.round(bytes / GB) : null)
-      return [{ ...vpn, id: machine.id, name: machine.name, reachable: load.reachable, problem: load.reachable ? load.problems.join('; ') : plainSshReason(load.problems.join('; ')), downSince: load.downSince ?? null, cpu: load.reachable ? cpuBusy(load) : null, freeMemGb: gb(load.freeMemBytes), freeDiskGb: gb(load.freeDiskBytes), sessions: load.sessions, claude: claude.get(machine.id) ?? [], forInvestigations: investigations?.id === machine.id, waits: work.get(machine.id) ?? [], takesNew: machine.id === best }]
+      return [{ ...vpn, id: machine.id, name: machine.name, reachable: load.reachable, problem: load.reachable ? load.problems.join('; ') : plainSshReason(load.problems.join('; ')), downSince: load.downSince ?? null, cpu: load.reachable ? cpuBusy(load) : null, freeMemGb: gb(load.freeMemBytes), freeDiskGb: gb(load.freeDiskBytes), sessions: load.sessions, claude: claude.get(machine.id)?.rows ?? [], cpuNow: claude.get(machine.id)?.cpu ?? null, forInvestigations: investigations?.id === machine.id, waits: work.get(machine.id) ?? [], takesNew: machine.id === best }]
     }),
   }
 }

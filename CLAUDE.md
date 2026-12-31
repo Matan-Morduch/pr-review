@@ -75,6 +75,7 @@ A project is the parent ticket; a sub-ticket never looks like a project. A ticke
    - width of the comment and question boxes in full screen (`pr-review.comment-width`)
    - context lines hidden by hand, per PR and file (`pr-review.hidden-context`)
    - the half-written message to Claude on a project, per project (`pr-review.orchestrator-drafts`); the conversation itself, and how many messages ago it got the full rules (`rules`) (server, `data/orchestrators.json`)
+   - the priority of each project (server, `data/priorities.json`) and on which machines something is not at its usual CPU share (server, `data/cpu-groups.json`)
    - a project's settings, bug tickets seen, rollouts, jobs and activity (server, `data/automation.json`, `data/jobs.json`)
    - whether "2 more" of the strip on a PR page is open, per browser tab (`pr-review.strip-open` in `sessionStorage`)
    - PRs where the builder-files notice was dismissed (`pr-review.skip-dismissed`); the skip rules themselves and the PRs they were applied to (server, `data/skip-review.json`)
@@ -173,6 +174,8 @@ Every job prompt forbids merging, marking a PR ready and touching production. Ke
 A PR's Claude sessions and checkout live on one machine, kept in `data/machines.json` (`server/machines.ts`). Server code that talks to a machine for a PR must take the host from `hostOfPr(ref)`, never from `SSH_HOST` directly and never from the browser: a run request's `host` is set by the server. A host must match `SSH_TARGET` in `server/vm.ts` before it reaches `ssh` (it must not be able to start with `-`). The host `local` is this machine without ssh; a message names a host with `hostLabel`, and a command shown to a person comes from `src/lib/sshCommand.ts`. Code that gives a PR its first session (`target` in its review file) calls `pinPrMachine(ref)` first: the checkout was found on the machine the PR has without a session, and that machine must stay its own once the session exists (on 20 Dec 2026 a stale saved machine sent every order of #15405 to homebox while its checkout was on dev-vm). A session in a build session's own checkout (`pr-review-work/sessions/<name>`) always counts as on that build machine (`prMachineOf` in `src/work/builtOn.ts`).
 
 When a machine does not answer, its work waits and new work starts elsewhere (`usableMachine`). "Move to another machine" (`server/moves.ts`) takes each branch as it is on GitHub, gives it a fresh session and only then changes where it belongs; what was not pushed is redone there (`redo` on the work item, `src/work/redo.ts`), and the page says so. It works only while the old machine is down. Never push unfinished work early, not even to a hidden ref: the user decided against it. Old sessions that went on there are stopped when it answers again.
+
+**CPU by priority** (`server/cpuGroups.ts`, timer `cpu-share`) moves running processes of real projects into groups, or slows them on a Mac. Outside the sandbox never change a priority to test something: test the rules in `src/hub/cpuGroups.test.ts` and `src/hub/cpuShare.test.ts`, and on a machine only with processes you started yourself. It does nothing in the sandbox or a test. It must never move herdr, tmux, a login or a process of no project, and never free a process it did not slow.
 
 ## The owner's name
 

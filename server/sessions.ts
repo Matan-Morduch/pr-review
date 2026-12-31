@@ -78,6 +78,9 @@ export const machinesPrompt = async (opened: readonly OpenedSession[], here: str
   return full ? machinesText(loads, machines, opened, here, line) : machinesLine(loads, machines, here, line)
 }
 
+const whenOpened: ((machine: string) => void)[] = []
+export const onSessionOpened = (listener: (machine: string) => void) => void whenOpened.push(listener)
+
 // One at a time on each machine: they share one clone.
 const lines = new Map<string, Promise<unknown>>()
 const inLineOn = <T>(host: string, work: () => Promise<T>): Promise<T> => {
@@ -90,7 +93,10 @@ const inLineOn = <T>(host: string, work: () => Promise<T>): Promise<T> => {
 export const openOn = (request: SessionRequest, machine: Machine, prepare: () => Promise<unknown>): Promise<{ error?: string; lost?: boolean }> =>
   inLineOn(machine.host, async () => {
     await prepare().catch((error: unknown) => console.error(`[pr-review] could not prepare ${machine.name} for ${request.name}`, error))
-    return runRemoteNode<{ path?: string; error?: string }>(OPEN_SCRIPT, { repo: REPO, ...request, deny: policyIsOn(process.env.PR_REVIEW_RUN_POLICY) ? denyRules(policyOf('herdr-session')) : [] }, machine.host, OPEN_TIMEOUT_MS).catch((error: unknown) => ({ error: error instanceof Error ? error.message.split('\n')[0].slice(0, 200) : 'ssh failed', lost: true }))
+    const opened = await runRemoteNode<{ path?: string; error?: string; lost?: boolean }>(OPEN_SCRIPT, { repo: REPO, ...request, deny: policyIsOn(process.env.PR_REVIEW_RUN_POLICY) ? denyRules(policyOf('herdr-session')) : [] }, machine.host, OPEN_TIMEOUT_MS).catch((error: unknown) => ({ error: error instanceof Error ? error.message.split('\n')[0].slice(0, 200) : 'ssh failed', lost: true }))
+    // Also when the answer got lost: it may be there.
+    if (!opened.error || opened.lost) whenOpened.forEach((listener) => listener(machine.id))
+    return opened
   })
 
 export const branchPr = async (branch: string): Promise<number | null> => {

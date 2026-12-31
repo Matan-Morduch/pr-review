@@ -64,6 +64,7 @@ import { endOf, stateFromGithub } from '../src/factory/prOver.ts'
 import { saysPreparing } from '../src/factory/outsidePrs.ts'
 import { addProject, currentFingerprint, hubNow, loadHub, orderProjects, publicConfig, qaSettings, removeProject, saveLinearKey, saveQaCreators, shownHub } from './hub.ts'
 import { loadDesk, markDesk } from './desk.ts'
+import { loadPriorities } from './cpuGroups.ts'
 import { loadFavorites, saveFavorites } from './favorites.ts'
 import { loadPinnedPrs } from './pinnedPrs.ts'
 import { loadNames, saveNames } from './names.ts'
@@ -902,6 +903,7 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   if (url.pathname === '/open-prs' && req.method === 'GET') return loadOpenPrs()
   if (url.pathname === '/desk' && req.method === 'GET') return loadDesk()
   if (url.pathname === '/desk/mark' && req.method === 'POST') return markDesk(await requireJson(req))
+  if (url.pathname === '/priorities' && req.method === 'GET') return loadPriorities()
   if (url.pathname === '/favorites' && req.method === 'GET') return loadFavorites()
   if (url.pathname === '/pinned-prs' && req.method === 'GET') return loadPinnedPrs()
   if (url.pathname === '/favorites' && req.method === 'PUT') return saveFavorites(await requireJson(req))

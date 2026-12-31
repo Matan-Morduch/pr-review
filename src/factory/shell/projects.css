@@ -18,6 +18,12 @@
 .sf-side-row > a:not(.sf-count) { grid-column: 3; color: var(--text); min-width: 0; margin-left: var(--sp-8); text-decoration: none; }
 /* One line a name, so the list stays calm; the whole name and the rest are in the tooltip, and a right click renames it. */
 .sf-side-name { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* High or Low, right behind the name, which gives way to it. */
+.sf-side-row > a:has(> .sf-tag) { display: flex; align-items: center; gap: var(--sp-8); }
+.sf-side-row > a > .sf-tag { flex: none; }
+.sf-side-row.on > a > .sf-tag { background: var(--bg-side); }
+.sf-side-row:has(> .sf-count) > a:has(> .sf-tag) { padding-right: var(--sp-32); }
+.sf-side-row:has(> .sf-count) > a:has(> .sf-tag) > .sf-side-name { padding-right: 0; }
 .sf-side-row small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sf-side-row small { font-size: var(--text-caption); color: var(--muted); }
 /* The word of the mark, on the right edge in the first line; the name gives way to it. */

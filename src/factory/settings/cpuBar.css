@@ -1,0 +1,8 @@
+/* The free part is the empty rest of the bar. */
+.cpu-now { display: flex; flex-direction: column; gap: var(--sp-4); margin: var(--sp-8) 0; }
+.cpu-bar { display: flex; height: var(--sp-8); max-width: 480px; border-radius: var(--r-full); overflow: hidden; background: var(--control); }
+.cpu-bar > .high { background: var(--accent); }
+.cpu-bar > .normal { background: var(--accent-tint-strong); }
+.cpu-bar > .low { background: var(--muted); }
+.cpu-bar > .other { background: var(--grey-fill); }
+.cpu-bar > span { flex: none; box-sizing: border-box; border-right: 1px solid var(--card); }
