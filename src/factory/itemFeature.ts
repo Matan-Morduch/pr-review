@@ -55,6 +55,17 @@ const doneOf = (statuses: readonly string[], project: HubProject): FeatureDone |
 }
 
 // What still changes the feature after its last PR merged. The test on demo waits for it, so one test covers a whole round of fixes.
+// An open pull request whose bug is closed already belongs to no list: it is merged or closed by you.
+const leftOver = (project: HubProject): Candidate[] => {
+  const inStack = new Set(stackPrs(project).map((pr) => pr.number))
+  return project.prs.flatMap((pr): Candidate[] => {
+    const bugs = project.tickets.filter((ticket) => ticket.bug === true && pr.tickets.includes(ticket.id))
+    const isOver = bugs.length > 0 && bugs.every((bug) => bug.stateType === 'completed' || bug.stateType === 'canceled')
+    if (pr.state !== 'open' || pr.status === 'queued' || isTestRepo(pr.repo) || inStack.has(pr.number) || !isOver) return []
+    return [{ who: 'you', stage: 'close', urgency: 2, what: `merge or close #${pr.number}`, sub: `${bugs.map((bug) => bug.id).join(', ')} is closed already, and this pull request is still open`, action: { label: 'Open the PR', do: 'open', href: prHref(pr) } }]
+  })
+}
+
 export const openFixes = (project: HubProject, jobs: readonly Pick<Job, 'ticket' | 'kind' | 'state' | 'subject'>[]): string[] => {
   const inStack = new Set(stackPrs(project).map((pr) => pr.number))
   const prs = project.prs.filter((pr) => pr.state === 'open' && !isTestRepo(pr.repo) && !inStack.has(pr.number))
@@ -273,7 +284,7 @@ const devtestCandidate = (world: World, project: HubProject, rows: readonly Stac
     const questions = asked || !report ? 0 : questionCardsOf(job, report.questions, marks, world.jobs, []).filter((card) => card.state === 'open').length
     if (report && (open > 0 || (questions > 0 && !job.seen))) {
       const what = open > 0 ? `go through ${open} bug${open === 1 ? '' : 's'} the test on demo found` : `answer ${questions} question${questions === 1 ? '' : 's'} from the test on demo`
-      return { who: 'you', stage: 'verify', urgency: 2, what, sub: scoreLine(report), at: job.finishedAt, action: { label: 'Open the report', do: 'report', data: { job: job.id } } }
+      return { who: 'you', stage: 'verify', urgency: 2, what, sub: scoreLine(report), row: { report: true }, at: job.finishedAt, action: { label: 'Open the report', do: 'report', data: { job: job.id } } }
     }
   }
   const tested = done !== null && job !== null && job.state === 'done' && (job.startedAt ?? job.createdAt) > done.at
@@ -340,7 +351,7 @@ export const featureParts = (world: World, project: HubProject | null, item: Wor
   return {
     rows,
     stages: rows.map((row) => row.stage),
-    candidates: [...candidates.filter((candidate) => !build.includes(candidate)), ...buildLine, ...(own ? [own] : []), ...(move ? [move] : []), ...(devtest ? [devtest] : [])],
+    candidates: [...candidates.filter((candidate) => !build.includes(candidate)), ...buildLine, ...(own ? [own] : []), ...(move ? [move] : []), ...(devtest ? [devtest] : []), ...(project && !finished ? leftOver(project) : [])],
     extra: [merged > 0 ? `${merged} merged` : '', merging > 0 ? `${merging} merging` : '', candidates.some((candidate) => candidate.who === 'you') && pending.length > 0 && launched ? buildNote(pending) : ''].filter(Boolean),
     independent: sideBySide(rows),
     plan,

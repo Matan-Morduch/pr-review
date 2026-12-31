@@ -90,7 +90,12 @@ export interface Candidate {
   tone?: ItemTone
   action?: ItemAction | null
   more?: ItemAction[]
+  // The row under Waiting on you that says the same: a bug or request by its id, or the bugs and questions of the last test.
+  row?: { child: string } | { report: true }
 }
+
+// One line of Waiting on you, in the order of the Next card, which is the first of them.
+export type TodoRow = { child: string } | { report: true } | { title: string; detail: string; tone: ItemTone; action: ItemAction | null }
 
 export interface TrackStep {
   stage: Stage
@@ -208,6 +213,7 @@ export interface ItemDetail extends WorkItemView {
   // Pull requests of the project that fix its bugs. They belong to the bugs, so the stack leaves them out.
   fixPrs: number
   children: ChildItem[]
+  todo: TodoRow[]
   tickets: TicketRow[]
   prs: BugPr[]
   people: { assignee: string | null; creator: string | null } | null

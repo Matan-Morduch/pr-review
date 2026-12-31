@@ -6,17 +6,20 @@ import { isSettled, settledWords } from '../../hub/testSettled'
 import { isTesting } from '../itemWorld'
 import type { PrStateName } from '../outsidePrs'
 import type { OpenQuestion } from '../../hub/openQuestions'
-import type { ChildItem } from '../itemTypes'
+import type { ChildItem, ItemAction, TodoRow } from '../itemTypes'
 import { call, useResource } from '../shell/api'
 import { itemLink } from '../shell/routes'
 import { NamedTicket } from '../ui/ProjectPath'
-import { Btn, Group, Label, Pill, Row, Sheet, told } from '../ui/kit'
+import { Btn, Group, LinkBtn, Label, Pill, Row, Sheet, told } from '../ui/kit'
 import { OpenQuestions } from './OpenQuestions'
 import { useKept } from './store'
-import { waitingOn } from './waitingList'
+import { type Step, waitingOn } from './waitingList'
 
 interface Props {
   items: readonly ChildItem[]
+  // The steps of the feature that wait on you, in the order of the Next card.
+  todo: readonly TodoRow[]
+  act: (action: ItemAction) => unknown
   project: string | null
   devtest: JobView | undefined
   jobs: readonly JobView[]
@@ -26,6 +29,9 @@ interface Props {
   opened: number
   saved: () => Promise<void>
 }
+
+// A long stack must not push the rest of the page away.
+const SHOWN = 8
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`
 
@@ -91,9 +97,10 @@ const Question = ({ card, fix, channel, writing, draft, write, open, drop, sendA
   )
 }
 
-// What only you can move: bugs and requests, the dev test's questions and the lead's own questions, in one list.
-export const WaitingOnYou = ({ items, project, devtest, jobs, channel, replies, leadQuestions, opened, saved }: Props) => {
+// What only you can move, in one list: the lead's questions, then every step, bug, request and question of the test, in the order of the Next card.
+export const WaitingOnYou = ({ items, todo, act, project, devtest, jobs, channel, replies, leadQuestions, opened, saved }: Props) => {
   const [closedOpen, setClosedOpen] = useState(false)
+  const [allOpen, setAllOpen] = useState(false)
   const [asking, setAsking] = useState<string[] | null>(null)
   const path = project && devtest ? `/devtest-questions?ticket=${encodeURIComponent(project)}` : null
   const stored = useResource<{ marks: DevtestQuestionMark[]; prs: Record<string, PrStateName> }>(path)
@@ -102,7 +109,7 @@ export const WaitingOnYou = ({ items, project, devtest, jobs, channel, replies, 
   const all = devtest ? questionCardsOf(devtest, questions, stored.data?.marks ?? [], jobs, replies) : []
   const cards = all.map((card) => (card.state === 'settled' && !isSettled(card, stateOf) ? { ...card, state: 'open' as const } : card))
   const fixOf = (card: DevtestQuestionCard) => (card.pr || card.note ? settledWords(card, stateOf, isTesting(jobs, project ?? '')) : null)
-  const list = waitingOn(items, cards, leadQuestions.length)
+  const list = waitingOn(items, cards, leadQuestions.length, todo)
   const unasked = cards.filter((card) => card.state === 'open').map((card) => card.question)
   const [kept, setKept] = useKept(`devtest-answers:${project ?? ''}`, 'drafts', '')
   const [writing, setWriting] = useState<ReadonlySet<string>>(new Set())
@@ -134,6 +141,15 @@ export const WaitingOnYou = ({ items, project, devtest, jobs, channel, replies, 
   const elsewhere = list.others.length + list.told.length
   if (list.count === 0 && elsewhere === 0 && list.closed.length === 0) return null
   const row = (child: ChildItem) => <Row key={child.id} tone={child.tone} title={child.ticket ? <NamedTicket id={child.ticket} name={child.title} /> : child.title} href={itemLink(child.id)} pill={<Pill>{child.kind === 'bug' ? 'Bug' : 'Request'}</Pill>} detail={child.next} />
+  const step = ({ title, detail, tone, action }: Step) => (
+    <Row
+      key={`step:${title}`}
+      tone={tone}
+      title={title}
+      detail={detail}
+      actions={action && (action.do === 'open' && action.href ? <LinkBtn href={action.href} external={action.href.startsWith('http')}>{action.label}</LinkBtn> : <Btn onClick={() => act(action)}>{action.label}</Btn>)}
+    />
+  )
   const question = (card: DevtestQuestionCard) => (
     <Question
       key={card.question}
@@ -162,10 +178,21 @@ export const WaitingOnYou = ({ items, project, devtest, jobs, channel, replies, 
           </div>
         )}
       </div>
-      {list.yours.length + list.questions.length > 0 && (
+      <OpenQuestions questions={leadQuestions} list heading={false} saved={saved} opened={opened} />
+      {list.lines.length > 0 && (
         <Group label="Waiting on you">
-          {list.yours.map(row)}
-          {list.questions.map(question)}
+          {(allOpen ? list.lines : list.lines.slice(0, SHOWN)).map((line) => ('child' in line ? row(line.child) : 'card' in line ? question(line.card) : step(line.step)))}
+          {list.lines.length > SHOWN && (
+            <Row
+              tone="you"
+              title={allOpen ? 'All are shown' : `${list.lines.length - SHOWN} more`}
+              actions={
+                <Btn look="ghost" aria-expanded={allOpen} aria-label={allOpen ? 'Show fewer steps that wait on you' : 'Show every step that waits on you'} onClick={() => setAllOpen(!allOpen)}>
+                  {allOpen ? 'Hide' : 'Show'}
+                </Btn>
+              }
+            />
+          )}
         </Group>
       )}
       {toSend.length > 0 && (
@@ -179,7 +206,6 @@ export const WaitingOnYou = ({ items, project, devtest, jobs, channel, replies, 
           </Btn>
         </div>
       )}
-      <OpenQuestions questions={leadQuestions} list heading={false} saved={saved} opened={opened} />
       {elsewhere > 0 && <Label>Not waiting on you · {elsewhere}</Label>}
       {elsewhere + list.closed.length > 0 && (
         <Group label="Not waiting on you">
