@@ -1,3 +1,4 @@
+import type { TerminalQuestion } from '../hub/terminals'
 import type { PrStatus } from '../hub/hub'
 import type { OpenQuestion } from '../hub/openQuestions'
 import type { DemoCheck, VerifySkip } from './featureCheck'
@@ -138,7 +139,7 @@ export interface StackRow {
   // Added in the chat after the plan was split.
   added?: boolean
   // The terminal in which Claude stopped or asks.
-  terminal?: { name: string; machine: string; questions: { question: string; options: string[] }[] }
+  terminal?: { name: string; machine: string; questions: TerminalQuestion[]; askId: string | null }
 }
 
 export interface ChildItem {

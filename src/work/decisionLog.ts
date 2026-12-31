@@ -18,7 +18,7 @@ export interface DecisionFacts {
   marks: readonly DevtestQuestionMark[]
   // The pull requests the marks name: a fix that was closed without merging settled nothing.
   prs?: Readonly<Record<number, PrStateName | null>>
-  work: Pick<WorkItem, 'questions' | 'answers' | 'planDecisions' | 'ideaDecisions'> | null
+  work: Pick<WorkItem, 'questions' | 'answers' | 'planDecisions' | 'ideaDecisions' | 'partAnswers'> | null
 }
 
 const SCOPE: Record<DecisionScope, string> = { clarify: 'Spec', plan: 'Plan', idea: 'Idea' }
@@ -50,6 +50,7 @@ export const decisionLog = ({ questions, marks, prs, work }: DecisionFacts): Log
       return answer ? [{ at: mark.at, from: 'Test on demo', question: mark.question, answer }] : []
     }),
     ...(work ? ofWork(work) : []),
+    ...(work?.partAnswers ?? []).map(({ part, ...said }) => ({ ...said, from: `Part ${part.slice(1)}` })),
   ].sort((left, right) => right.at.localeCompare(left.at))
 
 const MAX_LISTED = 60

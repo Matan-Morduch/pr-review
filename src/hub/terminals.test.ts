@@ -1,13 +1,13 @@
 import { expect, it } from 'vitest'
-import { terminalNow, terminalsOf } from './terminals'
+import { answerText, terminalNow, terminalsOf } from './terminals'
 
 const NOW = Date.parse('2026-12-31T12:00:00.000Z')
 const reading = (agent: Record<string, unknown>) => ({ machines: ['vm'], terminals: terminalsOf('vm', [{ name: 's1', ...agent }]) })
 const now = (agent: Record<string, unknown>) => terminalNow(reading(agent), { machine: 'vm', name: 's1' }, NOW)
 
 it('a blocked terminal asks, with its questions and since when', () => {
-  expect(now({ agent_status: 'blocked', ask: { at: '2026-12-30T17:47:00.000Z', questions: [{ question: 'Delete it?', options: ['Yes', 'No'] }] } })).toEqual({ state: 'asks', since: '2026-12-30T17:47:00.000Z', questions: [{ question: 'Delete it?', options: ['Yes', 'No'] }] })
-  expect(now({ agent_status: 'blocked', last_at: '2026-12-31T11:00:00.000Z' })).toEqual({ state: 'asks', since: '2026-12-31T11:00:00.000Z', questions: [] })
+  expect(now({ agent_status: 'blocked', ask: { id: 't1', at: '2026-12-30T17:47:00.000Z', questions: [{ question: 'Delete it?', options: [{ label: 'Yes', detail: 'Gone for good' }, { label: 'No' }] }] } })).toEqual({ state: 'asks', since: '2026-12-30T17:47:00.000Z', questions: [{ question: 'Delete it?', many: false, options: [{ label: 'Yes', detail: 'Gone for good' }, { label: 'No', detail: '' }] }], askId: 't1' })
+  expect(now({ agent_status: 'blocked', last_at: '2026-12-31T11:00:00.000Z' })).toEqual({ state: 'asks', since: '2026-12-31T11:00:00.000Z', questions: [], askId: null })
 })
 
 it('it counts as stopped only once it has been quiet for a while', () => {
@@ -19,4 +19,10 @@ it('a missing terminal is closed only when its machine answered', () => {
   expect(terminalNow({ machines: ['vm'], terminals: [] }, { machine: 'vm', name: 's1' }, NOW)).toEqual({ state: 'closed' })
   expect(terminalNow({ machines: [], terminals: [] }, { machine: 'vm', name: 's1' }, NOW)).toEqual({ state: 'unknown' })
   expect(terminalNow(undefined, { machine: 'vm', name: 's1' }, NOW)).toEqual({ state: 'unknown' })
+})
+
+it('an answer is one line, and with several questions each answer names its question', () => {
+  expect(answerText([{ question: 'Delete it?' }], ['Yes.\nBut keep the test'])).toContain(': Yes. But keep the test Go on with it')
+  expect(answerText([{ question: 'Colour?' }, { question: 'Size?' }], ['Blue', 'Large'])).toContain('(1) Colour?: Blue (2) Size?: Large')
+  expect(answerText([{ question: 'A?' }], ['x\ny'])).not.toContain('\n')
 })

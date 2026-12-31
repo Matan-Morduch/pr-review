@@ -1,3 +1,4 @@
+import { answerPart } from './partAnswers.ts'
 import { registerTimer, timerStates } from './timers.ts'
 import { attachPr } from './attachedPrs.ts'
 import { costsRoute } from './costs.ts'
@@ -918,6 +919,7 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   if (url.pathname === '/work' && req.method === 'POST') return remote(createWork(await requireJson(req)))
   if (url.pathname === '/work/item' && req.method === 'GET') return loadWork(url.searchParams.get('id') ?? '')
   if (url.pathname === '/work/item' && req.method === 'PUT') return updateWork(url.searchParams.get('id') ?? '', await requireJson(req))
+  if (url.pathname === '/work/answer-part' && req.method === 'POST') return remote(answerPart(url.searchParams.get('id') ?? '', await requireJson(req)))
   if (url.pathname === '/work/place' && req.method === 'POST') return remote(placeWork(url.searchParams.get('id') ?? '', await requireJson(req)))
   if (url.pathname === '/track-pr' && req.method === 'GET') return remote(trackView(requireRef(url), (await prGithub.pr(keyOfPr(requireRef(url)), true)).value.pr, url.searchParams.get('ticket'), url.searchParams.get('full') === '1'))
   if (url.pathname === '/track-pr' && req.method === 'POST') return trackPr(requireRef(url), (await prGithub.pr(keyOfPr(requireRef(url)), false)).value.pr, await requireJson(req))
