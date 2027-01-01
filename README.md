@@ -191,7 +191,7 @@ What some of them do:
 ### As a Mac app
 
 ```bash
-./macos/install-app.sh   # builds ~/Applications/Software Factory.app (and removes the older PR Review.app); run again if the project folder moves or macos/PRReview.swift changes
+./macos/install-app.sh   # builds ~/Applications/Software Factory.app (and removes the older PR Review.app); run again if the project folder moves or a Swift file in macos/ changes
 ```
 
 `./install` does this for you. The app opens `PR_REVIEW_SERVER_URL`; without it, the address the installed app opens now, and for a first app `http://127.0.0.1:5199`.
@@ -200,6 +200,7 @@ A small native app (`macos/PRReview.swift`, WebKit window) with its own Dock ent
 
 - It stays in the menu bar when its window is closed, with the number of things that need you; the Dock badge shows the same number. The menu lists the first five; a click opens one. ⌘Q stops it.
 - It is the only place notifications come from: when something new needs you and you are not looking at it, once per subject in 10 minutes, several in one. A click opens the item. It asks `GET /api/notifications` every 30 seconds; what to tell is decided on the server (`src/factory/notify.ts`). Switch: Settings › Display and keys.
+- A red line at the bottom says when the server does not answer twice in a row, and why. It goes away with the next answer (`macos/ServerWatch.swift`).
 - ⌘N opens New….
 - With an app from `./install` something else keeps the server running, so the app only waits for it. Without the installer, and only with a local address (`http://127.0.0.1:…`), it starts a server on this Mac when none runs; log in `~/Library/Application Support/pr-review/server.log`.
 - Links to GitHub open in your default browser.
