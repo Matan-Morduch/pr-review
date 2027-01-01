@@ -12,6 +12,16 @@ if (args[0] === 'auth' && args[1] === 'status') {
   console.log(JSON.stringify({ loggedIn: setupFake().claudeSignedOut !== true }))
   process.exit(0)
 }
+if (args[0] === 'auth' && args[1] === 'login') {
+  const link = 'https://claude.ai/oauth/authorize?z-made-up'
+  process.stdout.write(`Opening browser to sign in…\nIf the browser didn't open, visit:\n\x1b]8;;${link}\x07${link}\x1b]8;;\x07\nPaste code here if prompted > `)
+  const code = await new Promise((resolve) => process.stdin.once('data', (chunk) => resolve(String(chunk).trim())))
+  if (code !== 'made-up#state') {
+    console.log("Couldn't log in: That code wasn't accepted. It may be incomplete, expired, already used, or from an earlier sign-in attempt.")
+    process.exit(1)
+  }
+  process.exit(0)
+}
 if (args[0] === 'mcp' && args[1] === 'list') {
   const { tools = [], toolsMs = 300 } = setupFake()
   await new Promise((resolve) => setTimeout(resolve, toolsMs))

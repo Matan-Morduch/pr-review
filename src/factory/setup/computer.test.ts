@@ -27,9 +27,9 @@ describe('what this computer has', () => {
     expect(waitingFor(rows)).toBeNull()
     expect([headline(rows, mac), headline(rows, vm)]).toEqual(['The app checked this Mac. Everything it needs is here.', 'The app checked dev-vm. Everything it needs is there.'])
   })
-  it('one thing is missing: it says which, and the exact command', () => {
+  it('one thing is missing: it says which, and how to solve it', () => {
     const rows = computerRows({ ...ready, claude: { installed: true, signedIn: false } }, vm)
-    expect(rows[1].fix).toEqual({ text: 'Claude Code is not signed in on dev-vm. Run this in a terminal, sign in, then check again.', command: `ssh -t dev-vm "bash -lc 'claude'"` })
+    expect(rows[1].fix).toEqual({ text: 'Claude Code is not signed in on dev-vm.', command: null, signIn: 'claude' })
     expect(headline(rows, vm)).toBe('The app checked dev-vm. One thing needs you.')
     expect(waitingFor(rows)).toBe('Continue opens once Claude Code is signed in')
   })

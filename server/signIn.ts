@@ -13,7 +13,16 @@ const MAX_OUTPUT = 64_000
 const GITHUB = `gh auth login --web --hostname github.com --scopes workflow && { git config --get-regexp '^credential\\..*helper$' >/dev/null 2>&1 || gh auth setup-git --hostname github.com || true; }`
 // Whoever has a login script of their own gets in with that one, not with an account of Google.
 const GOOGLE = 'if [ -x "$HOME/.local/bin/vm-login" ]; then "$HOME/.local/bin/vm-login" </dev/null; else gcloud auth login --no-launch-browser; fi'
-const COMMANDS: Record<SignInKind, string> = { github: GITHUB, gcloud: GOOGLE }
+// Claude Code goes on waiting when nobody can answer it any more, so the shell around it ends it: when it is stopped itself, and after 15 minutes.
+// BROWSER keeps it from opening a browser over there. The last look is for a Mac that does not let it save the login.
+const CLAUDE = `exec 3<&0
+BROWSER=/usr/bin/true claude auth login --claudeai <&3 &
+login=$!
+trap 'kill $login 2>/dev/null' EXIT HUP INT TERM
+for _ in $(seq 900); do kill -0 $login 2>/dev/null || break; sleep 1; done
+kill $login 2>/dev/null
+wait $login && claude auth status 2>/dev/null | grep -q '"loggedIn": *true'`
+const COMMANDS: Record<SignInKind, string> = { github: GITHUB, gcloud: GOOGLE, claude: CLAUDE }
 
 interface Running {
   view: SignInView
@@ -74,10 +83,10 @@ const start = ({ key, host, kind }: Place): SignInView => {
   return mine.view
 }
 
-const paste = ({ key }: Place, value: unknown): SignInView => {
+const paste = ({ key, kind }: Place, value: unknown): SignInView => {
   const mine = signIns.get(key)
   if (mine?.view.state !== 'waiting' || !mine.view.takesCode) throw new HttpError(409, 'This sign-in does not wait for a code any more. Start again.')
-  const code = pastedCode(value)
+  const code = pastedCode(kind, value)
   if (!code) throw new HttpError(400, 'Paste the whole code the page shows')
   mine.view = { ...NOT_STARTED, state: 'checking' }
   mine.child.stdin.end(`${code}\n`)

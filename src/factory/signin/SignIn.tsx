@@ -6,7 +6,7 @@ import { call } from '../shell/api'
 import { Btn, LinkBtn, Loading, Problem, Sheet, showToast } from '../ui/kit'
 import './signIn.css'
 
-const WHO: Record<SignInKind, string> = { github: 'GitHub', gcloud: 'Google' }
+const WHO: Record<SignInKind, string> = { github: 'GitHub', gcloud: 'Google', claude: 'Claude' }
 const ASK_AGAIN_MS = 3000
 
 interface Props {

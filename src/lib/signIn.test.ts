@@ -13,6 +13,18 @@ it('shows the link and the code of GitHub, and the link of Google with a place f
   expect([waitingIn('github', '\n'), waitingIn('gcloud', GCLOUD.slice(0, 120))]).toEqual([null, null])
 })
 
+// What Claude Code 2.1.358 prints with no keyboard. The link is a terminal link, so it stands there twice, ended by a bell.
+const CLAUDE_LINK = 'https://claude.ai/oauth/authorize?z-AbC_d-1'
+const CLAUDE = `Opening browser to sign in…\nIf the browser didn't open, visit:\n\x1b]8;;${CLAUDE_LINK}\x07${CLAUDE_LINK}\x1b]8;;\x07\nPaste code here if prompted > `
+
+it('shows the link of Claude without the unseen characters around it, and takes only its whole code', () => {
+  expect(waitingIn('claude', CLAUDE)).toEqual({ link: CLAUDE_LINK, code: null, takesCode: true })
+  expect([waitingIn('claude', CLAUDE.slice(0, 90)), waitingIn('claude', CLAUDE.replaceAll('claude.ai', 'claude.ai.example.org'))]).toEqual([null, null])
+  expect([pastedCode('claude', ' ab-c#de_f '), pastedCode('claude', 'ab-c'), pastedCode('claude', 'ab-c#')]).toEqual(['ab-c#de_f', null, null])
+  expect(problemIn('claude', "Couldn't log in: That code wasn't accepted. It may be incomplete, expired, already used")).toBe('Claude did not take this code. Start again and paste the new one.')
+  expect(problemIn('claude', 'bash: claude: command not found')).toBe('Claude Code is not on that machine.')
+})
+
 it('never shows an address of somebody else', () => {
   expect(waitingIn('gcloud', GCLOUD.replaceAll('accounts.google.com', 'accounts.google.com.example.org'))).toBeNull()
   expect(waitingIn('github', GH.replace('github.com', 'example.org'))?.link).toBe('https://github.com/login/device')
@@ -25,8 +37,8 @@ it('says why it failed in its own words, and repeats nothing the program said', 
 })
 
 it('takes one word as a code', () => {
-  expect(pastedCode('  4/0Ab_cd-ef \n')).toBe('4/0Ab_cd-ef')
-  expect([pastedCode('4/0A\nsecond'), pastedCode('two words'), pastedCode(''), pastedCode(7)]).toEqual([null, null, null, null])
+  expect(pastedCode('gcloud', '  4/0Ab_cd-ef \n')).toBe('4/0Ab_cd-ef')
+  expect([pastedCode('gcloud', '4/0A\nsecond'), pastedCode('gcloud', 'two words'), pastedCode('gcloud', ''), pastedCode('gcloud', 7)]).toEqual([null, null, null, null])
 })
 
 it('takes only what looks like the secret it asks for', () => {
