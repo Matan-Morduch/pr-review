@@ -249,11 +249,22 @@ describe('gh and Slack for a real deploy', { timeout: 30_000 }, () => {
   })
 
   it('in the login shell: GH_TOKEN comes from it, and a missing SLACK_REPORTER_TOKEN means a deploy would fail', () => {
-    expect(run({ shell: 'login-zsh' }, loginShell({ GH_TOKEN: 'ghp_login', SLACK_REPORTER_TOKEN: '' })).answer.ready).toEqual({ ok: false, reason: 'The Slack token is not set on this machine (SLACK_REPORTER_TOKEN in ~/.zshrc).' })
+    expect(run({ shell: 'login-zsh' }, loginShell({ GH_TOKEN: 'ghp_login', SLACK_REPORTER_TOKEN: '' })).answer.ready).toEqual({ ok: false, reason: 'The Slack token is not set on this machine. Press Set up on the Deploy page and enter it.' })
     const { output, answer } = run({ shell: 'login-zsh' }, loginShell({ GH_TOKEN: 'ghp_login', SLACK_REPORTER_TOKEN: 'xoxb-1-2' }))
     expect(answer.ready).toEqual({ ok: true, reason: null })
     expect(output).toContain('TOKEN unused-in-a-dry-run')
     expect(ghLog().at(-1)).toMatch(/config=empty .*token=set$/)
+  })
+
+  it('a Slack token typed on the Deploy page counts, and only lifecycle gets it', () => {
+    const typed = 'xoxb-typed-on-the-page'
+    const file = path.join(root, 'home', '.pr-review', 'slack-reporter-token')
+    mkdirSync(path.dirname(file), { recursive: true })
+    writeFileSync(file, `${typed}\n`, { mode: 0o600 })
+    const { output, answer } = run({ shell: 'login-zsh' }, loginShell({ GH_TOKEN: 'ghp_login', SLACK_REPORTER_TOKEN: '' }))
+    expect(answer.ready).toEqual({ ok: true, reason: null })
+    expect(output + JSON.stringify(answer)).not.toContain(typed)
+    expect(run({ mode: 'deploy', shell: 'login-zsh' }, { NEXT_IMAGE: monoCommits[2], ...loginShell({ GH_TOKEN: 'ghp_login', SLACK_REPORTER_TOKEN: '' }) }).output).toContain(`TOKEN ${typed}`)
   })
 
   it('a real deploy with GH_TOKEN gets past lifecycle\'s gh check and pushes', () => {

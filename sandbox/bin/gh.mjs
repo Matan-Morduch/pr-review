@@ -5,7 +5,12 @@ import { log, readJson, root, setupFake } from './lib.mjs'
 // deploy-fake.json ghAuthFails: the deploy machine's gh is not logged in, as the MacBook's was over ssh with a locked keychain.
 const args = process.argv.slice(2)
 const { ghSignedOut, ghCannotRead } = setupFake()
-if (ghSignedOut && args[0] === 'auth') process.exit(1)
+// The sign-in waits, as the real one does, until somebody allows it: ghSignedOut taken out of setup-fake.json.
+if (args[0] === 'auth' && args[1] === 'login') {
+  log({ to: 'gh', args })
+  console.error('\n! First copy your one-time code: ABCD-1234\nOpen this URL to continue in your web browser: https://github.com/login/device')
+  while (setupFake().ghSignedOut) await new Promise((resolve) => setTimeout(resolve, 200))
+} else if (ghSignedOut && args[0] === 'auth') process.exit(1)
 else if (args[0] === 'auth' && args[1] === 'token') console.log('sandbox-token')
 else if (args[0] === 'auth' && args[1] === 'status' && readJson('deploy-fake.json', {}).ghAuthFails === true) {
   console.error('github.com\n  X Failed to log in to github.com account you (default)')

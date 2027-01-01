@@ -452,7 +452,7 @@ export const removeMachine = (id: string) => request<MachinesView>(`/api/machine
 
 export const fetchMachineLoads = (fresh: boolean) => request<{ loads: MachineLoad[] }>(`/api/machines/load${fresh ? '?fresh=1' : ''}`)
 
-export const fetchMachineStatuses = (fresh: boolean) => request<{ statuses: MachineStatus[]; notices?: string[]; loginCommand?: string }>(`/api/machines/status${fresh ? '?fresh=1' : ''}`)
+export const fetchMachineStatuses = (fresh: boolean) => request<{ statuses: MachineStatus[]; notices?: string[] }>(`/api/machines/status${fresh ? '?fresh=1' : ''}`)
 
 export const savePrMachine = (ref: string, machine: string) => request<MachinesView>(withRef('/machines/pr', ref), { method: 'PUT', ...json({ machine }) })
 

@@ -19,6 +19,7 @@ export class HttpError extends Error {
   }
 }
 
+const NO_GITHUB = 'GitHub is not signed in where the app runs. Sign in under Settings › Connections.'
 let cachedToken: string | null = null
 let askingToken: Promise<string> | null = null
 
@@ -30,9 +31,9 @@ const askToken = async (): Promise<string> => {
     const { stdout } = await run('gh', ['auth', 'token'])
     cachedToken = stdout.trim()
   } catch {
-    throw new HttpError(500, 'Could not read a GitHub token. Run `gh auth login` and retry.')
+    throw new HttpError(500, NO_GITHUB)
   }
-  if (!cachedToken) throw new HttpError(500, 'gh returned an empty token. Run `gh auth login` and retry.')
+  if (!cachedToken) throw new HttpError(500, NO_GITHUB)
   return cachedToken
 }
 

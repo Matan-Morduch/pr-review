@@ -78,5 +78,9 @@ export const createGate = () => {
     return { open: known.openUntil !== null && (now < known.openUntil || known.probing), retryAt: known.openUntil, failures: known.failures }
   }
   const counts = () => Object.fromEntries([...hosts].filter(([, entry]) => entry.connecting > 0 || entry.waiting.length > 0).map(([host, entry]) => [host, { connecting: entry.connecting, waiting: entry.waiting.length }]))
-  return { request, state, counts }
+  // After a new login the old failures say nothing: the next try may go at once.
+  const forgive = () => {
+    for (const known of hosts.values()) if (!known.probing) Object.assign(known, { failures: 0, openUntil: null, cooldown: BREAKER_FIRST_MS })
+  }
+  return { request, state, counts, forgive }
 }

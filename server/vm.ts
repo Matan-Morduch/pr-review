@@ -9,6 +9,7 @@ import { join } from 'node:path'
 import type { ClaudeProcess } from '../src/factory/activity/machineSessions.ts'
 import { BUG_SKILLS } from '../src/hub/bugSkills.ts'
 import type { CpuUse } from '../src/hub/cpuShare.ts'
+import type { SignInKind } from '../src/lib/signIn.ts'
 import type { UncommittedFile } from '../src/review/ownChanges.ts'
 
 export const SSH_HOST = process.env.PR_REVIEW_SSH_HOST ?? 'dev-vm'
@@ -633,7 +634,7 @@ const sh = (command, timeout = 20000) => {
 }
 ${SESSIONS_PART}
 ${CPU_USE_PART}
-const problems = []
+const problems = [], signIns = []
 if (os.platform() !== 'linux' && os.platform() !== 'darwin') problems.push('It runs ' + os.platform() + '. Following a Claude run needs Linux or macOS.')
 const repoRoot = roots.find(matchesRepo) || null
 if (chosen && repoRoot !== chosen) problems.push(chosen + ', the folder chosen for this machine, does not have the code of ' + INPUT.repo + '. Choose another folder in Settings › Connections.')
@@ -641,7 +642,7 @@ else if (!repoRoot) problems.push('The code of ' + INPUT.repo + ' was not found.
 if (sh('command -v claude') === null) problems.push('Claude Code (claude) is not installed.')
 else if (/"loggedIn":\s*false/.test(sh('claude auth status 2>/dev/null; true') || '')) problems.push('Claude Code is not signed in. Run claude on that machine and sign in.')
 if (sh('command -v gh') === null) problems.push('The GitHub CLI (gh) is not installed.')
-else if (sh(${JSON.stringify(GH_LOGGED_IN)}, 10000) === null) problems.push('The GitHub CLI (gh) is not signed in. Run gh auth login on that machine.')
+else if (sh(${JSON.stringify(GH_LOGGED_IN)}, 10000) === null) { problems.push('GitHub is not signed in. Sign in under Settings › Connections.'); signIns.push('github') }
 let freeMem = os.freemem()
 try {
   const available = (fs.readFileSync('/proc/meminfo', 'utf8').match(/^MemAvailable:\s+(\d+) kB/m) || [])[1]
@@ -669,11 +670,12 @@ const claudes = (sh('ps -ww -eo pid=,etime=,pcpu=,args=') || '').split('\n').fla
   return path.basename(words[0]) === 'claude' ? [{ pid: Number(found[1]), etime: found[2], cpu: Number(found[3].replace(',', '.')), words }] : []
 })
 const sessions = claudes.length
-finish({ problems, repoRoot, cpus: os.cpus().length, load1: os.loadavg()[0], freeMemBytes: freeMem, totalMemBytes: os.totalmem(), freeDiskBytes: freeDisk, sessions, cpuUsed, herdr, claude: claudeSessions(claudes), cpuUse: cpuUseBetween(useBefore, useAfter, claudes.map((proc) => proc.pid)), missingSkills: ${MISSING_SKILLS} })
+finish({ problems, signIns, repoRoot, cpus: os.cpus().length, load1: os.loadavg()[0], freeMemBytes: freeMem, totalMemBytes: os.totalmem(), freeDiskBytes: freeDisk, sessions, cpuUsed, herdr, claude: claudeSessions(claudes), cpuUse: cpuUseBetween(useBefore, useAfter, claudes.map((proc) => proc.pid)), missingSkills: ${MISSING_SKILLS} })
 `
 
 export interface RemoteLoad {
   problems: string[]
+  signIns?: SignInKind[]
   repoRoot?: string | null
   cpus: number
   load1: number

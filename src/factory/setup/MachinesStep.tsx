@@ -4,6 +4,7 @@ import { isReady, loadSummary, type MachineLoad } from '../../hub/machinePick'
 import { checkMachineLoads } from '../../lib/machines'
 import { AddMachine } from '../settings/Machines'
 import { BugSkills } from '../settings/BugSkills'
+import { SignInButton } from '../signin/SignIn'
 import { saveOr } from '../settings/parts'
 import { Btn, Group, Pill } from '../ui/kit'
 import { SLEEP, sleepCaseOf } from './computer'
@@ -13,12 +14,21 @@ const HAS = ['Answers over ssh', 'Claude Code signed in', 'GitHub signed in', 'R
 
 const pillOf = (load: MachineLoad | null | undefined) => (!load ? <Checking /> : isReady(load) ? <Ready /> : <NeedsYou />)
 
-const Missing = ({ load }: { load: MachineLoad }) => (
-  <ul className="su-missing">
-    {load.problems.map((problem) => (
-      <li key={problem}>{load.reachable ? problem : `It does not answer: ${problem}`}</li>
-    ))}
-  </ul>
+const Missing = ({ load, name }: { load: MachineLoad; name: string }) => (
+  <>
+    <ul className="su-missing">
+      {load.problems.map((problem) => (
+        <li key={problem}>{load.reachable ? problem : `It does not answer: ${problem}`}</li>
+      ))}
+    </ul>
+    {load.signIns && load.signIns.length > 0 && (
+      <div className="su-buttons">
+        {load.signIns.map((kind) => (
+          <SignInButton key={kind} kind={kind} machine={load.id} machineName={name} onDone={() => checkMachineLoads(true)} />
+        ))}
+      </div>
+    )}
+  </>
 )
 
 const OtherMachine = ({ machine, load, remove }: { machine: MachineInfo; load?: MachineLoad; remove: () => unknown }) => (
@@ -35,7 +45,7 @@ const OtherMachine = ({ machine, load, remove }: { machine: MachineInfo; load?: 
     <BugSkills machine={machine.id} load={load} />
     {load && !isReady(load) && (
       <>
-        <Missing load={load} />
+        <Missing load={load} name={machine.name} />
         <div className="su-buttons">
           <Btn onClick={() => checkMachineLoads(true)}>Check again</Btn>
           <Btn look="ghost" onClick={remove} aria-label={`Remove ${machine.name}`}>
@@ -68,7 +78,7 @@ export const MachinesStep = ({ view, next }: StepProps) => {
     <Frame title="Add more machines" sub="Claude can work on several at once. New work goes to the least busy one." video="connect" foot={<Continue onClick={() => next()} />}>
       <Group label="Machines">
         <SetupRow name={place.machine} text={place.kind === 'apart' ? 'The default for new work.' : 'Where the app runs. The default for new work.'} end={pillOf(shown(own))}>
-          {own && !isReady(own) && !loadsLoading && <Missing load={own} />}
+          {own && !isReady(own) && !loadsLoading && <Missing load={own} name={place.machine} />}
           <BugSkills machine={machines.defaultMachine} load={shown(own) ?? undefined} />
         </SetupRow>
         {others.map((machine) => (

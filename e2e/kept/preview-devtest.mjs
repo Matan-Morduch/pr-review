@@ -1,6 +1,6 @@
 // A mono frontend PR is dev tested on its preview between your approval and the merge: checks, the list, Fix, the retest by itself, Merge.
 import { execFileSync } from 'node:child_process'
-import { copyFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { answers, changeWorld, json, outward } from '../answers.mjs'
 import { startFlow } from '../factory/scene.mjs'
@@ -119,20 +119,32 @@ await scene('Test anyway skips only the backend check: a preview that does not a
 
 const TOKEN = path.join(process.env.E2E_SANDBOX, 'home', 'dev-vm', '.pr-review', 'demo-backoffice-token')
 
-await scene('No demo Backoffice token on the machine stops it, with the command that copies it from one that has it', async () => {
+await scene('No demo Backoffice token on the machine stops it, and it can be entered there', async () => {
   changeWorld((world) => Object.assign(world.prs.find((pr) => pr.number === 15390), { state: 'MERGED', mergedAt: new Date().toISOString() }))
   await api('/hub?fresh=1')
   rmSync(TOKEN)
   await card.getByRole('button', { name: 'Check again' }).click()
   await see('No demo Backoffice token on dev-vm', card)
-  await see("Copy it from a machine that has one: ssh homebox 'cat ~/.pr-review/demo-backoffice-token' | ssh dev-vm 'umask 077; mkdir -p ~/.pr-review && cat > ~/.pr-review/demo-backoffice-token'", card)
   await see('Backoffice token', card.getByRole('list', { name: 'Checks before it starts' }))
   await card.getByText('Did not start').waitFor()
   is((await view(15416)).test.phase, 'blocked', 'phase without a token')
   is((await view(15416)).test.runs.length, 0, 'runs started')
   is(outward().filter((entry) => entry.to === 'claude').length, 0, 'Claude runs')
   await card.getByRole('button', { name: 'Check again' }).waitFor()
-  writeFileSync(TOKEN, 'made-up-token\n', { mode: 0o600 })
+  await card.getByRole('button', { name: 'Enter it…' }).click()
+  const sheet = page.getByRole('dialog')
+  await sheet.getByLabel('Demo Backoffice key').fill('not one')
+  await sheet.getByRole('button', { name: 'Save' }).click()
+  await see('This is not a Backoffice key.', sheet)
+  await sheet.getByLabel('Demo Backoffice key').fill('made-up-token-that-is-long-enough')
+})
+
+await scene('The entered token is in its file on that machine, and nowhere else', async () => {
+  await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click()
+  await page.getByRole('dialog').waitFor({ state: 'hidden' })
+  is(readFileSync(TOKEN, 'utf8'), 'made-up-token-that-is-long-enough\n', 'the file')
+  is(statSync(TOKEN).mode & 0o777, 0o600, 'who can read it')
+  if ((await page.content()).includes('made-up-token-that')) throw new Error('The token is still on the page')
 })
 
 await scene('With the backend merged and the preview reachable it starts at once and shows the list grey', async () => {

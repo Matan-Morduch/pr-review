@@ -69,7 +69,7 @@ describe('the check of a deploy folder', () => {
     expect(failing({ ahead: 2 })[0].fix).toContain('2 commits in /home/me/Projects/anchor-deployment are not on GitHub')
     expect(failing({ mono: false })[0].fix).toBe('It is not in /home/me/Projects/mono on dev-vm. The app reads it to see what is in production.')
     expect(failing({ installed: false })[0].repair).toEqual({ kind: 'install', label: 'Install them' })
-    expect(failing({ slack: false })[0].fix).toContain('SLACK_REPORTER_TOKEN')
+    expect(failing({ slack: false })[0]).toMatchObject({ id: 'slack', secret: 'deploy-slack' })
     expect(
       failing({
         gh: { ok: false, reason: 'gh is not installed on this machine.' },

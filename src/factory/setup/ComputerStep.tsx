@@ -2,7 +2,9 @@ import { type ReactNode, useState } from 'react'
 import { saveRepoFolder } from '../../api'
 import { repoFolderFrom } from '../../hub/machineSettings'
 import { Field, FormSheet, messageOf } from '../settings/parts'
+import { useMachines } from '../../lib/machines'
 import { call } from '../shell/api'
+import { SignInButton } from '../signin/SignIn'
 import { Btn, Group, Pill, Problem, Trouble } from '../ui/kit'
 import { bugSkillsText, type ComputerFacts, computerRows, firstName, headline, type SkillsState, waitingFor } from './computer'
 import { Checking, Command, Continue, Frame, NeedsYou, Ready, SetupRow, type StepProps } from './parts'
@@ -28,6 +30,7 @@ export const ComputerStep = ({ view, next }: StepProps) => {
   const check = useCheck<ComputerFacts>('/setup/computer')
   const [choosing, setChoosing] = useState(false)
   const { place } = view
+  const { defaultMachine } = useMachines()
   const rows = check.data ? computerRows(check.data, place) : null
   const waits = rows && waitingFor(rows)
   const name = firstName(view.owner ?? check.data?.gh.name ?? null)
@@ -92,7 +95,8 @@ export const ComputerStep = ({ view, next }: StepProps) => {
                 <>
                   <p>{row.fix.text}</p>
                   <Command text={row.fix.command}>
-                    <Btn look="primary" onClick={check.again} busyText="Checking…">
+                    {row.fix.signIn && <SignInButton look="primary" kind={row.fix.signIn} machine={defaultMachine} machineName={machine} onDone={check.again} />}
+                    <Btn look={row.fix.signIn ? undefined : 'primary'} onClick={check.again} busyText="Checking…">
                       Check again
                     </Btn>
                   </Command>

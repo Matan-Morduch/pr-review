@@ -1,10 +1,13 @@
 import type { ClaudeProcess } from '../factory/activity/machineSessions'
+import type { SignInKind } from '../lib/signIn'
 import type { CpuUse } from './cpuShare'
 
 export interface MachineLoad {
   id: string
   reachable: boolean
   problems: string[]
+  // The problems that signing in on the page solves.
+  signIns?: SignInKind[]
   // The folder with the code of the usual repository, as the last look found it.
   repoRoot?: string | null
   cpus: number

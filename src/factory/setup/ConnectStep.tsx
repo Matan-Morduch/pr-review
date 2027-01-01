@@ -2,10 +2,9 @@ import { type FormEvent, useState } from 'react'
 import { saveLinearKey } from '../../api'
 import { messageOf } from '../settings/parts'
 import { SlackAlerts } from '../settings/SlackAlerts'
-import { Btn, Group, Problem } from '../ui/kit'
+import { Btn, Group, LinkBtn, Problem } from '../ui/kit'
 import type { ClaudeTools, ToolState } from './claudeTools'
-import { typedAt } from './computer'
-import { Checking, Command, Continue, Frame, NeedsYou, Optional, Ready, SetupRow, type StepProps } from './parts'
+import { Checking, Continue, Frame, NeedsYou, Optional, Ready, SetupRow, type StepProps } from './parts'
 import { useCheck } from './useCheck'
 
 const LinearKey = ({ onSaved }: { onSaved: (name: string | null) => void }) => {
@@ -42,12 +41,9 @@ const LinearKey = ({ onSaved }: { onSaved: (name: string | null) => void }) => {
   )
 }
 
+const CONNECTORS = 'https://claude.ai/settings/connectors'
 const helpFor = (tool: string, state: ToolState): string =>
-  state === 'missing'
-    ? `Your Claude Code has no ${tool} connection yet. Add ${tool} on claude.ai under Settings › Connectors. Then run this, type /mcp, choose ${tool} and sign in.`
-    : state === 'login'
-      ? `Run this in a terminal, type /mcp, choose ${tool} and sign in.`
-      : `The ${tool} connection of your Claude Code does not answer. Run this in a terminal, type /mcp and look at ${tool}.`
+  state === 'failed' ? `The ${tool} connection of your Claude Code does not answer. Look at ${tool} on claude.ai, with the account your Claude Code uses.` : `Connect ${tool} on claude.ai, with the account your Claude Code uses. Then check again.`
 
 export const ConnectStep = ({ view, next }: StepProps) => {
   const check = useCheck<ClaudeTools>('/setup/claude-tools')
@@ -58,7 +54,6 @@ export const ConnectStep = ({ view, next }: StepProps) => {
   const linear = view.linear || isConnected
   const tools = check.data
   const go = () => next({ linear: !linear, ...(tools ? { 'claude-linear': tools.linear !== 'connected', slack: tools.slack !== 'connected' } : {}) })
-  const command = typedAt(view.place, 'claude')
   const again = (
     <Btn onClick={check.again} busyText="Checking…">
       Check again
@@ -94,7 +89,12 @@ export const ConnectStep = ({ view, next }: StepProps) => {
           {tools && tools.linear !== 'connected' && (
             <>
               <p>{helpFor('Linear', tools.linear)}</p>
-              <Command text={command}>{again}</Command>
+              <div className="su-buttons">
+                <LinkBtn href={CONNECTORS} external>
+                  Open claude.ai
+                </LinkBtn>
+                {again}
+              </div>
             </>
           )}
           {check.error && <Problem>{check.error}</Problem>}
@@ -120,7 +120,12 @@ export const ConnectStep = ({ view, next }: StepProps) => {
           {helps && tools && tools.slack !== 'connected' && (
             <>
               <p>{helpFor('Slack', tools.slack)}</p>
-              <Command text={command}>{again}</Command>
+              <div className="su-buttons">
+                <LinkBtn href={CONNECTORS} external>
+                  Open claude.ai
+                </LinkBtn>
+                {again}
+              </div>
             </>
           )}
         </SetupRow>

@@ -32,7 +32,9 @@ import { actingAs } from './actor.ts'
 import { notifications } from './notifications.ts'
 import { loadSettings, settingsRoute } from './settings.ts'
 import { deployRoute } from './deploy.ts'
+import { saveOwnSecret } from './ownSecret.ts'
 import { setupRoute } from './setup.ts'
+import { signInRoute } from './signIn.ts'
 import { missedTimers } from '../src/factory/watchdog.ts'
 import { activityRoute } from './activity.ts'
 import { isFromAnotherSite } from './sameSite.ts'
@@ -775,6 +777,8 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   if (url.pathname === '/review-numbers') return reviewNumbersRoute(req.method ?? 'GET')
   if (url.pathname.startsWith('/events')) return eventsRoute(req.method ?? 'GET', url, () => requireJson(req))
   if (url.pathname.startsWith('/settings')) return settingsRoute(req.method ?? 'GET', url, () => requireJson(req))
+  if (url.pathname === '/sign-in' || url.pathname.startsWith('/sign-in/')) return signInRoute(req.method ?? 'GET', url, () => requireJson(req))
+  if (url.pathname === '/own-secret' && req.method === 'POST') return saveOwnSecret(await requireJson(req))
   if (url.pathname === '/setup' || url.pathname.startsWith('/setup/')) return setupRoute(req.method ?? 'GET', url, () => requireJson(req))
   if (url.pathname === '/deploy' || url.pathname.startsWith('/deploy/')) return deployRoute(req.method ?? 'GET', url, () => requireJson(req))
   if (/^\/(autopilot|proposals|send-queue)\b/.test(url.pathname)) return autopilotRoute(req.method ?? 'GET', url, () => requireJson(req))

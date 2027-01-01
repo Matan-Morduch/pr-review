@@ -1,5 +1,6 @@
 import { type ReactNode, useState } from 'react'
 import { call, useResource } from '../shell/api'
+import { SignInButton } from '../signin/SignIn'
 import { openMove } from '../move/openMove'
 import { Btn, Mark, Pill, Row } from '../ui/kit'
 import { MachineSessions, SessionsToggle, useSessionsOpen } from '../activity/SessionList'
@@ -91,6 +92,7 @@ export const MachineItem = ({ machine, runs, checkAgain, about, pill, buttons }:
         actions={
           <>
             {!machine.reachable && machine.waits.length > 0 && <Btn onClick={() => openMove(`machine:${machine.id}`)}>Move to another machine…</Btn>}
+            {!machine.checking && machine.signIns?.map((kind) => <SignInButton key={kind} kind={kind} machine={machine.id} machineName={machine.name} onDone={checkAgain} />)}
             {!machine.checking && line.tone !== 'done' && (
               <Btn busyText="Checking…" onClick={checkAgain}>
                 Check again

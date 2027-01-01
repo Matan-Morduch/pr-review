@@ -78,7 +78,7 @@ const check = () => {
   }
   facts.login = INPUT.shell !== 'login-zsh' || Boolean(login && login.PATH)
   facts.yarn = succeeds('yarn', ['--version'], env) === true
-  facts.slack = INPUT.shell !== 'login-zsh' || Boolean(login && SLACK_TOKEN.test(login.SLACK_REPORTER_TOKEN))
+  facts.slack = INPUT.shell !== 'login-zsh' || Boolean(login && slackTokenOf(login))
   facts.gh = readiness(env, true, ghToken)
   finish(facts)
 }

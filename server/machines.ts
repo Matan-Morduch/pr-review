@@ -1,9 +1,9 @@
 import { readFile, stat } from 'node:fs/promises'
 import { parsedJsonNow } from './keptJson.ts'
-import { homedir, hostname } from 'node:os'
+import { hostname } from 'node:os'
 import { rebootNotice, stuckRebootText } from '../src/lib/machineHealth.ts'
 import { sshGateState } from './sshGate.ts'
-import { existsSync, readdirSync, statSync } from 'node:fs'
+import { readdirSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { addSkillsOn } from './bugSkills.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
@@ -405,23 +405,19 @@ export interface MachineStatus extends VmStatus {
 
 const REBOOT_REQUIRED = '/var/run/reboot-required'
 
-// The owner of a machine behind Google's tunnel may have a login script of their own; it is what the notice names when it is there.
-const loginCommand = () => (existsSync(path.join(homedir(), '.local', 'bin', 'vm-login')) ? '~/.local/bin/vm-login' : 'gcloud auth login')
-
 const updatesNotice = async (): Promise<string | null> => {
   const required = await stat(REBOOT_REQUIRED).then(() => true, () => false)
   const packages = required ? (await readFile(`${REBOOT_REQUIRED}.pkgs`, 'utf8').catch(() => '')).split('\n').map((line) => line.trim()).filter(Boolean) : []
   return rebootNotice(SSH_HOST === LOCAL_HOST ? MACHINE_NAME : hostname(), process.env.PR_REVIEW_INSTALLED !== '1', required, [...new Set(packages)])
 }
 
-export const machineStatuses = async (fresh: boolean): Promise<{ statuses: MachineStatus[]; notices: string[]; loginCommand: string }> => {
+export const machineStatuses = async (fresh: boolean): Promise<{ statuses: MachineStatus[]; notices: string[] }> => {
   const stored = await read()
   const used = new Set([DEFAULT_MACHINE, ...Object.values(stored.projects), ...Object.values(stored.prs)])
   const watched = stored.machines.filter((machine) => used.has(machine.id))
   const notice = await updatesNotice()
   return {
     notices: notice ? [notice] : [],
-    loginCommand: loginCommand(),
     statuses: await Promise.all(
       watched.map(async (machine) => {
         const status = await vmStatus(fresh, machine.host)

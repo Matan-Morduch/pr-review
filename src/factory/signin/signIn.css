@@ -1,0 +1,4 @@
+/* The steps of a sign-in: a link, and a code to copy or to paste. */
+.si-steps { margin: 0; padding-left: var(--sp-24); display: flex; flex-direction: column; gap: var(--sp-16); }
+.si-code { display: inline-flex; align-items: center; gap: var(--sp-8); }
+.si-code code { font-family: var(--mono); font-size: var(--text-section); font-weight: 600; user-select: all; }

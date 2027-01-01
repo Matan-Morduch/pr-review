@@ -55,6 +55,19 @@ await scene('Clone it puts anchor-deployment next to mono, and Check lists what 
   is(await page.getByRole('button', { name: 'Refresh' }).count(), 0, 'still the setup while a check fails')
 })
 
+await scene('A missing Slack token is entered on the page and lands in its file on that machine', async () => {
+  // The sandbox has no login shell, so its check never misses the token: the answer says it does.
+  await page.route('**/api/deploy/setup/check', (route) => route.fulfill({ json: { saved: false, checks: [{ id: 'slack', name: 'Slack token is set', ok: false, fix: 'dev-vm has none yet.', secret: 'deploy-slack' }] } }))
+  await page.getByRole('button', { name: 'Check', exact: true }).click()
+  await page.getByRole('button', { name: 'Enter it…' }).click()
+  const sheet = page.getByRole('dialog')
+  await sheet.getByLabel('Slack token').fill('xoxb-1234567890-made-up')
+  await sheet.getByRole('button', { name: 'Save' }).click()
+  await sheet.waitFor({ state: 'hidden' })
+  is(readFileSync(path.join(root, 'home', 'dev-vm', '.pr-review', 'slack-reporter-token'), 'utf8'), 'xoxb-1234567890-made-up\n', 'the file')
+  await page.unroute('**/api/deploy/setup/check')
+})
+
 await scene('A folder that passes the check sets Deploy up', async () => {
   await api('/machines', { name: 'MacBook', host: 'macbook', useLast: true })
   await go('/?at=deploy')

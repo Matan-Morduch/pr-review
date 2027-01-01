@@ -1,3 +1,4 @@
+import type { SignInKind } from '../../lib/signIn.ts'
 import { LOCAL_HOST } from '../../lib/sshCommand.ts'
 
 // Where this copy of the app runs, and what its default machine has.
@@ -35,6 +36,8 @@ export const shortFolder = (folder: string, home: string): string => (home && fo
 export interface Fix {
   text: string
   command: string | null
+  // Solved by signing in on the page.
+  signIn?: SignInKind
 }
 
 export interface ComputerRow {
@@ -49,11 +52,10 @@ export interface ComputerRow {
 const on = (place: AppPlace) => (place.kind === 'mac' ? 'this Mac' : place.machine)
 
 const githubFix = ({ gh, repo }: ComputerFacts, place: AppPlace): Fix | null => {
-  const signIn = typedAt(place, 'gh auth login')
-  if (!gh.installed) return { text: `The GitHub command line tool (gh) is not on ${on(place)}. Install it with this, sign in with gh auth login, then check again.`, command: typedAt(place, place.kind === 'mac' ? 'brew install gh' : 'sudo apt install gh') }
-  if (!gh.signedIn) return { text: `GitHub is not signed in on ${on(place)}. Run this in a terminal, sign in, then check again.`, command: signIn }
-  if (!gh.login) return { text: 'GitHub did not accept the sign-in, or it does not answer. Sign in again with this, then check again.', command: signIn }
-  if (!gh.canRead) return { text: `${gh.login} cannot read ${repo}. Ask the owner of the repo for access, or sign in with another account.`, command: signIn }
+  if (!gh.installed) return { text: `The GitHub command line tool (gh) is not on ${on(place)}. Install it with this, then check again.`, command: typedAt(place, place.kind === 'mac' ? 'brew install gh' : 'sudo apt install gh') }
+  if (!gh.signedIn) return { text: `GitHub is not signed in on ${on(place)}.`, command: null, signIn: 'github' }
+  if (!gh.login) return { text: 'GitHub did not accept the sign-in, or it does not answer. Sign in again.', command: null, signIn: 'github' }
+  if (!gh.canRead) return { text: `${gh.login} cannot read ${repo}. Ask the owner of the repo for access, or sign in with another account.`, command: null, signIn: 'github' }
   return null
 }
 

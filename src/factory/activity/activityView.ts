@@ -4,6 +4,7 @@ import type { Measures } from '../measures'
 import { missedText, missedTimers } from '../watchdog'
 import { vpnHint } from '../../hub/vpn'
 import type { MachineCpu } from '../../hub/cpuShare'
+import type { SignInKind } from '../../lib/signIn'
 import type { SessionRow } from './machineSessions'
 
 export type RunState = 'running' | 'queued' | 'done' | 'failed' | 'stopped'
@@ -262,6 +263,8 @@ export interface MachineRow {
   checking?: boolean
   reachable: boolean
   problem: string
+  // What can be signed in there from the page.
+  signIns?: SignInKind[]
   downSince: string | null
   cpu: number | null
   freeMemGb: number | null
