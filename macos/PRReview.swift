@@ -40,13 +40,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
   var askedToStartServer = false
   var showingApp = false
   var healthTimer: Timer?
-  var misses = 0
   var banner: NSTextField?
   var statusItem: NSStatusItem!
   var pollTimer: Timer?
   var since: String?
   var linkToOpen: String?
   var awake: NSObjectProtocol?
+  lazy var reasons = ReasonFinder(first: plainReason()) { [unowned self] in self.unreachableReason() }
+  lazy var serverWatch = ServerWatch(
+    reasons: reasons,
+    show: { [unowned self] in self.showBanner("\(serverIsService ? appName : serverURL.host ?? "The server") is unavailable. \($0)") },
+    hide: { [unowned self] in self.hideBanner() }
+  )
 
   func applicationDidFinishLaunching(_ notification: Notification) {
     let configuration = WKWebViewConfiguration()
@@ -233,13 +238,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
       return
     }
     if serverIsService {
-      showStatus("Waiting for \(appName)…", detail: "\(unreachableReason()) Trying again every few seconds.")
+      showWaiting(for: appName)
       DispatchQueue.main.asyncAfter(deadline: .now() + 3) { self.connect() }
       return
     }
     let isLocal = ["127.0.0.1", "localhost"].contains(serverURL.host ?? "")
     if !isLocal {
-      showStatus("Waiting for \(serverURL.host ?? "the server")…", detail: "\(unreachableReason()) Trying again every few seconds.")
+      showWaiting(for: serverURL.host ?? "the server")
       DispatchQueue.main.asyncAfter(deadline: .now() + 3) { self.connect() }
       return
     }
@@ -273,16 +278,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     request.cachePolicy = .reloadIgnoringLocalCacheData
     URLSession.shared.dataTask(with: request) { _, response, _ in
       let isUp = (response as? HTTPURLResponse) != nil
-      let reason = isUp ? "" : self.unreachableReason()
-      DispatchQueue.main.async {
-        if isUp {
-          self.misses = 0
-          self.hideBanner()
-        } else {
-          self.misses += 1
-          if self.misses >= 2 { self.showBanner("\(serverIsService ? appName : serverURL.host ?? "The server") is unavailable. \(reason)") }
-        }
-      }
+      DispatchQueue.main.async { self.serverWatch.checked(isUp: isUp) }
     }.resume()
   }
 
@@ -310,31 +306,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     banner?.isHidden = true
   }
 
-  func run(_ path: String, _ arguments: [String]) -> String {
-    let process = Process()
-    process.executableURL = URL(fileURLWithPath: path)
-    process.arguments = arguments
-    let pipe = Pipe()
-    process.standardOutput = pipe
-    process.standardError = Pipe()
-    do { try process.run() } catch { return "" }
-    process.waitUntilExit()
-    return String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
-  }
-
   func interface(of output: String) -> String? {
     output.split(separator: "\n").first { $0.contains("interface:") }.map { $0.replacingOccurrences(of: "interface:", with: "").trimmingCharacters(in: .whitespaces) }
   }
 
-  func unreachableReason() -> String {
+  func showWaiting(for name: String) {
+    let show = { (reason: String) in self.showStatus("Waiting for \(name)…", detail: "\(reason) Trying again every few seconds.") }
+    show(reasons.last)
+    reasons.find { reason in if !self.showingApp { show(reason) } }
+  }
+
+  func plainReason() -> String {
     if serverIsService { return "It starts by itself. If this stays, run ./install status in the folder you installed it from." }
-    let tailscale = interface(of: run("/sbin/route", ["-n", "get", "controlplane.tailscale.com"]))
-    let normal = interface(of: run("/sbin/route", ["-n", "get", "default"]))
-    if let tailscale, let normal, tailscale != normal, tailscale.hasPrefix("utun"), !run("/sbin/ifconfig", [tailscale]).contains("inet 100.") {
+    return "Check that \(serverURL.host ?? "the server") is on and that Tailscale is connected on this Mac."
+  }
+
+  // Only through `reasons`: these commands can take seconds.
+  func unreachableReason() -> String {
+    if serverIsService { return plainReason() }
+    let tailscale = interface(of: runHelper("/sbin/route", ["-n", "get", "controlplane.tailscale.com"]))
+    let normal = interface(of: runHelper("/sbin/route", ["-n", "get", "default"]))
+    if let tailscale, let normal, tailscale != normal, tailscale.hasPrefix("utun"), !runHelper("/sbin/ifconfig", [tailscale]).contains("inet 100.") {
       let openvpn = NSWorkspace.shared.runningApplications.contains { ($0.bundleIdentifier ?? "").lowercased().contains("openvpn") }
       return "The \(openvpn ? "OpenVPN " : "")VPN on this Mac is on and takes Tailscale's traffic, so \(serverURL.host ?? "the server") cannot be reached. Turn the VPN off."
     }
-    return "Check that \(serverURL.host ?? "the server") is on and that Tailscale is connected on this Mac."
+    return plainReason()
   }
 
   func startServer() -> String? {

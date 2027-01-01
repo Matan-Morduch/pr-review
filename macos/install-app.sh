@@ -1,7 +1,7 @@
 #!/bin/zsh
 # Builds ~/Applications/Software Factory.app: a small native window around the app, with its own icon, Dock entry and
 # menu bar item. The menu bar item shows how many things are blocked on you and tells you about new ones, with no window open.
-# Run again after moving the project folder or changing macos/PRReview.swift.
+# Run again after moving the project folder or changing a Swift file in macos/.
 #
 # The address it opens: PR_REVIEW_SERVER_URL, else the one the app that is there now opens, else http://127.0.0.1:5199.
 # ./install runs this too, with PR_REVIEW_APP_NAME for a second copy and PR_REVIEW_APP_SERVICE=1: then something else keeps the
@@ -28,7 +28,9 @@ if [ -n "${PR_REVIEW_APP_SERVICE:-}" ] || { [ -z "${PR_REVIEW_SERVER_URL:-}" ] &
 BUILD="$(mktemp -d)"
 trap 'rm -rf "$BUILD"' EXIT
 
-swiftc -swift-version 5 -O -o "$BUILD/PRReview" "$HERE/PRReview.swift" -framework Cocoa -framework WebKit -framework UserNotifications
+# Of several files, Swift runs the top-level code only of one called main.swift.
+cp "$HERE/PRReview.swift" "$BUILD/main.swift"
+swiftc -swift-version 5 -O -o "$BUILD/PRReview" "$BUILD/main.swift" "$HERE/ServerWatch.swift" -framework Cocoa -framework WebKit -framework UserNotifications
 
 swift "$HERE/make-icon.swift" "$PROJECT/public/favicon.svg" "$BUILD/icon.png"
 mkdir "$BUILD/AppIcon.iconset"
