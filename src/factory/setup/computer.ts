@@ -60,8 +60,8 @@ const githubFix = ({ gh, repo }: ComputerFacts, place: AppPlace): Fix | null => 
 }
 
 const claudeFix = ({ claude }: ComputerFacts, place: AppPlace): Fix | null => {
-  if (!claude.installed) return { text: `Claude Code is not on ${on(place)}. Install it with this, run claude once to sign in, then check again.`, command: typedAt(place, 'curl -fsSL https://claude.ai/install.sh | bash') }
-  return claude.signedIn ? null : { text: `Claude Code is not signed in on ${on(place)}. Run this in a terminal, sign in, then check again.`, command: typedAt(place, 'claude') }
+  if (!claude.installed) return { text: `Claude Code is not on ${on(place)}. Install it with this, then check again.`, command: typedAt(place, 'curl -fsSL https://claude.ai/install.sh | bash') }
+  return claude.signedIn ? null : { text: `Claude Code is not signed in on ${on(place)}.`, command: null, signIn: 'claude' }
 }
 
 const wrongFolder = ({ chosenFolder, repoFolder, home }: ComputerFacts): string | null => (chosenFolder && chosenFolder.replace(/^~(?=\/)/, home) !== repoFolder ? chosenFolder : null)

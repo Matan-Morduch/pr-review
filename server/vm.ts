@@ -640,7 +640,7 @@ const repoRoot = roots.find(matchesRepo) || null
 if (chosen && repoRoot !== chosen) problems.push(chosen + ', the folder chosen for this machine, does not have the code of ' + INPUT.repo + '. Choose another folder in Settings › Connections.')
 else if (!repoRoot) problems.push('The code of ' + INPUT.repo + ' was not found. Clone it, or choose its folder in Settings › Connections.')
 if (sh('command -v claude') === null) problems.push('Claude Code (claude) is not installed.')
-else if (/"loggedIn":\s*false/.test(sh('claude auth status 2>/dev/null; true') || '')) problems.push('Claude Code is not signed in. Run claude on that machine and sign in.')
+else if (/"loggedIn":\s*false/.test(sh('claude auth status 2>/dev/null; true') || '')) { problems.push('Claude Code is not signed in. Sign in under Settings › Connections.'); signIns.push('claude') }
 if (sh('command -v gh') === null) problems.push('The GitHub CLI (gh) is not installed.')
 else if (sh(${JSON.stringify(GH_LOGGED_IN)}, 10000) === null) { problems.push('GitHub is not signed in. Sign in under Settings › Connections.'); signIns.push('github') }
 let freeMem = os.freemem()

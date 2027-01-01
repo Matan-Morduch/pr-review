@@ -24,7 +24,6 @@ const A_COMMAND = /^\W?(ssh|scp|rsync|cat|gh|gcloud|claude|git|npm|npx|yarn|brew
 // Every exception with its reason. An entry that fits nothing any more fails too, so the list stays short.
 const TO_CLAUDE = 'words for Claude, which runs the command itself'
 const INSTALLS = 'puts a program or the code on your computer, once, before the app can work there'
-const CLAUDE_LOGIN = 'claude auth login reads the code only from a keyboard, as far as its documentation says'
 const RUNS_IT = 'the app runs it itself'
 const ALLOWED: { file: string; text: RegExp; why: string }[] = [
   { file: 'src/factory/review/preReview.ts', text: /First run `git status`/, why: TO_CLAUDE },
@@ -36,8 +35,6 @@ const ALLOWED: { file: string; text: RegExp; why: string }[] = [
   { file: 'src/review/prompts.ts', text: /`git (diff|status)/, why: TO_CLAUDE },
   { file: 'src/work/prompts.ts', text: /not your terminal/, why: TO_CLAUDE },
   { file: 'src/work/runAsYou.ts', text: /never ask … to use a terminal/, why: 'forbids Claude to send you to a terminal' },
-  { file: 'src/factory/setup/computer.ts', text: /Claude Code is not signed in on …\. Run this in a terminal|Claude Code is not on …\. Install it with this, run claude once/, why: CLAUDE_LOGIN },
-  { file: 'server/vm.ts', text: /Run claude on that machine/, why: CLAUDE_LOGIN },
   { file: 'src/factory/setup/computer.ts', text: /The GitHub command line tool \(gh\) is not on|^(ssh -t …|brew install gh$|sudo apt install gh$|curl -fsSL https:\/\/claude\.ai\/install\.sh|gh repo clone …)/, why: INSTALLS },
   { file: 'src/factory/setup/MachinesStep.tsx', text: /^\.\/install move$/, why: 'the app cannot move itself: it stops here and starts there, and only the installer outside of it can bring it back when that fails' },
   { file: 'src/factory/setup/MachinesStep.tsx', text: /^ssh …$/, why: 'the address of a machine' },
@@ -45,7 +42,7 @@ const ALLOWED: { file: string; text: RegExp; why: string }[] = [
   { file: 'src/factory/shell/commands.ts', text: /^ssh investigations load$/, why: 'words the search finds the page by' },
   { file: 'src/lib/runPolicy.ts', text: /^(git|gh|yarn|npm|npx) /, why: 'rules for what Claude may run' },
   { file: 'src/lib/runPolicyCheck.ts', text: /^curl to …/, why: 'rules for what Claude may run' },
-  { file: 'server/signIn.ts', text: /^gh auth login|^if \[ -x .*gcloud auth login/, why: RUNS_IT },
+  { file: 'server/signIn.ts', text: /^gh auth login|^if \[ -x .*gcloud auth login|^BROWSER=\/usr\/bin\/true claude auth login/, why: RUNS_IT },
 ]
 
 const sources = (folder: string): string[] =>

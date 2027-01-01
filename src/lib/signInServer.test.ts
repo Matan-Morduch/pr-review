@@ -5,7 +5,7 @@ import path from 'node:path'
 import { afterAll, expect, it, vi } from 'vitest'
 import type { SignInView } from './signIn'
 
-// Made-up gh and gcloud, first on the PATH: they print what the real ones print and note what they got.
+// Made-up gh, gcloud and claude, first on the PATH: they print what the real ones print and note what they got.
 const root = mkdtempSync(path.join(tmpdir(), 'sign-in-'))
 const bin = path.join(root, 'bin')
 const home = path.join(root, 'home')
@@ -17,6 +17,14 @@ const program = (name: string, script: string) => {
 }
 program('gh', `[ "$2" = login ] || exit 0\necho "! First copy your one-time code: ABCD-1234" >&2\nuntil [ -e "${root}/allowed" ]; do sleep 0.1; done\n`)
 program('gcloud', `echo "Go to: https://accounts.google.com/o/oauth2/auth?x=1" >&2\nprintf 'enter the verification code provided in your browser: '\nread -r code\n[ "$code" = 4/good ] || { echo "ERROR: (invalid_grant) $code" >&2; exit 1; }\n`)
+// Like the real one it goes on waiting when its input ends.
+program('claude', `if [ "$2" = status ]; then [ -e "${root}/claude-in" ] && echo '{ "loggedIn": true }' || echo '{ "loggedIn": false }'; exit 0; fi
+echo $$ > "${root}/claude-pid"
+printf "If the browser didn't open, visit:\\nhttps://claude.ai/oauth/authorize?z-1\\a\\nPaste code here if prompted > "
+read -r code || exec sleep 60
+[ "$code" = good#state ] || { echo "Couldn't log in: That code wasn't accepted."; exit 1; }
+[ -e "${root}/claude-locked" ] || touch "${root}/claude-in"
+`)
 vi.stubEnv('PR_REVIEW_DATA_DIR', path.join(root, 'data'))
 vi.stubEnv('HOME', home)
 vi.stubEnv('PATH', `${bin}:${process.env.PATH}`)
@@ -67,6 +75,31 @@ it('a wrong code says so without repeating it, and a new try starts anew', async
   await post('/sign-in/stop', { machine: 'app', kind: 'gcloud' })
   expect((await look('gcloud')).state).toBe('none')
 })
+
+const claudeTry = async (code: string, state: SignInView['state']) => {
+  await post('/sign-in', { machine: 'app', kind: 'claude' })
+  expect(await until('claude', 'waiting')).toMatchObject({ takesCode: true, link: 'https://claude.ai/oauth/authorize?z-1' })
+  await post('/sign-in/code', { machine: 'app', kind: 'claude', code })
+  return until('claude', state)
+}
+
+it('Claude: takes its code, and is done only when the login is really there', async () => {
+  expect((await claudeTry('bad#state', 'failed')).problem).toBe('Claude did not take this code. Start again and paste the new one.')
+  writeFileSync(path.join(root, 'claude-locked'), '')
+  expect((await claudeTry('good#state', 'failed')).problem).toBe('The sign-in did not work. Start again.')
+  rmSync(path.join(root, 'claude-locked'))
+  expect((await claudeTry('good#state', 'done')).problem).toBeNull()
+  expect(ran()).not.toContain('good#state')
+}, 30_000)
+
+it('Claude: closing the sheet ends the program that waits', async () => {
+  await post('/sign-in', { machine: 'app', kind: 'claude' })
+  await until('claude', 'waiting')
+  const pid = Number(readFileSync(path.join(root, 'claude-pid'), 'utf8'))
+  expect(process.kill(pid, 0)).toBe(true)
+  await post('/sign-in/stop', { machine: 'app', kind: 'claude' })
+  await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow(), 10_000)
+}, 20_000)
 
 it('a request chooses only between the fixed sign-ins', async () => {
   const before = ran()
